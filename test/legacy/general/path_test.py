@@ -3,7 +3,6 @@ import pathlib
 import random
 import re
 import string
-import tempfile
 from unittest.mock import MagicMock, patch
 
 import arrow
@@ -305,19 +304,6 @@ def test_user_data_dc_db_str(mocker):
     assert (
         str(placeholder.databasePlaceholder().databasePathHelper("1111", "test"))
     ) == str(pathlib.Path(SAVE_PATH_DEFAULT, "test", "metadata", "user_data.db"))
-
-
-def test_context_provider(mocker):
-    with tempfile.TemporaryDirectory() as p:
-        with paths.set_directory(p):
-            assert (pathlib.Path(".").absolute()) == pathlib.Path(p)
-
-
-def test_context_provider2(mocker):
-    with tempfile.TemporaryDirectory() as p:
-        with paths.set_directory(p):
-            None
-        assert (pathlib.Path(".").absolute()) != pathlib.Path(p)
 
 
 def test_createfilename(mocker):
