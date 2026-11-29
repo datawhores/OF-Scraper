@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import queue
 import threading
@@ -6,7 +5,6 @@ import threading
 import ofscraper.managers.sessionmanager.sessionmanager as sessionManager
 import ofscraper.utils.config.data as data
 import ofscraper.utils.of_env.of_env as of_env
-import ofscraper.utils.system.system as system
 from ofscraper.managers.sessionmanager.sleepers import sleepers
 
 
@@ -32,14 +30,6 @@ class DiscordHandler(logging.Handler):
         self._thread = threading.Thread(target=self._worker, daemon=True)
         self._thread.start()
 
-        # --- Async setup remains for when DISCORD_ASYNC is True ---
-        self._tasks = []
-        try:
-            self.loop = asyncio.get_running_loop()
-        except Exception:
-            self.loop = system.new_event_loop()
-            asyncio.set_event_loop(self.loop)
-
     def _worker(self):
         """The worker thread's main loop."""
         while True:
@@ -58,15 +48,8 @@ class DiscordHandler(logging.Handler):
         if not log_entry or not log_entry.strip():
             return
 
-        log_entry_with_newlines = f"{log_entry}\n\n"
-
-        if of_env.getattr("DISCORD_ASYNC"):
-            self._tasks.append(
-                self.loop.create_task(self._async_emit(log_entry_with_newlines))
-            )
-        else:
-            # Put the log message on the queue instead of sending it directly
-            self.queue.put(log_entry_with_newlines)
+        # sent by the worker thread, so logging never waits on Discord
+        self.queue.put(f"{log_entry}\n\n")
 
     def send_message(self, text):
         """Send text as one message whatever this handler's level, redacted
@@ -81,10 +64,7 @@ class DiscordHandler(logging.Handler):
         self.queue.put(None)
         # Wait for the worker thread to finish
         self._thread.join()
-        # Handle async tasks shutdown if any were created
-        if of_env.getattr("DISCORD_ASYNC") and self._tasks:
-            self.loop.run_until_complete(asyncio.gather(*self._tasks))
-            self.loop.close()
+        self.sess._session.close()
         super().close()
 
     def split_text_by_word_chunks(self, text):
@@ -126,16 +106,3 @@ class DiscordHandler(logging.Handler):
                     print(f"Error sending Discord log chunk: '{chunk[:50]}...': {e}")
         except Exception as e:
             print(f"Error in _send_to_discord: {e}")
-
-    async def _async_emit(self, record):
-        # This async logic remains unchanged
-        if not self._url:
-            return
-        try:
-            # Assumes an async session manager (`asess`) would be initialized
-            # if DISCORD_ASYNC is true. For now, this part is hypothetical.
-            # async with self.asess.requests_async(...) as r:
-            #     pass
-            print("Async emit logic would go here.")
-        except Exception:
-            pass

@@ -32,6 +32,8 @@ def set_eventloop():
         import uvloop
 
         asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
+    # the main thread's loop, which run_async runs the app's coroutines on
+    asyncio.set_event_loop(new_event_loop())
 
 
 def get_dupe_ofscraper():

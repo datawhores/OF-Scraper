@@ -176,7 +176,6 @@ Defined in `ofscraper/utils/of_env/values/main.py`.
 | <a id="default_log_level"></a>`OFSC_DEFAULT_LOG_LEVEL`<br>Key: `DEFAULT_LOG_LEVEL` | **Default:** `'DEBUG'`. Default log file level when `--log` isn't given. |
 | <a id="include_labels_all"></a>`OFSC_INCLUDE_LABELS_ALL`<br>Key: `INCLUDE_LABELS_ALL` | **Default:** `False`. When on, `--posts all` (and `--download-area all` / `--like-area all`) also includes the Labels area. |
 | <a id="labels_concurrency"></a>`OFSC_LABELS_CONCURRENCY`<br>Key: `LABELS_CONCURRENCY` | **Default:** `2`. How many labels are paged at the same time. |
-| <a id="discord_async"></a>`OFSC_DISCORD_ASYNC`<br>Key: `DISCORD_ASYNC` | **Default:** `False`. When on, sends Discord webhook log messages asynchronously instead of synchronously. |
 | <a id="use_wiv_cache_key"></a>`OFSC_USE_WIV_CACHE_KEY`<br>Key: `USE_WIV_CACHE_KEY` | **Default:** `True`. Whether to cache Widevine decryption keys by PSSH (`keyhelpers.py`). |
 | <a id="after_action_script_default"></a>`OFSC_AFTER_ACTION_SCRIPT_DEFAULT`<br>Key: `AFTER_ACTION_SCRIPT_DEFAULT` | **Default:** `None`. Default for `script_options.after_action_script`. |
 | <a id="post_script_default"></a>`OFSC_POST_SCRIPT_DEFAULT`<br>Key: `POST_SCRIPT_DEFAULT` | **Default:** `None`. Default for `script_options.post_script`. |

@@ -2,6 +2,7 @@ import logging
 import queue
 from logging.handlers import QueueHandler, QueueListener
 
+import ofscraper.utils.config.data as config_data
 import ofscraper.utils.logs.classes.classes as log_class
 import ofscraper.utils.logs.utils.level as log_helpers
 import ofscraper.utils.paths.common as common_paths
@@ -25,11 +26,13 @@ def add_other_handler(log, clear=True):
     log_helpers.addtraceback()
     log_helpers.addtrace()
 
-    # --- Discord Handler ---
-    cord = DiscordHandler()
-    cord.setLevel(log_helpers.getLevel(settings.get_settings().discord_level))
-    cord.setFormatter(log_class.DiscordFormatter("%(message)s"))
-    log.addHandler(cord)
+    # --- Discord Handler: only when there is somewhere to send to ---
+    discord_level = settings.get_settings().discord_level
+    if discord_level != "OFF" and config_data.get_discord():
+        cord = DiscordHandler()
+        cord.setLevel(log_helpers.getLevel(discord_level))
+        cord.setFormatter(log_class.DiscordFormatter("%(message)s"))
+        log.addHandler(cord)
 
     # --- File Logging (Non-Blocking Queue Setup) ---
     if settings.get_settings().log_level != "OFF":
