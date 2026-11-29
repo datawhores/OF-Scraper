@@ -369,7 +369,6 @@ def modify_prices_prompt(args):
         altd=prompt_helpers.price_info,
         more_instruction=prompt_strings.PRICE_DETAILS,
     )
-    args[price_type["price"]]
 
     answer = promptClasses.batchConverter(
         *[
@@ -399,7 +398,7 @@ def modify_sort_prompt(args):
                 "type": "list",
                 "name": "type",
                 "message": "Sort Accounts by..",
-                "default": args.desc is False,
+                "default": args.sort,
                 "choices": [
                     Choice("name", "By Name"),
                     Choice("subscribed", "Subscribed Date"),
@@ -417,9 +416,9 @@ def modify_sort_prompt(args):
                 "message": "Sort Direction",
                 "choices": [
                     Choice(True, "Ascending"),
-                    Choice(False, "Descending", enabled=True),
+                    Choice(False, "Descending"),
                 ],
-                "default": True,
+                "default": args.desc is False,
             },
         ],
         altd=prompt_helpers.sort_info,

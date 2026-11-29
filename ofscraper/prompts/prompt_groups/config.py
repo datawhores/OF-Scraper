@@ -27,7 +27,6 @@ import ofscraper.utils.console as console
 import ofscraper.utils.const as const
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
-import ofscraper.utils.settings as settings
 from ofscraper.prompts.promptConvert import prompt
 
 # limits for the size and speed prompts, in bytes (a second); a value
@@ -247,7 +246,7 @@ def file_config():
             },
             {
                 "type": "input",
-                "name": "space-replacer",
+                "name": "space_replacer",
                 "message": "space_replacer: ",
                 "option_instruction": "Replace any spaces in text with this character\n",
                 "default": data.get_spacereplacer(),
@@ -299,7 +298,9 @@ def binary_config():
                 "option_instruction": """
 Certain content requires decryption to process please provide the full path to ffmpeg
 """,
-                "default": settings.get_settings().ffmpeg,
+                # the saved path, or OFSC_FFMPEG_DEFAULT when config.json
+                # has no ffmpeg key (pressing enter then saves that value)
+                "default": data.get_ffmpeg(),
             },
         ],
         altx=funct,

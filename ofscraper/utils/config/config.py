@@ -50,12 +50,11 @@ def update_config(field: str, value):
 
 
 def update_config_full(config_, updated_config):
+    """Merge updated_config into config_ (config.json as just read), save it,
+    and make it the config read_config() returns."""
     global config
-    if config.get("config"):
-        config = config_["config"]
-    if updated_config.get("config"):
-        updated_config = updated_config["config"]
-    config.update(updated_config)
+    config = config_file.unwrap(config_)
+    config.update(config_file.unwrap(updated_config))
     log.debug(f"new config: {config}")
     config_file.write_config(config)
     return config
