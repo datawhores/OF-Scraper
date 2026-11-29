@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import re
 import traceback
@@ -10,7 +11,9 @@ import ofscraper.data.api.messages as messages_
 import ofscraper.data.api.paid as paid
 import ofscraper.data.api.profile as profile
 import ofscraper.db.operations as operations
+import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.manager as manager
+import ofscraper.sites as sites
 import ofscraper.utils.live.screens as progress_utils
 import ofscraper.utils.live.updater as progress_updater
 import ofscraper.utils.of_env.of_env as of_env
@@ -23,6 +26,7 @@ from ofscraper.db.operations_.media import batch_mediainsert
 from ofscraper.main.close.final.final import final_action
 from ofscraper.managers.postcollection import PostCollection
 from ofscraper.scripts.after_download_action_script import after_download_action_script
+from ofscraper.sites.fansly import manual as fansly_manual
 from ofscraper.utils.checkers import check_auth
 from ofscraper.utils.context.run_async import run
 
@@ -32,11 +36,22 @@ log = logging.getLogger("shared")
 def manual_download(urls=None):
     """
     Main function to handle manual download of posts from URLs.
+
+    Without ``--site``, the site is the one the links are for (see
+    ``site_from_links``), for this download only.
     """
+    allow_manual_dupes()
+    with site_from_links(urls) as usable:
+        if usable:
+            _manual_download(urls)
+
+
+def _manual_download(urls=None):
     try:
         network.check_cdm()
-        allow_manual_dupes()
         log = logging.getLogger("shared")
+        if not check_site_urls(urls):
+            return
         check_auth()
 
         url_dicts = process_urls(urls)
@@ -125,10 +140,17 @@ async def process_urls(urls):
         async with manager.Manager.session.aget_ofsession(
             sem_count=of_env.getattr("API_REQ_CHECK_MAX")
         ) as c:
+            if sites.is_fansly():
+                # OnlyFans links: said by check_site_urls before the auth check
+                fansly_urls = [u for u in url_helper(urls) if link_site(u) != sites.ONLYFANS]
+                return await fansly_manual.collections(fansly_urls, c)
             for url in url_helper(urls):
                 progress_updater.activity.update_task(
                     description=post_str_manual.format(url=url), visible=True
                 )
+                if fansly_manual.is_fansly_url(url):
+                    # said by check_site_urls before the auth check
+                    continue
 
                 model_id, post_id, api_type = get_info(url)
                 if not api_type:
@@ -237,6 +259,86 @@ def get_info(url):
 # --- Helper Functions ---
 
 
+ONLYFANS_URL = re.compile(r"^(?:https?://)?(?:www\.)?onlyfans\.com(?:[/?#]|$)", re.IGNORECASE)
+
+
+def link_site(url):
+    """The site a link is for, or None (a bare id, or anything else)."""
+    if fansly_manual.is_fansly_url(url):
+        return sites.FANSLY
+    if ONLYFANS_URL.match(str(url).strip()):
+        return sites.ONLYFANS
+    return None
+
+
+@contextlib.contextmanager
+def site_from_links(urls):
+    """Use the site the links are for, for this download only.
+
+    ``--site`` wins; links for the other site are then skipped with a
+    warning (``check_site_urls``). Without it, links all for one site make
+    that the run's site, set as ``--site`` sets it (``resolve_site`` puts it
+    before the profile's ``site.json`` and an interactive session's site),
+    and ``--site`` and the session's site are put back afterwards, also on
+    an error. The profile's ``site.json`` is never written. Bare ids name no
+    site: they follow the links' site when there are links, else the
+    profile's. Gives False, and records a usage error for the exit code,
+    when the links are for both sites: nothing can be downloaded before
+    they are run separately.
+    """
+    args = settings.get_args()
+    if sites.normalize(getattr(args, "site", None)):
+        yield True
+        return
+    found = {link_site(url) for url in url_helper(urls)} - {None}
+    if len(found) > 1:
+        log.error(
+            "These links are for both OnlyFans and Fansly. Run the OnlyFans "
+            "links and the Fansly links separately, or pass --site to choose one"
+        )
+        exit_status.record(exit_status.USAGE)
+        yield False
+        return
+    if not found or found == {sites.current_site()}:
+        yield True
+        return
+    site = found.pop()
+    previous = getattr(args, "site", None)
+    session = (sites._session_site, sites._session_profile)
+    log.info(f"The links are for {sites.site_name(site)}: using it for this download")
+    args.site = site
+    settings.update_args(args)
+    try:
+        yield True
+    finally:
+        sites._session_site, sites._session_profile = session
+        args = settings.get_args()
+        args.site = previous
+        settings.update_args(args)
+
+
+def check_site_urls(urls):
+    """Say how to download each link for the other site than the run's.
+
+    False when every link given is for the other site, so the run stops
+    before the auth check, with a usage error for the exit code.
+    """
+    labels = {sites.ONLYFANS: "OnlyFans", sites.FANSLY: "Fansly"}
+    this = sites.FANSLY if sites.is_fansly() else sites.ONLYFANS
+    other = sites.ONLYFANS if this == sites.FANSLY else sites.FANSLY
+    urls = [url for url in url_helper(urls) if url]
+    skipped = [url for url in urls if link_site(url) == other]
+    for url in skipped:
+        log.warning(
+            f"{url} is for {labels[other]}, but this run is for {labels[this]}. "
+            f"Run it separately, or with --site {other}, to download it"
+        )
+    if urls and len(skipped) == len(urls):
+        exit_status.record(exit_status.USAGE)
+        return False
+    return True
+
+
 def url_helper(urls):
     """Combines URLs from args and the provided list."""
     args = settings.get_args()
@@ -244,7 +346,10 @@ def url_helper(urls):
     out.extend(args.get("file", []) or [])
     out.extend(args.get("url", []) or [])
     out.extend(urls or [])
-    return map(str.strip, out)
+    # a file saved as UTF-8 with a BOM (Notepad's default) starts its first
+    # line with U+FEFF, which str.strip() keeps and the anchored link
+    # patterns don't match
+    return (str(url).replace("\ufeff", "").strip() for url in out)
 
 
 def get_profile_helper(value):
