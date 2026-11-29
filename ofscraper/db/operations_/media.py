@@ -16,7 +16,6 @@ import logging
 from collections import defaultdict
 
 import arrow
-from rich.console import Console
 
 import ofscraper.db.operations_.wrapper as wrapper
 import ofscraper.db.utils.columns as db_columns
@@ -25,7 +24,6 @@ import ofscraper.utils.settings as settings
 from ofscraper.db.operations_.others import schemaInsert
 from ofscraper.utils.context.run_async import run
 
-console = Console()
 log = logging.getLogger("shared")
 
 mediaCreate = """
