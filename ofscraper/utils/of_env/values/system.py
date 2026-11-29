@@ -32,6 +32,17 @@ def load_system_config():
         os.getenv("OFSC_FINAL_SCRIPT_SUBPROCESS_LEVEL", "10")
     )
 
+    # SCRIPT_OUTPUT_SUBPROCESS: Whether a user script's stdout and stderr are logged after it runs successfully (`ofscraper/scripts/runner.py`). A failed script's output is always logged at DEBUG.
+    # Default: False
+    config["SCRIPT_OUTPUT_SUBPROCESS"] = os.getenv(
+        "OFSC_SCRIPT_OUTPUT_SUBPROCESS", "False"
+    ).strip().lower() in ("true", "1")
+    # SCRIPT_OUTPUT_SUBPROCESS_LEVEL: Log level for that output when `OFSC_SCRIPT_OUTPUT_SUBPROCESS` is on, as a number (10 DEBUG, 20 INFO, 30 WARNING).
+    # Default: 10
+    config["SCRIPT_OUTPUT_SUBPROCESS_LEVEL"] = int(
+        os.getenv("OFSC_SCRIPT_OUTPUT_SUBPROCESS_LEVEL", "10")
+    )
+
     # OFSC_LOG_SUBPROCESS_LEVELL is the old misspelled name, kept for compatibility
     config["LOG_SUBPROCESS_LEVEL"] = int(
         os.getenv("OFSC_LOG_SUBPROCESS_LEVEL")
