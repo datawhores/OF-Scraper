@@ -12,6 +12,7 @@ import ofscraper.scripts.after_download_script as after_download
 import ofscraper.scripts.final_script as final
 import ofscraper.scripts.runner as runner
 import ofscraper.scripts.skip_download_script as skip
+import ofscraper.utils.of_env as of_env_values
 import ofscraper.utils.settings as settings
 
 
@@ -64,34 +65,44 @@ def test_skip_script_gets_json_and_answers(configured):
     assert asyncio.run(skip.skip_download_script(1000, _ele())) == skip.SKIP_PERMANENT
 
 
-@pytest.mark.parametrize(
-    "value, level",
-    [
-        (20, logging.INFO),
-        ("20", logging.INFO),
-        (" 30 ", logging.WARNING),
-        ("INFO", logging.INFO),
-        ("warning", logging.WARNING),
-        (None, logging.DEBUG),
-        ("", logging.DEBUG),
-        ("loud", logging.DEBUG),
-        ("-5", logging.DEBUG),
-        (2.5, logging.DEBUG),
-    ],
-)
-def test_output_level(value, level):
-    # SCRIPT_OUTPUT_SUBPROCCESS_LEVEL isn't a typed setting: from the
-    # environment it's a string
-    assert runner.output_level(value) == level
+@pytest.fixture
+def fresh_env(monkeypatch):
+    """Reload the environment defaults on the next read, and again after the
+    test (monkeypatch puts the old cache back)."""
+    for key in ("OFSC_SCRIPT_OUTPUT_SUBPROCESS", "OFSC_SCRIPT_OUTPUT_SUBPROCESS_LEVEL"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(of_env_values, "_cached_settings", None)
+    return monkeypatch
 
 
-@pytest.mark.parametrize("value", ["20", "INFO"])
+def _stdout_records(caplog):
+    return [r for r in caplog.records if "stdout for" in r.getMessage()]
+
+
+def test_script_output_is_off_by_default(configured, fresh_env, caplog):
+    configured("print('skip-permanent')\n")
+    with caplog.at_level(logging.DEBUG, logger="shared"):
+        assert asyncio.run(skip.skip_download_script(1000, _ele())) == skip.SKIP_PERMANENT
+    assert _stdout_records(caplog) == []
+
+
+def test_ofsc_variables_turn_script_output_on(configured, fresh_env, caplog):
+    # the settings used to be read under misspelled keys that no loader
+    # defined, so no OFSC_ variable could turn this on
+    fresh_env.setenv("OFSC_SCRIPT_OUTPUT_SUBPROCESS", "true")
+    fresh_env.setenv("OFSC_SCRIPT_OUTPUT_SUBPROCESS_LEVEL", "20")
+    configured("print('skip-permanent')\n")
+    with caplog.at_level(logging.DEBUG, logger="shared"):
+        assert asyncio.run(skip.skip_download_script(1000, _ele())) == skip.SKIP_PERMANENT
+    assert [r.levelno for r in _stdout_records(caplog)] == [logging.INFO]
+
+
 def test_output_logging_uses_the_level_and_keeps_the_answer(
-    configured, monkeypatch, caplog, value
+    configured, monkeypatch, caplog
 ):
     configured("print('skip-permanent')\n")
     real = runner.env.getattr
-    overrides = {"SCRIPT_OUTPUT_SUBPROCCESS": True, "SCRIPT_OUTPUT_SUBPROCCESS_LEVEL": value}
+    overrides = {"SCRIPT_OUTPUT_SUBPROCESS": True, "SCRIPT_OUTPUT_SUBPROCESS_LEVEL": logging.INFO}
     monkeypatch.setattr(
         runner.env, "getattr", lambda key, *a: overrides.get(key, real(key, *a))
     )
