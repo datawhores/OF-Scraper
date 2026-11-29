@@ -315,15 +315,26 @@ class ModelManager:
         if lists and cls.has_list_filters(s):
             return True
         for attr in cls.FILTER_ATTRIBUTES:
-            value = getattr(s, attr, None)
             if attr in ("userlist", "blacklist"):
                 continue
-            elif attr in cls.TRISTATE_FILTERS:
-                if value is not None:
-                    return True
-            elif value not in (None, False, "", [], ()):
+            if cls._filter_is_set(attr, getattr(s, attr, None)):
                 return True
         return False
+
+    @classmethod
+    def _filter_is_set(cls, attr, value) -> bool:
+        """True when ``value`` applies the filter ``attr``. A price bound of 0
+        and an on/off flag set to False both count; ``0 == False``, so this
+        checks identity and emptiness rather than membership in a falsy tuple."""
+        if value is None:
+            return False
+        if attr in cls.TRISTATE_FILTERS:
+            return True
+        if value is False:
+            return False
+        if isinstance(value, (str, list, tuple, set, dict)):
+            return len(value) > 0
+        return True
 
     def _select_models_scraper(self, keep_previous: bool = True) -> List["Model"]:
         """
@@ -556,7 +567,7 @@ class ModelManager:
 
         for attr in filter_attributes:
             value = getattr(s, attr, None)
-            is_empty = not value
+            is_empty = not self._filter_is_set(attr, value)
             if attr == "desc":
                 is_empty = False
             if attr in {"blacklist", "userlist"} and isinstance(value, list):
