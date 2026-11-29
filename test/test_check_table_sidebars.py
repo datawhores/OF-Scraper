@@ -79,8 +79,6 @@ def _drive_layout(steps):
     async def run():
         app = table_app.InputApp()
         app.table_data = [_row_layout(i + 1, *r) for i, r in enumerate(ROWS)]
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(245, 60)) as pilot:
             await pilot.pause()
             await steps(app, pilot)
@@ -203,7 +201,7 @@ def test_clear_filters_resets_every_filter_and_keeps_the_sidebar_open():
 
         assert len(app._filtered_rows) == len(app.table_data)
         assert app.table.row_count == len(app.table_data)
-        assert app._sortkey == "number" and app._reverse is False
+        assert app.media_sort.key == "number" and app.media_sort.reverse is False
 
         assert sidebar.has_class("-show")
         assert app.focused is button
@@ -280,8 +278,6 @@ def _drive_sizeunits(steps):
     async def run():
         app = table_app.InputApp()
         app.table_data = [_row_sizeunits(1)]
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(245, 60)) as pilot:
             await pilot.pause()
             await pilot.press("ctrl+d")
@@ -535,8 +531,6 @@ def test_note_says_when_the_limits_apply(width):
     async def run():
         app = table_app.InputApp()
         app.table_data = [_row_sizenote()]
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(width, 60)) as pilot:
             await pilot.pause()
             await pilot.press("ctrl+d")

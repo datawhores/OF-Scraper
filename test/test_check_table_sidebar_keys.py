@@ -70,8 +70,6 @@ def _drive(steps):
     async def run():
         app = table_app.InputApp()
         app.table_data = [_row(1), _row(2), _row(3)]
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(240, 60)) as pilot:
             await pilot.pause()
             await steps(app, pilot)

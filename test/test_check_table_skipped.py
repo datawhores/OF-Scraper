@@ -19,6 +19,9 @@ from textual.widgets import ContentSwitcher
 
 import ofscraper.classes.table.app as table_app
 import ofscraper.commands.check as check
+from ofscraper.classes.table.controllers.cart import CartController
+from ofscraper.classes.table.controllers.pagination import Pager
+from ofscraper.classes.table.controllers.sorting import SortState
 
 # process_dicts returns (videos, audios, photos, forced_skipped, skipped);
 # forced_skipped is a size-limit or script skip, skipped is a failure
@@ -48,7 +51,8 @@ class _FakeTable:
 
 
 class _FakeApp:
-    """Borrows InputApp's real methods, with no Textual screen behind them."""
+    """Borrows InputApp's real methods and controllers, with no Textual screen
+    behind them."""
 
     update_cell_state = table_app.InputApp.update_cell_state
     update_search_info = table_app.InputApp.update_search_info
@@ -62,25 +66,22 @@ class _FakeApp:
     action_select_unique_all_filtered = (
         table_app.InputApp.action_select_unique_all_filtered
     )
-    ELIGIBLE_CART_STATES = table_app.InputApp.ELIGIBLE_CART_STATES
-    UNDOWNLOADED_CART_STATES = table_app.InputApp.UNDOWNLOADED_CART_STATES
-    _is_eligible_media = staticmethod(table_app.InputApp._is_eligible_media)
-    _select_undownloaded = table_app.InputApp._select_undownloaded
-    _add_items_to_cart = table_app.InputApp._add_items_to_cart
-    _run_unique_selection = table_app.InputApp._run_unique_selection
     on_data_table_cell_selected = table_app.InputApp.on_data_table_cell_selected
     add_to_row_queue = table_app.InputApp.add_to_row_queue
     _per_page = table_app.InputApp._per_page
-    _page_rows = table_app.InputApp._page_rows
+    _active_page = table_app.InputApp._active_page
+    _table_rows = table_app.InputApp._table_rows
+    _current_page_rows = table_app.InputApp._current_page_rows
+    _after_media_added = table_app.InputApp._after_media_added
 
     def __init__(self, rows):
         self.table_data = rows
         self._filtered_rows = list(rows)
         self.table = _FakeTable()
-        self._sortkey = "number"
-        self._reverse = False
-        self.main_page = 1
-        self._shown_per_page = {"main": 50}
+        self.cart = CartController(lambda: self.table_data)
+        self.media_sort = SortState("number")
+        self.pagers = {"main": Pager()}
+        self.pagers["main"].shown_per_page = 50
         self.is_sidebar_open = False
         self.nodes = {
             "#main_per_page_input": SimpleNamespace(value=50),
@@ -412,8 +413,6 @@ def test_rendered_downloaded_column_is_right_straight_after_the_run(monkeypatch)
     async def drive():
         app = table_app.InputApp()
         app.table_data = rows
-        app._sortkey = None
-        app._reverse = False
         monkeypatch.setattr(table_app, "app", app, raising=False)
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()

@@ -7,6 +7,8 @@ from textual.coordinate import Coordinate
 from textual.widgets import ContentSwitcher, Input
 
 import ofscraper.classes.table.app as table_app
+import ofscraper.classes.table.controllers.columns as columns
+from ofscraper.classes.table.controllers.sorting import sort_post_rows
 import ofscraper.classes.table.utils.post_metrics as post_metrics
 
 
@@ -171,8 +173,6 @@ def test_post_table_cart_sync_filters_and_inspect(stub_env, monkeypatch):
         app = table_app.InputApp()
         app.table_data = m_rows
         app.post_data = p_rows
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(250, 60)) as pilot:
             await pilot.pause()
             # Switch to PostTable tab
@@ -236,8 +236,6 @@ def test_post_media_filter_and_header_widths(stub_env, monkeypatch):
         app = table_app.InputApp()
         app.table_data = []
         app.post_data = p_rows
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(250, 60)) as pilot:
             await pilot.pause()
             await pilot.click("#post_tab")
@@ -291,7 +289,7 @@ def test_post_audio_columns_hidden_by_default_and_columns_tab_v(stub_env, monkey
     from types import SimpleNamespace
     cache_store = {}
     monkeypatch.setattr(
-        table_app,
+        columns,
         "cache",
         SimpleNamespace(
             get=lambda k, default=None: cache_store.get(k, default),
@@ -313,8 +311,6 @@ def test_post_audio_columns_hidden_by_default_and_columns_tab_v(stub_env, monkey
         app = table_app.InputApp()
         app.table_data = []
         app.post_data = p_rows
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(250, 60)) as pilot:
             await pilot.pause()
             await pilot.click("#post_tab")
@@ -343,20 +339,20 @@ def test_post_audio_columns_hidden_by_default_and_columns_tab_v(stub_env, monkey
             assert hidden_cols <= set(app.post_table.ordered_columns_keys)
             assert app.post_table.get_cell("1", "audios").plain == "1"
             assert app.post_table.get_cell("1", "audio_length").plain == "0:02:00"
-            assert table_app.cache.get(table_app.POST_COLS_CACHE_KEY, default=None) is None
+            assert columns.cache.get(columns.POST_COLS_CACHE_KEY, default=None) is None
 
             # Save as Default persists the selection to cache
             await pilot.click("#columns_tab")
             await pilot.pause()
             await pilot.click("#save_default_columns")
             await pilot.pause()
-            saved_post = table_app.cache.get(table_app.POST_COLS_CACHE_KEY, default=None)
+            saved_post = columns.cache.get(columns.POST_COLS_CACHE_KEY, default=None)
             assert saved_post is not None and hidden_cols <= set(saved_post)
 
             # Reset Defaults in Columns tab clears saved default and removes audio columns again
             await pilot.click("#reset_columns")
             await pilot.pause()
-            assert table_app.cache.get(table_app.POST_COLS_CACHE_KEY, default=None) is None
+            assert columns.cache.get(columns.POST_COLS_CACHE_KEY, default=None) is None
             await pilot.click("#apply_columns")
             await pilot.pause()
             assert set(app.post_table.ordered_columns_keys) & hidden_cols == set()
@@ -401,8 +397,6 @@ def test_media_default_columns_and_protected_download_type(stub_env):
         app = table_app.InputApp()
         app.table_data = [sample_row, open_row]
         app.post_data = []
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(250, 60)) as pilot:
             await pilot.pause()
 
@@ -433,8 +427,6 @@ def test_post_table_latest_date_filter_visible_and_works(stub_env, monkeypatch):
         app = table_app.InputApp()
         app.table_data = []
         app.post_data = p_rows
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(250, 60)) as pilot:
             await pilot.pause()
             await pilot.click("#post_tab")
@@ -561,8 +553,7 @@ def test_sorting_posts_by_number_keeps_each_creator_together(monkeypatch):
     app = table_app.InputApp()
     app.post_data = list(reversed(rows))
 
-    app._post_reverse = False
-    app._post_sort_runner("number")
+    sort_post_rows(app.post_data, "number", False)
     assert [(r["username"], r["number"]) for r in app.post_data] == [
         ("creator_a", 1),
         ("creator_a", 2),
@@ -577,11 +568,11 @@ def test_h_hides_saved_extra_columns_on_the_first_press(stub_env, monkeypatch):
     # Save as Default stored the extra columns as showing while the h flag
     # still said hidden, so the first h press added columns already there
     cache_store = {
-        table_app.MEDIA_COLS_CACHE_KEY: list(table_app.get_col_names(show_extra=True)),
-        table_app.EXTRA_COLUMNS_CACHE_KEY: False,
+        columns.MEDIA_COLS_CACHE_KEY: list(columns.get_col_names(show_extra=True)),
+        columns.EXTRA_COLUMNS_CACHE_KEY: False,
     }
     monkeypatch.setattr(
-        table_app,
+        columns,
         "cache",
         SimpleNamespace(
             get=lambda k, default=None: cache_store.get(k, default),
@@ -593,14 +584,12 @@ def test_h_hides_saved_extra_columns_on_the_first_press(stub_env, monkeypatch):
         app = table_app.InputApp()
         app.table_data = [_media_row(1, 101, 1)]
         app.post_data = []
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(250, 60)) as pilot:
             await pilot.pause()
-            assert table_app.EXTRA_COLUMNS <= set(app.table.ordered_columns_keys)
+            assert columns.EXTRA_COLUMNS <= set(app.table.ordered_columns_keys)
             await pilot.press("h")
             await pilot.pause()
-            assert not table_app.EXTRA_COLUMNS & set(app.table.ordered_columns_keys)
+            assert not columns.EXTRA_COLUMNS & set(app.table.ordered_columns_keys)
 
     asyncio.run(drive())
 
@@ -611,8 +600,6 @@ def test_posts_tab_hint_offers_only_keys_that_work_there(stub_env):
         app = table_app.InputApp()
         app.table_data = []
         app.post_data = []
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(250, 60)) as pilot:
             await pilot.pause()
             hint = str(app.query_one("#post_table_instructions").render())
@@ -687,8 +674,7 @@ def test_bought_posts_sort_last_by_new_cost_either_way(monkeypatch, reverse):
         "$10.00",
     ]
 
-    app._post_reverse = reverse
-    app._post_sort_runner("new_cost_per_media")
+    sort_post_rows(app.post_data, "new_cost_per_media", reverse)
 
     expected = [30, 10, 20] if reverse else [10, 30, 20]
     assert [r["post_id"] for r in app.post_data] == expected
