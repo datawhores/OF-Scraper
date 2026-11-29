@@ -163,6 +163,39 @@ def test_a_connection_that_answered_403_is_not_used_again(request, ssl_verify, b
     assert len(set(after)) == 1 and after[0] != refused
 
 
+def test_a_reply_left_unread_does_not_reach_the_next_request(request, ssl_verify):
+    # metadata mode reads only a file's headers (#861): its connection must
+    # not be handed on with the rest of that body still in it
+    _profile(request, "cdn2.onlyfans.com")
+    big = b"a" * (4 * 1024 * 1024)
+
+    async def go():
+        async def handle(request):
+            body = big if request.match_info["path"] == "big" else b"small"
+            return web.Response(body=body)
+
+        app = web.Application()
+        app.router.add_get("/{path}", handle)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        try:
+            async with sm.sessionManager(
+                retries=1, wait_min=0, wait_max=0, log=logging.getLogger("test")
+            ) as c:
+                base = f"http://cdn2.onlyfans.com:{port}"
+                async with c.requests_async(url=f"{base}/big") as r:
+                    assert r.headers["content-length"] == str(len(big))
+                async with c.requests_async(url=f"{base}/small") as r:
+                    return await r.read_()
+        finally:
+            await runner.cleanup()
+
+    assert asyncio.run(go()) == b"small"
+
+
 def _profile(request, host):
     """A profile of the site ``host`` belongs to."""
     request.node.site.name = "fansly" if "fansly" in host else "onlyfans"

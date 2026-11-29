@@ -80,8 +80,10 @@ class MetadataCommandManager(CommandManager):
         """Helper to run the 'scrape_paid_all' process in metadata mode."""
         old_args = copy.deepcopy(settings.get_args())
         self._force_change_metadata()
-        await scrape_paid.scrape_paid_all()
-        settings.update_args(old_args)
+        try:
+            await scrape_paid.scrape_paid_all()
+        finally:
+            settings.update_args(old_args)
 
     def _force_change_metadata(self):
         """Helper to temporarily set the 'metadata' action for paid scraping."""

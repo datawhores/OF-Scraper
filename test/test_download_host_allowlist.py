@@ -270,7 +270,6 @@ def _metadata_drm(monkeypatch):
     from ofscraper.managers.sessionHandler import SessionHandler
 
     monkeypatch.setattr(mm, "get_medialog", lambda ele: "")
-    monkeypatch.setattr(mm, "get_alt_params", lambda ele: {})
     monkeypatch.setattr(mm.cache, "get", lambda *a, **k: None)
     monkeypatch.setattr(common_globals, "thread", None, raising=False)
     monkeypatch.setattr(manager, "Manager", SimpleNamespace(session=SessionHandler()))
@@ -332,22 +331,19 @@ def test_metadata_on_a_drm_video_on_an_unlisted_host_sends_no_login(monkeypatch,
     # about it is saved
     assert result == "skipped"
     assert saved == []
-    # only the request for the file's headers, which goes without the login;
-    # the manifest isn't fetched with it
-    assert len(seen) == 1
-    for headers in seen:
-        assert SESSION not in _cookies(headers)
-        assert not {"x-bc", "sign"} & {k.lower() for k in headers}
+    # nothing is requested: a DRM file's name needs no headers request, and
+    # the manifest isn't fetched from a host off the list
+    assert seen == []
     assert "127.0.0.1" in caplog.text and "x.mpd" not in caplog.text
 
 
 def test_metadata_on_a_drm_video_on_a_user_added_host_reads_the_manifest(monkeypatch):
     _extra_hosts(monkeypatch, ["127.0.0.1"])
     result, seen, saved = _metadata_drm(monkeypatch)
-    # the headers request, then the manifest with the login. The test
-    # server's reply isn't a manifest, so the item still ends skipped
-    assert len(seen) == 2
-    assert SESSION in _cookies(seen[1]) and seen[1].get("x-bc") == "made-up"
+    # only the manifest, with the login. The test server's reply isn't a
+    # manifest, so the item still ends skipped
+    assert len(seen) == 1
+    assert SESSION in _cookies(seen[0]) and seen[0].get("x-bc") == "made-up"
 
 
 def test_plain_file_on_a_user_added_host_gets_the_login(tmp_path, monkeypatch):

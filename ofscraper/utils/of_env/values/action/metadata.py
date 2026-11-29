@@ -23,9 +23,5 @@ def load_metadata_config():
     # QUALITY_UNKNOWN_DEFAULT: Fallback value for the `{quality}` placeholder when a media item's quality isn't known (such as non-videos or text files).
     # Default: "source"
     config["QUALITY_UNKNOWN_DEFAULT"] = os.getenv("QUALITY_UNKNOWN_DEFAULT", "source")
-    config["ALT_FORCE_KEY"] = os.getenv("OFSC_ALT_FORCE_KEY", "True").lower() in (
-        "true",
-        "1",
-    )
 
     return config
