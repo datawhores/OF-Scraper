@@ -1,8 +1,8 @@
 import ofscraper.utils.args.accessors.read as read_args
 
 
-def resetUserFilters():
-    args = read_args.retriveArgs()
+def resetUserFilters(args=None):
+    args = args or read_args.retriveArgs()
     args.userlist = []
     args.blacklist = []
     args.renewal = None

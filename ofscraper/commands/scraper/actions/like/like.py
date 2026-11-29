@@ -159,7 +159,8 @@ def _like_request(c, id, model_id):
         retries=of_env.getattr("LIKE_MAX_RETRIES"),
     ) as r:
         try:
-            return r.json_()["isFavorite"], r.json_()["id"]
+            data = r.json_()
+            return data["isFavorite"], data["id"]
         except Exception:
             # an unreadable response: the callers treat None as a failed toggle
             return None, id
