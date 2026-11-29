@@ -66,6 +66,15 @@ def test_url_helper_merges_and_strips_sources(monkeypatch):
     ]
 
 
+def test_url_helper_drops_a_bom(monkeypatch):
+    monkeypatch.setattr(
+        manual.settings,
+        "get_args",
+        lambda: {"file": ["\ufeffhttps://fansly.com/post/1 "], "url": []},
+    )
+    assert list(manual.url_helper([])) == ["https://fansly.com/post/1"]
+
+
 def _run_unknown(post_id):
     async def go():
         return await manual.unknown_type_helper(post_id)
