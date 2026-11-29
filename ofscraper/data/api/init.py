@@ -203,7 +203,9 @@ def _rejected_hint(e: Exception) -> str | None:
     response = getattr(e, "response", None)
     try:
         error = response.json().get("error") or {}
-    except Exception:
+    # no response (aiohttp), a body that isn't JSON or isn't an object, or one
+    # httpx didn't read (ResponseNotRead is a RuntimeError)
+    except (AttributeError, ValueError, RuntimeError):
         return None
     if not isinstance(error, dict):
         return None
