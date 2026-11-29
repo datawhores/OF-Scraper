@@ -1,7 +1,8 @@
-"""``ofscraper manual`` with Fansly post links.
+"""``ofscraper manual`` with Fansly post and messages links.
 
 No request is sent anywhere: a fake session answers ``post?ids=``,
-``account/media`` and ``account?ids=`` from the anonymised fixtures in
+``messaging/groups``, ``message``, ``account/media`` and ``account?ids=``
+from the anonymised fixtures in
 ``test/fixtures/fansly`` or from small responses built here.
 """
 
@@ -622,3 +623,212 @@ def test_two_runs_in_one_process_each_use_their_links_site(command, onlyfans_api
     assert command.args.site is None
 
 
+# ------------------------------------------------------------------ messages
+
+DM_CREATOR_ID = 100000000000000053
+GROUP_ID = "100000000000000143"
+FIRST_MESSAGE = "100000000000000142"
+SECOND_MESSAGE = "100000000000000147"
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("https://fansly.com/messages/143", ("143", None)),
+        ("fansly.com/messages/143/", ("143", None)),
+        ("https://www.fansly.com/messages/143?tab=media", ("143", None)),
+        ("https://fansly.com/messages/143/147", ("143", "147")),
+        ("HTTPS://Fansly.com/messages/143/147/#x", ("143", "147")),
+        ("https://m.fansly.com/messages/111/222", ("111", "222")),
+        ("https://fansly.com:443/messages/143", ("143", None)),
+        ("https://fansly.com.example/messages/143", None),
+        ("https://fansly.com/messages", None),
+        ("https://fansly.com/messages/abc", None),
+        ("https://fansly.com/messages/143/147/9", None),
+        ("https://fansly.com/post/143", None),
+        ("https://onlyfans.com/my/chats/chat/12345/?id=67890", None),
+    ],
+)
+def test_message_links(url, expected):
+    assert fansly_manual.message_link(url) == expected
+
+
+def messages_route(path, query):
+    """The anonymised conversation capture: one page of two messages."""
+    if path == "messaging/groups":
+        return load("groups.json")
+    if path == "message":
+        assert query["groupId"] == GROUP_ID
+        if query.get("before") in (None, *messages_route.first_before):
+            return load("messages.json")
+        return envelope({"messages": [], "accountMedia": [], "accountMediaBundles": []})
+    if path == "account/media":
+        wanted = query["ids"].split(",")
+        media = load("messages_missing_media.json")["response"]
+        return envelope([m for m in media if m["id"] in wanted])
+    if path == "account":
+        return envelope([{"id": i, "username": "creator2"} for i in query["ids"].split(",")])
+    raise AssertionError(f"unexpected Fansly call {path}")
+
+
+messages_route.first_before = ()
+
+
+def test_conversation_link_gives_every_message_to_its_creator(monkeypatch):
+    windows = []
+    real = fansly_manual.api.messages_pages
+
+    def messages_pages(c, group_id, after=None, before=None):
+        windows.append((after, before))
+        return real(c, group_id, after=after, before=before)
+
+    monkeypatch.setattr(fansly_manual.api, "messages_pages", messages_pages)
+    monkeypatch.setattr(fansly_manual.scrape, "_after", lambda: None)
+    monkeypatch.setattr(fansly_manual.scrape, "start_before", lambda: None)
+    c = FakeSession(messages_route)
+    found = asyncio.run(
+        fansly_manual.collections([f"https://fansly.com/messages/{GROUP_ID}"], c)
+    )
+    # the whole conversation, with the run's --after/--before window
+    assert windows == [(None, None)]
+    assert c.asked("account")[0]["ids"] == str(DM_CREATOR_ID)
+    assert list(found) == [DM_CREATOR_ID]
+    collection = found[DM_CREATOR_ID]["collection"]
+    assert collection.username == "creator2"
+    assert sorted(str(p.id) for p in collection.posts) == [FIRST_MESSAGE, SECOND_MESSAGE]
+    assert {p.responsetype for p in collection.posts} == {"Messages"}
+    # every file of the capture is locked: what is left to download after the
+    # filters is the viewable previews
+    media = found[DM_CREATOR_ID]["media"]
+    assert media and all(m.canview and m.preview for m in media)
+    assert len(media) < len(collection.all_unique_media)
+
+
+def test_conversation_link_uses_the_after_and_before_options(monkeypatch):
+    windows = []
+
+    async def messages_pages(c, group_id, after=None, before=None):
+        windows.append((group_id, after, before))
+        return
+        yield
+
+    monkeypatch.setattr(fansly_manual.api, "messages_pages", messages_pages)
+    monkeypatch.setattr(fansly_manual.scrape, "_after", lambda: 1700000000.0)
+    monkeypatch.setattr(fansly_manual.scrape, "start_before", lambda: 1800000000.0)
+    asyncio.run(
+        fansly_manual.collections(
+            [f"https://fansly.com/messages/{GROUP_ID}"], FakeSession(messages_route)
+        )
+    )
+    assert windows == [(GROUP_ID, 1700000000.0, 1800000000.0)]
+
+
+def test_message_link_gives_only_that_message(monkeypatch):
+    before = fansly_manual.api.cursor_before(fansly_manual.id_seconds(SECOND_MESSAGE))
+    monkeypatch.setattr(messages_route, "first_before", (before,))
+    c = FakeSession(messages_route)
+    found = asyncio.run(
+        fansly_manual.collections(
+            [f"https://fansly.com/messages/{GROUP_ID}/{SECOND_MESSAGE}"], c
+        )
+    )
+    # paging starts at the time in the message's id
+    assert c.asked("message")[0]["before"] == before
+    assert len(c.asked("message")) == 1
+    collection = found[DM_CREATOR_ID]["collection"]
+    assert [str(p.id) for p in collection.posts] == [SECOND_MESSAGE]
+    # linked one by one: every media, as for a post link
+    assert "media" not in found[DM_CREATOR_ID]
+
+
+def test_message_link_and_its_conversation_link_fetch_the_conversation_once(monkeypatch):
+    monkeypatch.setattr(fansly_manual.scrape, "_after", lambda: None)
+    monkeypatch.setattr(fansly_manual.scrape, "start_before", lambda: None)
+    c = FakeSession(messages_route)
+    found = asyncio.run(
+        fansly_manual.collections(
+            [
+                f"https://fansly.com/messages/{GROUP_ID}/{FIRST_MESSAGE}",
+                f"https://fansly.com/messages/{GROUP_ID}",
+            ],
+            c,
+        )
+    )
+    # one conversation scan (its second page is empty); no lookup of the one message
+    assert [q.get("before") for q in c.asked("message")] == [None, SECOND_MESSAGE]
+    assert len(found[DM_CREATOR_ID]["collection"].posts) == 2
+
+
+def test_unknown_conversation_and_missing_message_are_skipped(monkeypatch, caplog):
+    c = FakeSession(messages_route)
+    found = asyncio.run(
+        fansly_manual.collections(
+            [
+                "https://fansly.com/messages/999",
+                # Fansly has nothing at that time
+                f"https://fansly.com/messages/{GROUP_ID}/100000000000000001",
+            ],
+            c,
+        )
+    )
+    assert found == {}
+    assert "conversation 999 isn't one of this account's" in caplog.text
+    assert "no message 100000000000000001" in caplog.text
+    assert c.asked("account") == []
+
+
+def _message(message_id, sender, media_id):
+    return {
+        "id": str(message_id),
+        "senderId": str(sender),
+        "groupId": "700",
+        "content": "",
+        "createdAt": 1793934243,
+        "attachments": [{"contentType": 1, "contentId": str(media_id), "pos": 0}],
+    }
+
+
+def own_messages_route(path, query):
+    """A conversation with creator 902: one message from them, one from you (901)."""
+    if path == "messaging/groups":
+        return envelope(
+            {"data": [{"groupId": "700", "partnerAccountId": "902"}], "aggregationData": {}}
+        )
+    if path == "message":
+        if query.get("before"):
+            return envelope({"messages": [], "accountMedia": [], "accountMediaBundles": []})
+        return envelope(
+            {
+                "messages": [_message(21, 902, 801), _message(22, 901, 802)],
+                "accountMedia": [_account_media(801, 902), _account_media(802, 901)],
+                "accountMediaBundles": [],
+            }
+        )
+    if path == "account":
+        return envelope([{"id": "902", "username": "creator2"}])
+    raise AssertionError(f"unexpected Fansly call {path}")
+
+
+def test_conversation_run_downloads_filtered_media_and_records_every_row(command, monkeypatch):
+    monkeypatch.setattr(fansly_manual.scrape, "_after", lambda: None)
+    monkeypatch.setattr(fansly_manual.scrape, "start_before", lambda: None)
+    command.session.route = own_messages_route
+    # no --site, an OnlyFans profile: a messages link is a Fansly link
+    manual.manual_download(["https://fansly.com/messages/700"])
+
+    assert command.auth == ["fansly"]
+    assert command.updates == ["fansly", None]
+    username, model_id, media, posts = command.downloads[0]
+    assert (username, model_id) == ("creator2", 902)
+    assert sorted(p.id for p in posts) == [21, 22]
+    # the media of the message you sent is left out, as in a normal run
+    assert [m.url for m in media] == ["https://cdn3.fansly.com/801.jpg"]
+    # both files get their row, as a normal messages scan writes
+    assert command.media_rows == [(2, {"username": "creator2", "model_id": 902})]
+
+
+def test_messages_and_onlyfans_links_stop_before_the_auth_check(command, caplog):
+    manual.manual_download([f"https://fansly.com/messages/{GROUP_ID}", ONLYFANS_LINK])
+    assert command.auth == []
+    assert command.session.calls == []
+    assert "for both OnlyFans and Fansly" in caplog.text
