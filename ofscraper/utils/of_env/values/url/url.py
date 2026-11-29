@@ -211,12 +211,6 @@ def load_api_endpoints_config():
         "https://onlyfans.com/api2/v2/chats/{}/messages?limit=10&order=desc&skip_users=all&firstId={}",
     )
 
-    # messageTableSPECIFIC: Defined but not read anywhere. Web UI URL for specific messages.
-    # Default: "https://onlyfans.com/my/chats/{}/?id={}"
-    config["messageTableSPECIFIC"] = os.getenv(
-        "OFSC_MESSAGE_TABLE_SPECIFIC_URL", "https://onlyfans.com/my/chats/{}/?id={}"
-    )
-
     # labelsEP: Endpoint for user's labels.
     # Default: "https://onlyfans.com/api2/v2/users/{}/labels?limit=100&offset={}&order=desc&non-empty=1"
     config["labelsEP"] = os.getenv(

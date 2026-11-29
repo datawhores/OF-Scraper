@@ -74,5 +74,4 @@ Defined in `ofscraper/utils/of_env/values/` for compatibility, but not currently
 | <a id="donateep"></a>`OFSC_DONATE_EP`<br>Key: `donateEP` | **Default:** `'https://www.buymeacoffee.com/excludedBittern'` · **Defined in:** `ofscraper/utils/of_env/values/url/url.py`<br>The original author's donation link. |
 | <a id="highlightspecific"></a>`OFSC_HIGHLIGHT_SPECIFIC_EP`<br>Key: `highlightSPECIFIC` | **Default:** `'https://onlyfans.com/api2/v2/stories/highlights/{}'` · **Defined in:** `ofscraper/utils/of_env/values/url/url.py`<br>Endpoint for a specific highlight story. |
 | <a id="storiesspecific"></a>`OFSC_STORIES_SPECIFIC_EP`<br>Key: `storiesSPECIFIC` | **Default:** `'https://onlyfans.com/api2/v2/stories/{}'` · **Defined in:** `ofscraper/utils/of_env/values/url/url.py`<br>Endpoint for a specific story. |
-| <a id="messagetablespecific"></a>`OFSC_MESSAGE_TABLE_SPECIFIC_URL`<br>Key: `messageTableSPECIFIC` | **Default:** `'https://onlyfans.com/my/chats/{}/?id={}'` · **Defined in:** `ofscraper/utils/of_env/values/url/url.py`<br>Web UI URL for specific messages. |
 
