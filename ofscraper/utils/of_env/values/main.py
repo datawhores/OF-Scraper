@@ -227,13 +227,6 @@ def load_main_config():
         "OFSC_DISCORD_THREAD_OVERRIDE", "False"
     ).lower() in ("true", "1")
 
-    # DISCORD_ASYNC: When on, sends Discord webhook log messages asynchronously instead of synchronously.
-    # Default: False
-    config["DISCORD_ASYNC"] = os.getenv("OFSC_DISCORD_ASYNC", "False").lower() in (
-        "true",
-        "1",
-    )
-
     # USE_WIV_CACHE_KEY: Whether to cache Widevine decryption keys by PSSH (`keyhelpers.py`).
     # Default: True
     config["USE_WIV_CACHE_KEY"] = os.getenv(
