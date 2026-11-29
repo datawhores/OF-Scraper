@@ -124,3 +124,54 @@ def test_no_usable_dynamic_rule_gives_each_reason(me_answers, monkeypatch):
     with pytest.raises(checkers.AuthCheckUnavailable) as raised:
         checkers.check_auth()
     assert "xagler: unusable rule: missing format" in str(raised.value)
+
+
+# 3. the rejection says why
+
+
+def _rejected_with(body):
+    request = httpx.Request("GET", "https://onlyfans.com/api2/v2/users/me")
+    return httpx.HTTPStatusError(
+        "error",
+        request=request,
+        response=httpx.Response(400, request=request, json=body),
+    )
+
+
+@pytest.fixture
+def warnings(monkeypatch):
+    logged = []
+    monkeypatch.setattr(init.log, "warning", logged.append)
+    return logged
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"error": {"code": 301, "message": "Wrong user."}},
+        {"error": {"code": 999, "message": "Wrong user."}},
+    ],
+    ids=["code", "message"],
+)
+def test_wrong_user_says_the_ids_dont_match(me_answers, warnings, body):
+    me_answers(_rejected_with(body))
+    # still a rejected login, so the auth prompt runs as before
+    assert init.auth_status() == ("DOWN", None)
+    assert len(warnings) == 1
+    assert '"Wrong user."' in warnings[0]
+    assert "auth_id" in warnings[0] and "sess" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _rejected_with({"error": {"code": 401, "message": "Unauthorized"}}),
+        _rejected_with(["not", "a", "dict"]),
+        _rejected(401),  # an empty body
+    ],
+    ids=["other-error", "odd-json", "no-body"],
+)
+def test_other_rejections_add_no_hint(me_answers, warnings, reply):
+    me_answers(reply)
+    assert init.auth_status() == ("DOWN", None)
+    assert warnings == []
