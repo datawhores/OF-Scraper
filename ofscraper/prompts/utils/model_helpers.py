@@ -77,30 +77,16 @@ def getPriceHelper(x):
         "promo-price",
     }:
         value = re.sub("-", "_", settings.get_settings().sort).replace("-", "_")
-    if (
-        settings.get_settings().promo_price
-        or settings.get_settings().promo_price_min
-        or settings.get_settings().promo_price_max
-    ):
-        value2 = "promo_price"
-    elif (
-        settings.get_settings().regular_price
-        or settings.get_settings().regular_price_min
-        or settings.get_settings().regular_price_max
-    ):
-        value2 = "regular_price"
-    elif (
-        settings.get_settings().renewal_price
-        or settings.get_settings().renewal_price_min
-        or settings.get_settings().renewal_price_max
-    ):
-        value2 = "renewal_price"
-    elif (
-        settings.get_settings().current_price
-        or settings.get_settings().current_price_min
-        or settings.get_settings().current_price_max
-    ):
-        value2 = "current_price"
+    s = settings.get_settings()
+    for price in ("promo_price", "regular_price", "renewal_price", "current_price"):
+        # a bound of 0 is set (None means the option wasn't given)
+        if (
+            getattr(s, price)
+            or getattr(s, f"{price}_min") is not None
+            or getattr(s, f"{price}_max") is not None
+        ):
+            value2 = price
+            break
     final_value = value or value2 or "current_price"
     key = f"final_{final_value}"
     return f"{final_value }: {getattr(x, key)}"
