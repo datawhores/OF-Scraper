@@ -17,6 +17,13 @@ def resetUserFilters():
     args.renewal_price = None
     args.current_price = None
     args.promo_price = None
+    for price in ("promo", "regular", "current", "renewal"):
+        setattr(args, f"{price}_price_min", None)
+        setattr(args, f"{price}_price_max", None)
+    args.expired_after = None
+    args.expired_before = None
+    args.subscribed_after = None
+    args.subscribed_before = None
     args.sort = "name"
     args.desc = False
     return args
