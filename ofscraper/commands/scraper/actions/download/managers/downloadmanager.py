@@ -78,7 +78,8 @@ class DownloadManager:
         return task1
 
     async def _remove_download_job_task(self, task1, ele):
-        if task1:
+        # rich task ids start at 0
+        if task1 is not None:
             progress_updater.download.remove_job_task(task1)
 
     async def _write_reply_to_part(
