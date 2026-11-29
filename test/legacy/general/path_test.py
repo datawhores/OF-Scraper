@@ -23,7 +23,7 @@ from ofscraper.utils.dates import convert_local_time
 def test_windows_trunicate_custom1(mocker):
     with patch("platform.system", MagicMock(return_value="Windows")):
         long_path = pathlib.Path(
-            "F:\vr vids\AAA other\A dLd cont\new OF\jeanhollywood\Posts\Videos\2021-09-24_Behind the scenes! Y’all gonna love this one. I was a porn addicted gooner for a shoot. My roommate left to go out and I immediately whipped out my laptop and my Handy. I got 4 hours deep before she came back and offered to join. Gooners are gonna go crazy for it when it comes out 😈😈😈_1.mp4"
+            r"F:\videos\other\downloads\new OF\creator_a\Posts\Videos\2021-09-24_Behind the scenes! You are all going to love this one. We spent the whole weekend at the lake filming the new series. The weather turned halfway through, so we moved everything indoors and kept going. It took four hours longer than planned, but it was worth it and it comes out next week 😈😈😈_1.mp4"
         )
         truncated = paths.truncate(long_path)
         with check:
