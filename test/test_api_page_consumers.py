@@ -223,7 +223,7 @@ POST_AREAS = {
         "Highlights list posts task",
         [
             "[bold]Highlight List Posts Final ids[/bold]  [1, 2, 4, 5, 3]",
-            "[bold]Highlight List Posts Final count[bold]: {5} post(s) ",
+            "[bold]Highlight List Posts Final count[bold]: 5 post(s) ",
         ],
         "Highlights lists posts final",
     ),

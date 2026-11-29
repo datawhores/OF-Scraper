@@ -251,11 +251,13 @@ class ModelManager:
                 original_usernames = args.usernames or []
                 args.usernames = list(new_usernames_to_fetch)
                 settings.update_args(args)
-                fetched_models = await retriver.get_models()
+                try:
+                    fetched_models = await retriver.get_models()
+                finally:
+                    args.usernames = original_usernames
+                    settings.update_args(args)
                 if fetched_models:
                     self._update_all_subs(fetched_models)
-                args.usernames = original_usernames
-                settings.update_args(args)
 
             if placeholder_usernames:
                 log.info(
@@ -497,7 +499,9 @@ class ModelManager:
                     if choice in prompt_actions:
                         new_args = prompt_actions[choice](new_args)
                     elif choice == "reset_filters":
-                        new_args = resetUserFilters()
+                        # reset the copy, or the list check below compares
+                        # the live args with themselves and never re-fetches
+                        new_args = resetUserFilters(new_args)
                     elif choice == "reset_list":
                         new_args.userlist = ["main"]
                         new_args.blacklist = [""]
@@ -518,12 +522,11 @@ class ModelManager:
                                 "[yellow]Lists changed, re-fetching models from API...[/yellow]"
                             )
                             self._fetch_all_subs(force_refetch=True, reset=True)
-                            original_args = new_args
-                            new_args = settings.get_args(copy=True)
 
+                # a failed action leaves the args as they were: the
+                # copy is only committed above, once the action has run
                 except Exception as e:
                     console.get_console().print(f"Exception in menu: {escape_text(e)}")
-                settings.update_args(new_args)
 
     def get_models_from_prompt(self):
         """

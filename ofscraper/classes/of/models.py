@@ -37,7 +37,7 @@ class Model:
 
     @property
     def sub_price(self):
-        return self._model.get("currentSubscribePrice", {})
+        return self._model.get("currentSubscribePrice")
 
     @property
     def subscribed_data(self):
