@@ -12,7 +12,6 @@ from bs4 import MarkupResemblesLocatorWarning
 from mpegdash.parser import MPEGDASHParser
 
 import ofscraper.classes.of.base as base
-import ofscraper.managers.manager as manager
 import ofscraper.utils.args.accessors.quality as quality
 import ofscraper.utils.config.data as data
 import ofscraper.utils.dates as dates
@@ -447,6 +446,9 @@ class Media(base.base):
             "Key-Pair-Id": self.keypair,
             "Signature": self.signature,
         }
+        # imported here: manager imports the commands, which import Media
+        import ofscraper.managers.manager as manager
+
         async with self._lock:
             if self._cached_mpd:  # double check lock
                 return self._cached_mpd
