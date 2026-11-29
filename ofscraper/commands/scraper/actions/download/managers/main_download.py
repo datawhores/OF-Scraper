@@ -325,7 +325,9 @@ class MainDownloadManager(DownloadManager):
 
         return ele.mediatype, total
 
-    def _cache_key(self, ele):
+    @staticmethod
+    def _cache_key(ele):
+        """Where the reply's headers are cached; metadata mode reads them too."""
         return f"{ele.id}_{ele.username}_headers"
 
     async def _get_data(self, ele):

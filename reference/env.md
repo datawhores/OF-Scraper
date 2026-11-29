@@ -99,7 +99,6 @@ Defined in `ofscraper/utils/of_env/values/action/metadata.py`.
 | Variable / Key | Description |
 |---|---|
 | <a id="quality_unknown_default"></a>`QUALITY_UNKNOWN_DEFAULT` | **Default:** `'source'`. Fallback value for the `{quality}` placeholder when a media item's quality isn't known (such as non-videos or text files). |
-| <a id="alt_force_key"></a>`OFSC_ALT_FORCE_KEY`<br>Key: `ALT_FORCE_KEY` | **Default:** `True`. When on, the `metadata` command signs its request for protected (MPD) media (`commands/metadata/manager.py`). |
 
 ### Output and file handling
 
