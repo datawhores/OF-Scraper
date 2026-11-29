@@ -31,7 +31,7 @@ class _Response:
 def test_update_check(monkeypatch, caplog, pypi, current, newer):
     monkeypatch.setattr(logs, "__version__", current)
     monkeypatch.setattr(
-        logs.BareSession,
+        logs.sessionmanager.BareSession,
         "get_bare_session",
         lambda **kwargs: contextlib.nullcontext(_Response(pypi)),
     )
@@ -52,7 +52,7 @@ def test_update_check_asks_pypi_for_the_installed_project(monkeypatch, dist_name
 
     monkeypatch.setattr(logs, "__version__", "3.15.0")
     monkeypatch.setattr(logs, "__dist_name__", dist_name)
-    monkeypatch.setattr(logs.BareSession, "get_bare_session", fake_session)
+    monkeypatch.setattr(logs.sessionmanager.BareSession, "get_bare_session", fake_session)
     logs.print_latest_version()
     assert urls == [f"https://pypi.org/pypi/{dist_name}/json"]
 
@@ -67,7 +67,7 @@ def test_update_check_failure_does_not_stop_the_run(monkeypatch, caplog):
         )
 
     monkeypatch.setattr(logs, "__version__", "3.15.0")
-    monkeypatch.setattr(logs.BareSession, "get_bare_session", not_found)
+    monkeypatch.setattr(logs.sessionmanager.BareSession, "get_bare_session", not_found)
     with caplog.at_level(logging.WARNING, logger="shared"):
         logs.print_latest_version()
     assert "new version" not in caplog.text

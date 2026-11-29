@@ -33,7 +33,7 @@ Community fixes for the GUI patch go to `cjb900/OF-Scraper-GUI`.
 - **Warnings are errors** (`filterwarnings` in `pyproject.toml`), so invalid escape sequences, unclosed files or sqlite connections, and exceptions in background threads fail the run. Fix the cause: use raw strings for Windows paths and `closing()` for sqlite connections (`with sqlite3.connect(...)` only commits, it doesn't close). Add a filter only for a third-party warning you can't fix, with a comment explaining why.
 - **`test/conftest.py` handles two quirks you'll hit in scripts too:**
   - `ofscraper` parses `sys.argv` the first time settings are read, so clear it (`sys.argv = sys.argv[:1]`) before importing the app in a script, and never pass your script's own arguments on the command line. Use environment variables instead.
-  - Importing a leaf module first can hit a circular import (`settings` ↔ `console` ↔ `config`). Import `ofscraper.main.open.load` or `ofscraper.__main__` first.
+  - Importing a leaf module first can still hit a circular import (the auth-warning, live progress-class and config-wrapper modules, among others). Import `ofscraper.main.open.load` or `ofscraper.__main__` first. `test/test_cold_imports.py` lists the modules that import on their own; keep it passing.
 - **Settings in tests:** monkeypatch `settings.get_settings` with a `SimpleNamespace`. When you monkeypatch `of_env.getattr`, pass unknown keys through to the real function; returning `None` for everything breaks unrelated getters.
 - **Time:** don't put timestamps exactly on a boundary. Windows' clock resolution hides off-by-milliseconds failures that show up on Linux CI.
 

@@ -8,13 +8,6 @@ import ofscraper.utils.settings as settings
 import ofscraper.utils.system.system as system
 from ofscraper.managers.model import ModelManager
 
-# isort: split
-import ofscraper.commands.check as check
-import ofscraper.commands.manual as manual
-import ofscraper.commands.metadata.metadata as metadata
-import ofscraper.commands.scraper.scraper as actions
-from ofscraper.commands.db import db
-
 
 # Forward declarations for type hinting to prevent circular imports
 class StatsManager:
@@ -100,7 +93,17 @@ class mainManager:
                 if exc.code != 130:
                     exit_manager.shutdown()
                 raise
-        elif settings.get_settings().command in [
+            return
+        # imported here, not at the top: the commands import the classes and
+        # helpers that import this module, so loading them here made those
+        # fail to import on their own
+        import ofscraper.commands.check as check
+        import ofscraper.commands.manual as manual
+        import ofscraper.commands.metadata.metadata as metadata
+        import ofscraper.commands.scraper.scraper as actions
+        from ofscraper.commands.db import db
+
+        if settings.get_settings().command in [
             "post_check",
             "msg_check",
             "paid_check",

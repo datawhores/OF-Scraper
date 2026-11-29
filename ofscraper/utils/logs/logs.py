@@ -8,6 +8,8 @@ import traceback
 
 import certifi
 
+# a module import: sessionmanager imports this module through auth -> manager
+import ofscraper.managers.sessionmanager.sessionmanager as sessionmanager
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.config.file as config_file
 import ofscraper.utils.console as console
@@ -15,7 +17,6 @@ import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.settings as settings
 import ofscraper.utils.system.system as system
 from ofscraper.__version__ import __dist_name__, __version__
-from ofscraper.managers.sessionmanager.sessionmanager import BareSession
 
 
 def printStartValues():
@@ -72,7 +73,7 @@ def print_start_message():
     message = cache.get("OFSCRAPER_MESSAGE")
     if message:
         return message
-    with BareSession.get_bare_session(
+    with sessionmanager.BareSession.get_bare_session(
         url="https://raw.githubusercontent.com/datawhores/messages/main/ofscraper.MD",
         method="get",
     ) as sess:
@@ -105,7 +106,7 @@ def print_latest_version():
     # runs at the end of every run too, so a failed check (offline, or not on
     # PyPI yet) must not stop it
     try:
-        with BareSession.get_bare_session(url=pypi_url(), method="get") as sess:
+        with sessionmanager.BareSession.get_bare_session(url=pypi_url(), method="get") as sess:
             data = sess.json()
     except Exception as e:
         log.debug(f"Couldn't check PyPI for a newer version: {e}")

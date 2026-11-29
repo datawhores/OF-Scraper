@@ -1321,7 +1321,9 @@ def test_the_app_runs_the_migration_instead_of_scraping(monkeypatch, tmp_path):
         lambda: SimpleNamespace(command=None, migrate_sqlite_to_postgres=str(tmp_path)),
     )
     monkeypatch.setattr(importer, "migrate", lambda path: calls.append(("migrate", Path(path))))
-    monkeypatch.setattr(manager.actions, "main", lambda: calls.append(("scrape",)))
+    import ofscraper.commands.scraper.scraper as actions
+
+    monkeypatch.setattr(actions, "main", lambda: calls.append(("scrape",)))
     manager.mainManager().pick()
     assert calls == [("migrate", tmp_path)]
 

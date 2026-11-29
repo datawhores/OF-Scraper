@@ -6,6 +6,7 @@ import arrow
 
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
 import ofscraper.data.api.init as init
+import ofscraper.data.posts.scrape_paid as scrape_paid  # it imports this module
 import ofscraper.db.operations as operations
 import ofscraper.managers.manager as manager
 import ofscraper.utils.actions as actions
@@ -26,7 +27,6 @@ from ofscraper.commands.utils.strings import (
     metadata_activity_str,
 )
 from ofscraper.data.posts.post import post_media_process
-from ofscraper.data.posts.scrape_paid import scrape_paid_all
 from ofscraper.db.operations_.media import (
     batch_set_media_downloaded,
     get_archived_media,
@@ -80,7 +80,7 @@ class MetadataCommandManager(CommandManager):
         """Helper to run the 'scrape_paid_all' process in metadata mode."""
         old_args = copy.deepcopy(settings.get_args())
         self._force_change_metadata()
-        await scrape_paid_all()
+        await scrape_paid.scrape_paid_all()
         settings.update_args(old_args)
 
     def _force_change_metadata(self):

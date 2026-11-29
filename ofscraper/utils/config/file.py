@@ -13,7 +13,6 @@ import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 from ofscraper.utils.markup import escape_text
 
-console = console_.get_shared_console()
 log = logging.getLogger("shared")
 
 
@@ -33,7 +32,8 @@ def make_config(config=False):
 
     with open(p, "w", encoding="utf-8") as f:
         f.write(json.dumps(config, indent=4))
-    console.print(f"config file created at {escape_text(p)}")
+    # looked up here: console imports settings, which imports this module
+    console_.get_shared_console().print(f"config file created at {escape_text(p)}")
 
 
 def make_config_original():
