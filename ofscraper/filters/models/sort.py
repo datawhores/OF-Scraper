@@ -2,6 +2,7 @@ import logging
 import operator
 
 import ofscraper.utils.settings as settings
+from ofscraper.filters.models.flags import _regular_price
 
 # --sort value -> model attribute; unknown values sort by name
 SORT_ATTRS = {
@@ -16,11 +17,17 @@ SORT_ATTRS = {
 }
 
 
+def _sort_key(sort):
+    if sort == "regular-price":
+        # an unknown (None) regular price sorts as 0, as in the price filters
+        return _regular_price
+    return operator.attrgetter(SORT_ATTRS.get(sort, "name"))
+
+
 def sort_models_helper(models):
     sort = settings.get_settings().sort
     reverse = settings.get_settings().desc
     logging.getLogger("shared").debug(
         f"sorting details  [name:{sort} direction:{reverse}]"
     )
-    key = operator.attrgetter(SORT_ATTRS.get(sort, "name"))
-    return sorted(models, reverse=reverse, key=key)
+    return sorted(models, reverse=reverse, key=_sort_key(sort))

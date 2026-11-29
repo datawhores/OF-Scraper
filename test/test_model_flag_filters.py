@@ -129,6 +129,22 @@ def test_sort_by_each_key(monkeypatch, key, attr):
     assert _names(sort.sort_models_helper(models)) == expected[::-1]
 
 
+@pytest.mark.parametrize("desc", [False, True])
+def test_sort_unknown_regular_price_as_zero(monkeypatch, desc):
+    # final_regular_price is None when the API leaves the price out; it sorts
+    # as 0 (it used to raise TypeError next to a number)
+    models = [
+        SimpleNamespace(name="paid", final_regular_price=5),
+        SimpleNamespace(name="unknown", final_regular_price=None),
+        SimpleNamespace(name="cheap", final_regular_price=1),
+    ]
+    expected = ["unknown", "cheap", "paid"]
+    _patch_settings(monkeypatch, sort="regular-price", desc=desc)
+    assert _names(sort.sort_models_helper(models)) == (
+        expected[::-1] if desc else expected
+    )
+
+
 @pytest.mark.parametrize("key", [None, "unknown"])
 def test_sort_falls_back_to_name(monkeypatch, key):
     models = [SimpleNamespace(name="b"), SimpleNamespace(name="a")]
