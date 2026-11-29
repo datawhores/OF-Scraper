@@ -53,8 +53,6 @@ ENV/
 
 # Custom generated files or logs
 *.log
-# Ignoring a custom compiled/encrypted version file
-ofscraper/__version__.pye
 
 /crypto/
 
