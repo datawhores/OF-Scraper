@@ -84,7 +84,9 @@ def _manual_download(urls=None):
             collection = value["collection"]
             model_id = collection.model_id
             username = collection.username
-            media = collection.all_unique_media
+            rows = collection.all_unique_media
+            # a Fansly conversation link downloads its media after the filters
+            media = value.get("media", rows)
             posts = collection.posts
 
             log.info(download_manual_str.format(username=username))
@@ -94,7 +96,7 @@ def _manual_download(urls=None):
 
             operations.table_init_create(model_id=model_id, username=username)
             make_changes_to_content_tables(posts, model_id=model_id, username=username)
-            batch_mediainsert(media, username=username, model_id=model_id)
+            batch_mediainsert(rows, username=username, model_id=model_id)
 
             download.download_process(
                 username,
