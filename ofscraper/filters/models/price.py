@@ -27,20 +27,19 @@ MIN_MAX_FILTERS = [
 ]
 
 
-def _is_paid(price):
-    # same accounts as main's `> 0` checks and its truthiness check on the
-    # regular price, which is the only price that can be None
-    return price is not None and price > 0
+def _price(x, attr):
+    # an unknown (None) regular price counts as 0; no other price is None
+    return getattr(x, attr) or 0
 
 
 def _paid_free_filter(users, value, attr, label):
     if value == "paid":
         return filter_users(
-            users, lambda x: _is_paid(getattr(x, attr)), f"paid {label} filter"
+            users, lambda x: _price(x, attr) > 0, f"paid {label} filter"
         )
     if value == "free":
         return filter_users(
-            users, lambda x: getattr(x, attr) == 0, f"free {label} filter"
+            users, lambda x: _price(x, attr) == 0, f"free {label} filter"
         )
     return users
 
@@ -60,8 +59,7 @@ def _min_max_filter(users, bound, attr, op, label):
         return users
     return filter_users(
         users,
-        # an unknown (None) regular price counts as 0; no other price is None
-        lambda x: op(getattr(x, attr) or 0, bound),
+        lambda x: op(_price(x, attr), bound),
         f"{label} filter",
     )
 

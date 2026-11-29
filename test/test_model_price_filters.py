@@ -121,11 +121,13 @@ def test_missing_regular_price(monkeypatch):
     # final_regular_price is None when the API leaves the price out
     models = [_model("unknown", regular=None), _model("paid", regular=5)]
 
-    # paid/free: None counts as neither
+    # paid/free: None counts as 0, so free keeps it (it used to drop it)
     _patch_settings(monkeypatch, regular_price="paid")
     assert [m.name for m in price_filters.pricePaidFreeFilterHelper(models)] == ["paid"]
     _patch_settings(monkeypatch, regular_price="free")
-    assert price_filters.pricePaidFreeFilterHelper(models) == []
+    assert [m.name for m in price_filters.pricePaidFreeFilterHelper(models)] == [
+        "unknown"
+    ]
 
 
 @pytest.mark.parametrize(

@@ -558,7 +558,8 @@ class _ContentPlaceholder(basePlaceholder):
         def _label(attr):
             if not modelObj:
                 return placeholder_val
-            return "Free" if getattr(modelObj, attr) == 0 else "Paid"
+            # an unknown price (None) counts as 0, as in the price filters
+            return "Free" if (getattr(modelObj, attr) or 0) == 0 else "Paid"
 
         self._variables.update(
             {
