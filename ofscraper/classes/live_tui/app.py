@@ -256,16 +256,6 @@ class LiveStreamApp(App):
         of_events.unsubscribe("live_stream", self._ev_stream)
         of_events.unsubscribe("live_chat", self._ev_chat)
 
-    @property
-    def _is_input_open(self) -> bool:
-        try:
-            return (
-                not self.query_one("#add_user_bar").has_class("-hidden")
-                or not self.query_one("#search_bar").has_class("-hidden")
-            )
-        except NoMatches:
-            return False
-
     # ------------------------------------------------------------------ thread bridge
 
     def _ui_dispatch(self, fn, *args, **kwargs):
@@ -669,8 +659,6 @@ class LiveStreamApp(App):
             btn.variant = "default"
 
     def action_toggle_following(self) -> None:
-        if self._is_input_open:
-            return
         if not self._watcher:
             self.notify("Watcher is not active right now.", severity="warning")
             return
@@ -782,8 +770,6 @@ class LiveStreamApp(App):
         self.notify(f"Removed @{entry.username} from tracking.", markup=False)
 
     def action_remove_creator(self) -> None:
-        if self._is_input_open:
-            return
         entry = self._selected_entry()
         if entry is None:
             self.notify("Highlight a creator row first.", severity="warning")
@@ -791,8 +777,6 @@ class LiveStreamApp(App):
         self._remove_entry(entry)
 
     def action_poll_now(self) -> None:
-        if self._is_input_open:
-            return
         if self._watcher and self._call_watcher(self._watcher.request_poll):
             self.notify("Checking for live streams now...")
         else:
@@ -821,8 +805,6 @@ class LiveStreamApp(App):
             self.notify(f"{entry.username} is not stopped.", markup=False)
 
     def action_stop_creator(self) -> None:
-        if self._is_input_open:
-            return
         entry = self._selected_entry()
         if entry is None:
             self.notify("Highlight a creator row first.", severity="warning")
@@ -830,8 +812,6 @@ class LiveStreamApp(App):
         self._stop_entry(entry)
 
     def action_resume_creator(self) -> None:
-        if self._is_input_open:
-            return
         entry = self._selected_entry()
         if entry is None:
             self.notify("Highlight a creator row first.", severity="warning")
@@ -839,8 +819,6 @@ class LiveStreamApp(App):
         self._resume_entry(entry)
 
     def action_stop_all(self) -> None:
-        if self._is_input_open:
-            return
         if not self._watcher:
             self.notify("Watcher has already finished.", severity="warning")
             return
@@ -852,8 +830,6 @@ class LiveStreamApp(App):
         self.notify(f"Stopping {len(active_entries)} active/online stream(s)...")
 
     def action_start_all(self) -> None:
-        if self._is_input_open:
-            return
         if not self._watcher:
             self.notify("Watcher has already finished.", severity="warning")
             return
@@ -864,8 +840,6 @@ class LiveStreamApp(App):
         self.notify("Resumed all creators and polling now...")
 
     def action_toggle_pause(self) -> None:
-        if self._is_input_open:
-            return
         if not self.watch:
             self.notify("One-shot (--live) mode does not repeat polls.")
             return
@@ -879,8 +853,6 @@ class LiveStreamApp(App):
         self._refresh_telemetry()
 
     def action_slots_down(self) -> None:
-        if self._is_input_open:
-            return
         active_count = self._store.recording_count()
         floor = max(1, active_count)
         if self._max_concurrent <= floor:
@@ -897,8 +869,6 @@ class LiveStreamApp(App):
         self.notify(f"Max concurrent recordings set to {self._max_concurrent}")
 
     def action_slots_up(self) -> None:
-        if self._is_input_open:
-            return
         self._max_concurrent += 1
         if self._watcher:
             self._call_watcher(self._watcher.set_max_concurrent, self._max_concurrent)
@@ -918,8 +888,6 @@ class LiveStreamApp(App):
             btn.variant = "default"
 
     def action_toggle_chat(self) -> None:
-        if self._is_input_open:
-            return
         if self._site_label != "Fansly":
             self.notify(
                 "Live chat capture is only available on Fansly.", severity="warning"
@@ -962,8 +930,6 @@ class LiveStreamApp(App):
             )
 
     def action_open_folder(self) -> None:
-        if self._is_input_open:
-            return
         self._open_entry_folder(self._selected_entry())
 
     def _sync_filter_button(self) -> None:
@@ -978,8 +944,6 @@ class LiveStreamApp(App):
         btn.variant = variant
 
     def action_toggle_active_only(self) -> None:
-        if self._is_input_open:
-            return
         order = ("online", "recording", "all")
         cur = self._filter_mode if self._filter_mode in order else "online"
         self._filter_mode = order[(order.index(cur) + 1) % len(order)]
@@ -988,15 +952,18 @@ class LiveStreamApp(App):
         shown = len(self._shown_keys)
         total = len(self._streams)
         if total > 0 and shown == 0:
-            search_note = f" + search '{self._search_query}'" if self._search_query else ""
+            if self._search_query:
+                search_note = f" + search '{self._search_query}'"
+                hint = "press f to cycle or Esc to clear search"
+            else:
+                search_note, hint = "", "press f to cycle"
             self.notify(
-                f"Showing 0 of {total} creator(s) under '{self._filter_mode}' filter{search_note} (press f to cycle).",
+                f"Showing 0 of {total} creator(s) under '{self._filter_mode}' filter{search_note} ({hint}).",
                 severity="information",
+                markup=False,
             )
 
     def action_clear_ended(self) -> None:
-        if self._is_input_open:
-            return
         if not self._store.clear_ended():
             return
         self._rebuild_table()
@@ -1007,10 +974,6 @@ class LiveStreamApp(App):
         self.action_quit_tui()
 
     def action_quit_tui(self) -> None:
-        if self._is_input_open:
-            self._hide_add_user()
-            self._hide_search_bar()
-            return
         if self._live_thread is None or self._live_thread.finished.is_set():
             self.exit(self._user_aborted)
             return
