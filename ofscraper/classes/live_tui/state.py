@@ -102,6 +102,11 @@ def _site_display(site: str) -> str:
     return "Fansly" if site == "fansly" else "OnlyFans"
 
 
+def normalize_search_query(value: str) -> str:
+    """Search text as matched against rows: trimmed, no leading @, lowercase."""
+    return value.strip().lstrip("@").lower()
+
+
 class LiveStore:
     """Pure-Python state container for LiveStreamApp rows, removals, and chat."""
 
@@ -133,15 +138,9 @@ class LiveStore:
             return False
         if not matches_mode:
             return False
-        if search_query:
-            q = search_query.strip().lstrip("@").lower()
-            if (
-                q
-                and q not in entry.username.lower()
-                and q not in str(entry.account_id).lower()
-            ):
-                return False
-        return True
+        q = normalize_search_query(search_query)
+        # Ids match exactly: long numeric ids would otherwise match short queries.
+        return not q or q in entry.username.lower() or q == str(entry.account_id).lower()
 
     def recording_count(self) -> int:
         return sum(1 for e in self.streams.values() if e.status in RECORDING_STATUSES)
