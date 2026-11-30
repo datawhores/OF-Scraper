@@ -36,6 +36,7 @@ from ofscraper.classes.live_tui.state import (
     TICK_STATUSES,
     LiveStore,
     StreamRowState,
+    normalize_search_query,
 )
 from ofscraper.classes.table.sections.table import DataTableExtended
 
@@ -627,7 +628,7 @@ class LiveStreamApp(App):
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id != "search_input":
             return
-        q = event.value.strip().lstrip("@").lower()
+        q = normalize_search_query(event.value)
         if q == self._search_query:
             return
         self._search_query = q
@@ -719,7 +720,7 @@ class LiveStreamApp(App):
         bar = self.query_one("#search_bar")
         bar.remove_class("-hidden")
         inp = self.query_one("#search_input", Input)
-        if inp.value.strip().lstrip("@").lower() != self._search_query:
+        if normalize_search_query(inp.value) != self._search_query:
             inp.value = self._search_query
         with contextlib.suppress(Exception):
             inp.cursor_position = len(inp.value)

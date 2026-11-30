@@ -49,6 +49,8 @@ def test_live_store_should_show_search_query():
     assert store.should_show(rec, "online", "@alice") is True
     assert store.should_show(rec, "online", "101") is True
     assert store.should_show(rec, "online", "bob") is False
+    assert store.should_show(rec, "online", "10") is False
+    assert store.should_show(rec, "online", "   ") is True
     assert store.should_show(off, "online", "alice") is False
     assert store.should_show(off, "all", "alice") is True
 
