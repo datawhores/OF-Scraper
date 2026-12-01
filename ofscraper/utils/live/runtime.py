@@ -100,6 +100,81 @@ def select_streams(online: list, usernames=None, excluded=None) -> list:
     return [s for s in out if matches(s, wanted)]
 
 
+def normalize_target_names(names) -> list[str]:
+    """Normalize username/id target inputs into sorted, unique lowercase strings."""
+    if names is None:
+        return []
+    raw_list = [names] if isinstance(names, str) else list(names)
+    cleaned = set()
+    for raw in raw_list:
+        clean = str(raw or "").strip().lstrip("@").lower()
+        if clean and clean != "all":
+            cleaned.add(clean)
+    return sorted(cleaned)
+
+
+def _merge_aliases(existing, incoming) -> list[str]:
+    merged = []
+    seen = set()
+    for source in (existing, incoming):
+        if not source:
+            continue
+        items = [source] if isinstance(source, str) else list(source)
+        for alias in items:
+            text = str(alias or "").strip()
+            key = text.lower()
+            if text and key not in seen:
+                seen.add(key)
+                merged.append(text)
+    return merged
+
+
+def merge_targets(*target_groups, excluded=None) -> list[dict]:
+    """Merge target dicts by accountId, preserving ``looked_up_as`` aliases."""
+    skip = username_keys(excluded)
+    merged: dict[str, dict] = {}
+    for group in target_groups:
+        for item in group or ():
+            if not isinstance(item, dict):
+                continue
+            raw_id = item.get("accountId")
+            username = item.get("username")
+            if raw_id is None and not username:
+                continue
+            aliases = _merge_aliases(None, item.get("looked_up_as"))
+            if skip and (
+                matches_account(username, raw_id, skip)
+                or (aliases and not skip.isdisjoint(username_keys(aliases)))
+            ):
+                continue
+            key = str(raw_id) if raw_id is not None else str(username).strip().lower()
+            existing = merged.get(key)
+            if existing is None:
+                entry = {
+                    "accountId": raw_id if raw_id is not None else username,
+                    "username": username or str(raw_id),
+                }
+                if aliases:
+                    entry["looked_up_as"] = aliases
+                if item.get("explicit"):
+                    entry["explicit"] = True
+                merged[key] = entry
+            else:
+                combined_aliases = _merge_aliases(existing.get("looked_up_as"), aliases)
+                if combined_aliases:
+                    existing["looked_up_as"] = combined_aliases
+                if item.get("explicit"):
+                    existing["explicit"] = True
+    return list(merged.values())
+
+
+def emit_targets(site: str, *target_groups, excluded=None) -> list[dict]:
+    """Merge target groups, emit ``live_poll`` (``state='targets'``), and return them."""
+    targets = merge_targets(*target_groups, excluded=excluded)
+    events.emit_sync("live_poll", state="targets", site=site, targets=targets)
+    return targets
+
+
 # ------------------------------------------------------------------ watcher
 
 class LiveWatcher:
@@ -136,11 +211,7 @@ class LiveWatcher:
         self.extra_usernames = (
             None
             if extra_usernames is None
-            else {
-                str(u).strip().lower()
-                for u in extra_usernames
-                if str(u).strip() and str(u).strip().upper() != "ALL"
-            }
+            else set(normalize_target_names(extra_usernames))
         )
         self.excluded_usernames = (
             None
@@ -167,14 +238,7 @@ class LiveWatcher:
         include_following = wants_all_usernames(raw_u) if w_inc is None else bool(w_inc)
         w_extra = getattr(self, "extra_usernames", None)
         if w_extra is None:
-            extra_list = [raw_u] if isinstance(raw_u, str) else list(raw_u or [])
-            extra_names = sorted(
-                {
-                    str(u).strip().lower()
-                    for u in extra_list
-                    if str(u).strip() and str(u).strip().upper() != "ALL"
-                }
-            )
+            extra_names = normalize_target_names(raw_u)
         else:
             extra_names = sorted(w_extra)
         w_excl = getattr(self, "excluded_usernames", None)
