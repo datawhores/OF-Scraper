@@ -185,7 +185,40 @@ def auth_status():
         if message:
             log.error(message)
             return "UNAVAILABLE", message
+        hint = _rejected_hint(e)
+        if hint:
+            log.warning(hint)
         return "DOWN", None
+
+
+# OnlyFans' error code when the user ID sent (auth_id) isn't the account the
+# sess cookie belongs to
+WRONG_USER_CODE = 301
+
+
+def _rejected_hint(e: Exception) -> str | None:
+    """Why OnlyFans rejected the login, when its reply says. Without this a
+    user-ID mismatch only shows as "Auth Failed", and the reason is in the
+    debug log."""
+    response = getattr(e, "response", None)
+    try:
+        error = response.json().get("error") or {}
+    # no response (aiohttp), a body that isn't JSON or isn't an object, or one
+    # httpx didn't read (ResponseNotRead is a RuntimeError)
+    except (AttributeError, ValueError, RuntimeError):
+        return None
+    if not isinstance(error, dict):
+        return None
+    if (
+        error.get("code") == WRONG_USER_CODE
+        or str(error.get("message", "")).strip().lower() == "wrong user."
+    ):
+        return (
+            'OnlyFans answered "Wrong user.": the user ID (auth_id) doesn\'t '
+            "match the account the sess cookie belongs to. Copy sess, auth_id "
+            "and x-bc again from one logged-in browser session."
+        )
+    return None
 
 
 def _refused_message(e: Exception) -> str | None:
