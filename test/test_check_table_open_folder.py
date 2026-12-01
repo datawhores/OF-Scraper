@@ -471,8 +471,6 @@ def _drive(rows, steps):
     async def run():
         app = table_app.InputApp()
         app.table_data = rows
-        app._sortkey = None
-        app._reverse = False
         notes = []
         real_notify = app.notify
 

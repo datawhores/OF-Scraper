@@ -13,6 +13,7 @@ import pytest
 from textual.widgets import Input, Label, SelectionList
 
 import ofscraper.classes.table.app as table_app
+import ofscraper.classes.table.controllers.columns as columns
 import ofscraper.classes.table.utils.post_metrics as post_metrics
 
 
@@ -37,7 +38,7 @@ def table_env(monkeypatch, tmp_path, request):
         lambda *a, **k: SimpleNamespace(text=False, text_only=False),
     )
     monkeypatch.setattr(table_app.settings, "update_args", lambda *a, **k: None)
-    monkeypatch.setattr(table_app.cache, "get", lambda *a, **k: True)
+    monkeypatch.setattr(columns.cache, "get", lambda *a, **k: True)
     monkeypatch.setattr(table_app, "row_queue", queue.Queue())
     monkeypatch.setattr(
         post_metrics, "get_media_ids_downloaded_model_sync", lambda **k: set()
@@ -68,8 +69,6 @@ def _drive(rows, steps, *, post_rows=None, size=(245, 60)):
         app.table_data = rows
         if post_rows is not None:
             app.post_data = post_rows
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=size) as pilot:
             await pilot.pause()
             await steps(app, pilot)

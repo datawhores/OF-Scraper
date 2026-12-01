@@ -440,8 +440,6 @@ def test_a_download_can_finish_after_its_table_closed(monkeypatch, tmp_path):
     async def run():
         app = table_app.InputApp()
         app.table_data = [_table_row(1), _table_row(2)]
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(200, 50)) as pilot:
             await pilot.pause()
         return app

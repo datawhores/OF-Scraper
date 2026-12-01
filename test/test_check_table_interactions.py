@@ -20,6 +20,7 @@ import pytest
 from textual.coordinate import Coordinate
 
 import ofscraper.classes.table.app as table_app
+from ofscraper.classes.table.controllers.sorting import sort_media_rows
 
 
 class _Settings_copy(SimpleNamespace):
@@ -78,8 +79,6 @@ def _drive_copy(steps):
         app = table_app.InputApp()
         app.table_data = [_row_copy(1, "first_creator"), _row_copy(2, "second_creator")]
         app.table_data[0]["other_posts_with_media"] = [111, 222]
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(245, 60)) as pilot:
             await pilot.pause()
             await _settle_copy(pilot)
@@ -223,8 +222,6 @@ def _drive_enter(rows, steps):
     async def run():
         app = table_app.InputApp()
         app.table_data = rows
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(245, 60)) as pilot:
             await pilot.pause()
             await steps(app, pilot)
@@ -365,8 +362,6 @@ def _row_hide(index):
 def _app():
     app = table_app.InputApp()
     app.table_data = [_row_hide(1), _row_hide(2), _row_hide(3)]
-    app._sortkey = None
-    app._reverse = False
     return app
 
 
@@ -511,7 +506,7 @@ def test_paging_header_sorting_and_cell_filter_shortcut(shown, fake_cache):
             _assert_columns(app, shown)
             app.query_one("#main_per_page_input").value = "1"
             app.handle_pagination("main", "main_next")
-            assert app.main_page == 2
+            assert app.pagers["main"].page == 2
             assert app.table.get_cell("2", "text").plain == "row 2"
             # Sorting via the real header event while preserving the page.
             # clear()/add_row() defer row-label sizing until the next layout.
@@ -520,11 +515,11 @@ def test_paging_header_sorting_and_cell_filter_shortcut(shown, fake_cache):
             region = app.table._get_cell_region(Coordinate(0, 0))
             assert await pilot.click(app.table, offset=(region.x + 1, 0))
             await pilot.pause()
-            assert app._sortkey == "number"
-            assert app._reverse is True
+            assert app.media_sort.key == "number"
+            assert app.media_sort.reverse is True
             assert [r["index"] for r in app._filtered_rows] == [3, 2, 1]
             await pilot.press("h")
-            assert app.main_page == 2
+            assert app.pagers["main"].page == 2
             assert app.table.get_cell("2", "text").plain == "row 2"
             # Text follows the omitted columns: copying it must use its visible index.
             column = app.table.ordered_columns_keys.index("text")
@@ -541,11 +536,11 @@ def test_paging_header_sorting_and_cell_filter_shortcut(shown, fake_cache):
             assert app.query_one(ContentSwitcher).current == "cart_page"
             app.query_one("#cart_per_page_input").value = "1"
             app.handle_pagination("cart", "cart_next")
-            assert app.cart_page == 2
+            assert app.pagers["cart"].page == 2
             cart = app.query_one("#cart_data_table")
             assert cart.get_cell("2", "text").plain == "row 2"
             await pilot.press("h")
-            assert app.cart_page == 2
+            assert app.pagers["cart"].page == 2
             assert cart.get_cell("2", "text").plain == "row 2"
 
     asyncio.run(drive())
@@ -593,8 +588,6 @@ def test_header_labels_use_palette_colours(monkeypatch):
     async def drive():
         app = table_app.InputApp()
         app.table_data = []  # also shows "All Items Filtered Out"
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(240, 60)) as pilot:
             await pilot.pause()
             # the headers of the table, cart and console pages, after the
@@ -666,8 +659,6 @@ def test_logging_after_the_table_closes(monkeypatch):
         async def drive():
             app = table_app.InputApp()
             app.table_data = []
-            app._sortkey = None
-            app._reverse = False
             async with app.run_test(size=(240, 60)) as pilot:
                 await pilot.pause()
                 console_log = app.query_one("#console_page_log")
@@ -840,8 +831,6 @@ def test_table_opens_with_two_creators(rows, monkeypatch, tmp_path):
     async def run():
         app = table_app.InputApp()
         app.table_data = rows
-        app._sortkey = None
-        app._reverse = False
         async with app.run_test(size=(245, 60)) as pilot:
             await pilot.pause()
             assert app.table.row_count == 5
@@ -855,8 +844,7 @@ def test_sorting_by_number_keeps_each_creator_together(rows):
     app = table_app.InputApp()
     app.table_data = list(reversed(rows))
 
-    app._reverse = False
-    app._sort_runner("number")
+    sort_media_rows(app.table_data, "number", False)
     assert [(r["username"], r["number"]) for r in app.table_data] == [
         ("first", 1),
         ("first", 2),
@@ -865,8 +853,7 @@ def test_sorting_by_number_keeps_each_creator_together(rows):
         ("second", 2),
     ]
 
-    app._reverse = True
-    app._sort_runner("number")
+    sort_media_rows(app.table_data, "number", True)
     assert [(r["username"], r["number"]) for r in app.table_data] == [
         ("second", 2),
         ("second", 1),
@@ -969,8 +956,6 @@ def _app_hf(media_rows, post_rows):
     app = table_app.InputApp()
     app.table_data = media_rows
     app.post_data = post_rows
-    app._sortkey = None
-    app._reverse = False
     return app
 
 
@@ -1036,9 +1021,8 @@ def test_long_and_fractional_lengths_sort_by_their_real_length():
     lengths = ["2 days, 0:00:00", "2:00:00", "0:01:30.500000", "1 day, 1:00:00", "0:01:00"]
     app = table_app.InputApp()
     app.table_data = [_media_row_hf(n, length=v) for n, v in enumerate(lengths, 1)]
-    app._reverse = False
 
-    app._sort_runner("length")
+    sort_media_rows(app.table_data, "length", False)
 
     assert [r["length"] for r in app.table_data] == [
         "0:01:00",
@@ -1054,9 +1038,8 @@ def test_fractional_lengths_sort_within_the_same_second(reverse):
     lengths = ["0:01:30.900000", "0:01:30.100000", "0:01:30.500000"]
     app = table_app.InputApp()
     app.table_data = [_media_row_hf(n, length=v) for n, v in enumerate(lengths, 1)]
-    app._reverse = reverse
 
-    app._sort_runner("length")
+    sort_media_rows(app.table_data, "length", reverse)
 
     assert [r["length"] for r in app.table_data] == sorted(lengths, reverse=reverse)
 
@@ -1233,7 +1216,7 @@ def test_page_cart_actions_act_on_the_page_as_drawn(stub_env_hf):
                     r["download_cart"] = cart
                 box = app.query_one("#main_per_page_input")
                 box.value = "50"
-                app.main_page = 2
+                app.pagers["main"].page = 2
                 app.set_page()
                 box.value = "0"
                 await pilot.pause(0.5)
@@ -1337,16 +1320,16 @@ def test_each_table_pages_and_clamps_the_same_way(stub_env_hf, prefix):
                     row["download_cart"] = "[]"
                 app.update_cart_table()
             await pilot.pause()
-            assert getattr(app, f"{prefix}_page") == 1
+            assert app.pagers[prefix].page == 1
             assert _page_state_hf(app, prefix, table)[:2] == ("Page 1 of 1", ["1", "2"])
 
             # a page below 1 is drawn as page 1
-            setattr(app, f"{prefix}_page", 0)
+            app.pagers[prefix].page = 0
             {"main": app.set_page, "post": app.set_post_page, "cart": app.update_cart_table}[
                 prefix
             ]()
             await pilot.pause()
-            assert getattr(app, f"{prefix}_page") == 1
+            assert app.pagers[prefix].page == 1
             assert _page_state_hf(app, prefix, table)[:2] == ("Page 1 of 1", ["1", "2"])
 
     asyncio.run(drive())
