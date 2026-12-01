@@ -102,6 +102,11 @@ def _site_display(site: str) -> str:
     return "Fansly" if site == "fansly" else "OnlyFans"
 
 
+def normalize_search_query(value: str) -> str:
+    """Search text as matched against rows: trimmed, no leading @, lowercase."""
+    return value.strip().lstrip("@").lower()
+
+
 class LiveStore:
     """Pure-Python state container for LiveStreamApp rows, removals, and chat."""
 
@@ -120,14 +125,22 @@ class LiveStore:
             uk: rk for uk, rk in self.username_index.items() if rk in self.streams
         }
 
-    def should_show(self, entry: StreamRowState, filter_mode: str) -> bool:
+    def should_show(
+        self, entry: StreamRowState, filter_mode: str, search_query: str = ""
+    ) -> bool:
         if filter_mode == "all":
-            return True
-        if filter_mode == "online":
-            return entry.is_online or entry.status in ONLINE_STATUSES
-        if filter_mode == "recording":
-            return entry.status in RECORDING_STATUSES
-        return False
+            matches_mode = True
+        elif filter_mode == "online":
+            matches_mode = entry.is_online or entry.status in ONLINE_STATUSES
+        elif filter_mode == "recording":
+            matches_mode = entry.status in RECORDING_STATUSES
+        else:
+            return False
+        if not matches_mode:
+            return False
+        q = normalize_search_query(search_query)
+        # Ids match exactly: long numeric ids would otherwise match short queries.
+        return not q or q in entry.username.lower() or q == str(entry.account_id).lower()
 
     def recording_count(self) -> int:
         return sum(1 for e in self.streams.values() if e.status in RECORDING_STATUSES)
