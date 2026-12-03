@@ -32,6 +32,10 @@ class Media(base.base):
         self._count = count
         self._post = post
         self._final_url = None
+        # use_preview: the full-size link the name comes from, and the
+        # suffix that marks the file as the preview
+        self._name_url = None
+        self._name_suffix = ""
         self._mpd = None
         self._log = None
         self._hls = None
@@ -375,7 +379,7 @@ class Media(base.base):
         if not self.url and not self.mpd:
             return None
 
-        base_url = self.url or self.mpd
+        base_url = self._name_url or self.url or self.mpd
         if not base_url:
             return None
 
@@ -393,7 +397,25 @@ class Media(base.base):
         if self.responsetype == "Profile":
             date_str = arrow.get(self.date or 0).format("YYYY_MM_DD")
             return f"{filename}_{date_str}"
-        return filename
+        return filename + self._name_suffix
+
+    @property
+    def preview_url(self):
+        """OnlyFans' smaller copy of a photo (files.preview), or None."""
+        return self.files_source.get("preview")
+
+    def use_preview(self):
+        """Download the preview in place of the full-size file, named as the
+        full-size file plus "_preview". False when there's no preview."""
+        preview = self.preview_url
+        if not preview or preview == self.url:
+            return False
+        self._name_url = self.url
+        self._name_suffix = "_preview"
+        self._final_url = preview
+        # cached from the full-size name
+        del self.final_filename
+        return True
 
     @async_cached_property
     async def final_filename(self):

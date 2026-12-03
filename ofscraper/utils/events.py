@@ -11,7 +11,11 @@
   counted one item. ``result`` is "downloaded", "failed", "skipped" or
   "stopped". ``reason`` says why an item failed or was skipped (see
   ``download.run``); it is None for the other results. An item a stop ended
-  before it started gets no event.
+  before it started gets no event. After a creator's downloads, an item
+  reported as "failed" can be sent again with its final result: an empty
+  copy of a photo whose twin in the same post is downloaded as "skipped",
+  and one saved from its preview as "downloaded" (see
+  ``download.utils.empty_twins``).
 - ``live_watcher``, ``live_poll``, ``live_stream``, ``live_chat``: lifecycle,
   polling, per-creator recording state, and Fansly chat events emitted by the
   livestream watcher and recorders via ``emit_sync``.

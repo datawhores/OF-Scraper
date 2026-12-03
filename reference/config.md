@@ -46,6 +46,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`download_options.system_free_min`](#download_optionssystem_free_min) | **Default:** `0` · **CLI:** `system_free_min` · **Env:** [`SYSTEM_FREEMIN_DEFAULT`](env.md#system_freemin_default) |
 | [`download_options.max_post_count`](#download_optionsmax_post_count) | **Default:** `0` · **CLI:** `--max-post-count` · **Env:** [`MAX_COUNT_DEFAULT`](env.md#max_count_default) |
 | [`download_options.verify_all_integrity`](#download_optionsverify_all_integrity) | **Default:** `false` · **Env:** [`VERIFY_ALL_INTEGRITY`](env.md#verify_all_integrity) |
+| [`download_options.photo_preview_fallback`](#download_optionsphoto_preview_fallback) | **Default:** `false` · **Env:** [`PHOTO_PREVIEW_FALLBACK`](env.md#photo_preview_fallback) |
 | [`binary_options.ffmpeg`](#binary_optionsffmpeg) | **Default:** `""` · **Env:** [`FFMPEG_DEFAULT`](env.md#ffmpeg_default) |
 | [`cdm_options.private-key`](#cdm_optionsprivate-key) | **Default:** `null` · **CLI:** `--private-key` |
 | [`cdm_options.client-id`](#cdm_optionsclient-id) | **Default:** `null` · **CLI:** `--client-id` |
@@ -238,6 +239,12 @@ The most media items (not posts) to download or process per creator, after all o
 **Default:** `false` · **Env default:** [`VERIFY_ALL_INTEGRITY`](env.md#verify_all_integrity) · **Read by:** `get_verify_all_integrity()` in `ofscraper/utils/config/data.py`
 
 When true, `ffprobe` checks ordinary (non-DRM) video and audio downloads and Fansly streams against the expected duration. A truncated file is deleted and reported as failed. It requires `ffprobe`. There is no CLI option for it.
+
+### `download_options.photo_preview_fallback`
+
+**Default:** `false` · **Env default:** [`PHOTO_PREVIEW_FALLBACK`](env.md#photo_preview_fallback) · **Read by:** `get_photo_preview_fallback()` in `ofscraper/utils/config/data.py`
+
+When true, a photo whose full-size file the server sends empty, and that has no downloaded copy in the same post, is downloaded once more from OnlyFans' smaller preview after the creator's other downloads. The file is named as the full-size file plus `_preview` when the file name template uses `{filename}`, and the photo counts as downloaded. A photo with no preview, or whose preview fails too, stays failed. It applies to photos only (`ofscraper/commands/scraper/actions/download/utils/empty_twins.py`). There is no CLI option for it.
 
 ## `binary_options`
 
