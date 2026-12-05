@@ -24,7 +24,7 @@ dependencies = [
   "httpx[http2]>=0.28.1,<0.30.0",
   "idna>=3.15,<4",
   "inquirerpy~=0.3.4",
-  "lxml~=6.1.2",
+  "lxml>=6.1.2,<6.3.0",
   "mpegdash~=0.4.0",
   "pathvalidate~=3.3.1",
   "prompt-toolkit~=3.0.53",
@@ -53,7 +53,7 @@ dev = ["autopep8>=2.0.2,<2.4.0", "pyinstaller"]
 test = [
   "pytest>=9.0.3,<9.3.0",
   "pytest-xdist>=3.6.0,<4",
-  "coverage>=7.15.4,<7.18.0",
+  "coverage>=7.15.4,<7.19.0",
   "pytest-cov~=7.1.0",
   "random-unicode-emoji~=3.0",
   "random-emoji~=1.0.15",
