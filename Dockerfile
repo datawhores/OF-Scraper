@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7-labs
 # Stage 1: Build the application artifact
-FROM ghcr.io/astral-sh/uv:0.13.9-python3.15-trixie-slim AS builder
+FROM ghcr.io/astral-sh/uv:0.13.10-python3.15-trixie-slim AS builder
 
 ARG BUILD_VERSION
 WORKDIR /app
@@ -36,7 +36,7 @@ RUN \
 FROM mwader/static-ffmpeg:9.1@sha256:dd09509d8c2152bfa601c8c20e3dd166bde906d37951b9f7e8bbd922267f5ac9 AS static-ffmpeg
 
 # Stage 2: Create the final, minimal production image
-FROM ghcr.io/astral-sh/uv:0.13.9-python3.15-trixie-slim
+FROM ghcr.io/astral-sh/uv:0.13.10-python3.15-trixie-slim
 WORKDIR /app
 
 # Configure uv's venv and cache location.
