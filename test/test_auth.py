@@ -307,3 +307,21 @@ def test_make_auth_attempt_masks_secrets_and_clears_my_info(monkeypatch, tmp_pat
     assert len(hidden) == 1
     assert hidden[0]["sess"] == "fresh-sess"
     assert hidden[0]["x-bc"] == "fresh-xbc"
+
+
+def test_auth_schema_strips_cookie_name_prefixes():
+    import ofscraper.utils.auth.schema as auth_schema
+
+    cleaned = auth_schema.auth_schema(
+        {
+            "sess": "sess=abc123",
+            "auth_id": "auth_id=42",
+            "auth_uid": "auth_uid_42=99",
+            "user_agent": "Mozilla/5.0",
+            "x-bc": "xbcval",
+        }
+    )
+    assert cleaned["sess"] == "abc123"
+    assert cleaned["auth_id"] == "42"
+    assert cleaned["auth_uid"] == "99"
+

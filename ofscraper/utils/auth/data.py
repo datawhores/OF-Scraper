@@ -4,7 +4,7 @@ import re
 def get_session(auth):
     val = None
     if auth.get("sess"):
-        val = auth.get("sess")
+        val = re.sub(r"^sess=", "", str(auth.get("sess")).strip())
     cookie = auth.get("auth", {}).get("cookie") or auth.get("cookie")
     if cookie:
         val = (
@@ -16,7 +16,7 @@ def get_session(auth):
 def get_id(auth):
     val = None
     if auth.get("auth_id"):
-        val = auth.get("auth_id")
+        val = re.sub(r"^auth_id=", "", str(auth.get("auth_id")).strip())
     cookie = auth.get("auth", {}).get("cookie") or auth.get("cookie")
     if cookie:
         val = (
@@ -28,9 +28,9 @@ def get_id(auth):
 def get_uid(auth):
     val = None
     if auth.get("auth_uid"):
-        val = auth.get("auth_uid")
+        val = re.sub(r"^auth_uid[^=]*=", "", str(auth.get("auth_uid")).strip())
     elif auth.get("auth_uid_"):
-        val = auth.get("auth_uid_")
+        val = re.sub(r"^auth_uid[^=]*=", "", str(auth.get("auth_uid_")).strip())
     cookie = auth.get("auth", {}).get("cookie") or auth.get("cookie")
     if cookie:
         val = (
