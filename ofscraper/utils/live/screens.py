@@ -33,14 +33,19 @@ def stop_live_screen(clear=False):
         yield
         return
     renderable = live.get_renderable()
+    interrupted = False
     try:
         stop_live()
         yield
+    except (KeyboardInterrupt, SystemExit):
+        interrupted = True
+        raise
     finally:
-        # stop_live() drops the live display, so this starts a new one
-        start_live(renderable, refresh=True)
-        if clear:
-            clear_tasks_by_name(clear)
+        if not interrupted:
+            # stop_live() drops the live display, so this starts a new one
+            start_live(renderable, refresh=True)
+            if clear:
+                clear_tasks_by_name(clear)
 
 
 SCREENS = {
