@@ -862,7 +862,7 @@ Comma- or space-separated profiles to run one after another on each --daemon pas
 
 **Type:** flag · **Default:** off · **Commands:** main program
 
-Record the selected creators (all followed creators without -u) who are live now, then continue. OnlyFans needs the optional live install (a Chromium browser)
+Record the selected creators (all followed creators without -u) who are live now, then continue. OnlyFans needs the optional live install (Playwright's Chromium; not included in standalone binaries)
 
 **Dest:** `live` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`, `ofscraper/utils/args/parse/group_bundles/live_tui.py`
 
