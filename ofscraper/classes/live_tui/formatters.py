@@ -34,7 +34,7 @@ STATUS_STYLE = {
     "queued": ("●", "QUEUED", "bold gold1"),
     "online": ("●", "ONLINE", "bold medium_spring_green"),
     "stopped": ("●", "STOPPED (LIVE)", "bold violet"),
-    "ended": ("○", "ENDED", "dim white"),
+    "ended": ("■", "ENDED", "dim white"),
     "failed": ("✕", "FAILED", "bold red"),
     "offline": ("○", "MONITORING", "dim white"),
 }
