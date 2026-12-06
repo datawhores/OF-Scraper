@@ -697,10 +697,14 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
         async def _get_following_targets():
             nonlocal following_targets
             if following_targets is None:
+                if not lookup_due(lookups["misses"], "_following_targets", lookups["poll"]):
+                    return []
                 followed = await _get_following_set()
                 if followed is None:
+                    count_misses(lookups["misses"], ["_following_targets"], ["_following_targets"])
                     return []
                 if not followed:
+                    count_misses(lookups["misses"], ["_following_targets"], [])
                     following_targets = []
                     return following_targets
                 try:
@@ -714,8 +718,10 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                     following_targets = [
                         {"accountId": str(m.id), "username": m.name} for m in models
                     ]
+                    count_misses(lookups["misses"], ["_following_targets"], [])
                 except Exception as e:
                     log.debug(f"Fansly: could not fetch following targets for live monitoring: {e}")
+                    count_misses(lookups["misses"], ["_following_targets"], ["_following_targets"])
                     return []
             return following_targets
 

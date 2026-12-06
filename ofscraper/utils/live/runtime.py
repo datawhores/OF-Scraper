@@ -131,7 +131,7 @@ def _merge_aliases(existing, incoming) -> list[str]:
 
 def merge_targets(*target_groups, excluded=None) -> list[dict]:
     """Merge target dicts by accountId, preserving ``looked_up_as`` aliases."""
-    skip = username_keys(excluded)
+    skip = username_keys(normalize_target_names(excluded))
     merged: dict[str, dict] = {}
     for group in target_groups:
         for item in group or ():
@@ -151,9 +151,10 @@ def merge_targets(*target_groups, excluded=None) -> list[dict]:
             existing = merged.get(key)
             if existing is None:
                 entry = {
-                    "accountId": raw_id if raw_id is not None else username,
                     "username": username or str(raw_id),
                 }
+                if raw_id is not None:
+                    entry["accountId"] = raw_id
                 if aliases:
                     entry["looked_up_as"] = aliases
                 if item.get("explicit"):
@@ -216,7 +217,7 @@ class LiveWatcher:
         self.excluded_usernames = (
             None
             if excluded_usernames is None
-            else {str(u).strip().lower() for u in excluded_usernames if str(u).strip()}
+            else set(normalize_target_names(excluded_usernames))
         )
         self.active = {}
         self.max_seen = 0

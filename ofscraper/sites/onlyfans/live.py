@@ -89,11 +89,12 @@ def all_subscriptions(pages: list) -> list:
                 continue
             username = user.get("username")
             uid = user.get("id")
-            if uid is None:
-                uid = username
-            if uid is None or not username or uid in seen:
+            if not username:
                 continue
-            seen.add(uid)
+            seen_key = uid if uid is not None else username.lower()
+            if seen_key in seen:
+                continue
+            seen.add(seen_key)
             out.append({"accountId": uid, "username": username})
     return out
 
