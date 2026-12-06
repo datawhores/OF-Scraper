@@ -793,6 +793,38 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                         out.append(target)
             return out
 
+        def _emit_lookup_backoff_state():
+            prev_backed_off = lookups.setdefault("backed_off", set())
+            current_backoffs = []
+            current_keys = set()
+            for key, miss_count in sorted(lookups["misses"].items()):
+                if key == "_following_targets" or miss_count <= 0:
+                    continue
+                is_backed_off = miss_count >= 3 and not lookup_due(
+                    lookups["misses"], key, lookups["poll"]
+                )
+                current_keys.add(key)
+                current_backoffs.append(
+                    {
+                        "name": key,
+                        "misses": miss_count,
+                        "poll": lookups["poll"],
+                        "period": 10,
+                        "backed_off": is_backed_off,
+                    }
+                )
+            cleared = sorted(prev_backed_off - current_keys)
+            lookups["backed_off"] = current_keys
+            if current_backoffs or cleared:
+                events.emit_sync(
+                    "live_poll",
+                    state="backoff",
+                    site="fansly",
+                    poll=lookups["poll"],
+                    lookup_backoffs=current_backoffs,
+                    cleared_lookups=cleared,
+                )
+
         async def _streams_for_targets(targets):
             if not targets:
                 return []
@@ -866,6 +898,7 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                     online = await _streams_for_targets(targets)
                     selected = select_streams(online, active_usernames, excluded)
                     runtime.emit_targets("fansly", targets, excluded=excluded)
+                    _emit_lookup_backoff_state()
                     warn_streak(streaks, "poll")
                     log_poll_state(selected)
                     return selected
@@ -874,6 +907,7 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                 online = await live_api.get_online_streams(c)
                 selected = select_streams(online, active_usernames, excluded)
                 explicit_targets = []
+                explicit_monitored = []
 
                 if extra_names and search_mode != "list":
                     matched_keys = username_keys(
@@ -887,6 +921,13 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                     ]
                     if missing:
                         try:
+                            explicit_monitored = await _resolve_fansly_targets(
+                                missing, unfollowed_only=False
+                            )
+                            explicit_monitored = [
+                                t for t in explicit_monitored
+                                if not matches_account(t.get("username"), t.get("accountId"), skip)
+                            ]
                             explicit_targets = await _resolve_fansly_targets(
                                 missing, unfollowed_only=(search_mode != "individual")
                             )
@@ -931,10 +972,11 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                 runtime.emit_targets(
                     "fansly",
                     followed_targets,
-                    explicit_targets,
+                    explicit_monitored or explicit_targets,
                     selected,
                     excluded=excluded,
                 )
+                _emit_lookup_backoff_state()
                 warn_streak(streaks, "poll")
                 log_poll_state(selected)
                 return selected

@@ -349,6 +349,22 @@ class LiveStreamApp(App):
             self._next_poll_deadline = (
                 None if self._paused else (time.monotonic() + timeout)
             )
+
+        if kw.get("lookup_backoffs") or kw.get("cleared_lookups"):
+            site = str(kw.get("site") or self._site_label).lower()
+            for cleared in kw.get("cleared_lookups") or ():
+                self._store.clear_lookup_backoff(site, cleared)
+            for item in kw.get("lookup_backoffs") or ():
+                self._store.set_lookup_backoff(
+                    site,
+                    item.get("name", ""),
+                    misses=item.get("misses", 3),
+                    poll=item.get("poll", self._poll_count),
+                    period=item.get("period", 10),
+                    backed_off=item.get("backed_off", True),
+                )
+            if self._filter_mode == "all":
+                self._rebuild_table()
         self._refresh_telemetry()
 
     def _handle_stream(self, kw: dict):
@@ -462,9 +478,12 @@ class LiveStreamApp(App):
 
     def _visible_entries(self, now_wall: float | None = None) -> list[StreamRowState]:
         wall = time.time() if now_wall is None else now_wall
+        candidates = list(self._streams.values())
+        if self._filter_mode == "all":
+            candidates.extend(self._store.lookup_backoff_rows())
         rows = [
             r
-            for r in self._streams.values()
+            for r in candidates
             if self._store.should_show(r, self._filter_mode, self._search_query)
         ]
         rows.sort(

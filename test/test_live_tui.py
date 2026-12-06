@@ -931,7 +931,7 @@ def test_explicit_renamed_creator_persists_when_following_off_and_cleans_aliases
     assert ("onlyfans", "5") not in store.explicit_names
 
 
-def test_monitored_count_includes_recording_and_ended_excludes_stopped_and_failed():
+def test_monitored_count_includes_recording_ended_and_failed_excludes_stopped():
     from ofscraper.classes.live_tui.state import LiveStore
 
     store = LiveStore()
@@ -954,7 +954,8 @@ def test_monitored_count_includes_recording_and_ended_excludes_stopped_and_faile
             status=st,
         )
 
-    assert store.monitored_count() == 5
+    assert store.monitored_count() == 6
+    assert store.should_show(store.streams["fansly:8"], "online") is True
 
 
 def test_monitoring_and_ended_badges_have_distinct_glyphs():
@@ -970,3 +971,83 @@ def test_monitoring_and_ended_badges_have_distinct_glyphs():
     end_cell = format_cells(ended, 1000.0, chat_enabled=False)["status"].plain
     assert "[MONITORING]" in mon_cell and "○" in mon_cell
     assert "[ENDED]" in end_cell and "■" in end_cell
+
+
+def test_lookup_backoff_rows_shown_only_in_all_filter_and_excluded_from_monitored():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.set_lookup_backoff("fansly", "missing_creator_xyz", misses=3, poll=3, period=10)
+
+    assert store.monitored_count() == 0
+    rows = store.lookup_backoff_rows()
+    assert len(rows) == 1
+    backoff_row = rows[0]
+    assert store.should_show(backoff_row, "online") is False
+    assert store.should_show(backoff_row, "recording") is False
+    assert store.should_show(backoff_row, "all") is True
+    assert store.should_show(backoff_row, "all", "missing_creator") is True
+    assert store.should_show(backoff_row, "all", "other_user") is False
+
+    store.clear_lookup_backoff("fansly", "missing_creator_xyz")
+    assert store.lookup_backoff_rows() == []
+
+
+def test_app_handle_poll_updates_lookup_backoffs_without_error_state(tui_env):
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test():
+            app._filter_mode = "all"
+            app._handle_poll({
+                "state": "backoff",
+                "site": "fansly",
+                "poll": 3,
+                "lookup_backoffs": [{"name": "ghost_user", "misses": 3, "poll": 3, "period": 10}],
+            })
+            assert app._poll_state != "error"
+            assert app._poll_count == 0
+            assert any(r.username == "ghost_user" and r.status == "backoff" for r in app._visible_entries())
+            if app._live_thread:
+                app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_lookup_backoff_monitored_and_all_filter():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.streams["fansly:1"] = StreamRowState(
+        key="fansly:1", site="Fansly", account_id="1", username="failed_user", status="failed"
+    )
+    store.set_lookup_backoff("fansly", "missing_user", misses=3, poll=3, period=10)
+
+    # 1 failed stream is monitored; lookup backoffs are excluded from monitored_count()
+    assert store.monitored_count() == 1
+
+    backoff_row = store.lookup_backoff_rows()[0]
+    assert store.should_show(backoff_row, "online") is False
+    assert store.should_show(backoff_row, "recording") is False
+    assert store.should_show(backoff_row, "all") is True
+    assert store.should_show(backoff_row, "all", "missing") is True
+    assert store.should_show(backoff_row, "all", "other") is False
+
+    store.clear_lookup_backoff("fansly", "missing_user")
+    assert store.monitored_count() == 1
+
+
+def test_lookup_missing_then_backoff_status_transition():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.set_lookup_backoff("fansly", "dda", misses=1, poll=1, period=10, backed_off=False)
+    missing_row = store.lookup_backoff_rows()[0]
+    assert missing_row.status == "missing"
+    assert store.should_show(missing_row, "online") is False
+    assert store.should_show(missing_row, "recording") is False
+    assert store.should_show(missing_row, "all") is True
+
+    store.set_lookup_backoff("fansly", "dda", misses=3, poll=3, period=10, backed_off=True)
+    backoff_row = store.lookup_backoff_rows()[0]
+    assert backoff_row.status == "backoff"
+    assert store.should_show(backoff_row, "all") is True

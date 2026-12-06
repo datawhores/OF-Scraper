@@ -14,7 +14,7 @@ ONLINE_STATUSES = frozenset(
 )
 TICK_STATUSES = frozenset({"recording", "joining", "retrying", "remuxing", "queued", "stopped"})
 MONITORED_STATUSES = frozenset(
-    {"offline", "online", "queued", "recording", "joining", "retrying", "remuxing", "ended"}
+    {"offline", "online", "queued", "recording", "joining", "retrying", "remuxing", "ended", "failed"}
 )
 
 
@@ -140,6 +140,7 @@ class LiveStore:
         self.removed_user_ids: dict[tuple[str, str], str] = {}
         self.explicit_names: set[tuple[str, str]] = set()
         self.chat_buffers: dict[str, deque[Text]] = {}
+        self.lookup_backoffs: dict[str, dict] = {}
 
     def get(self, row_key: str | None) -> StreamRowState | None:
         return self.streams.get(row_key) if row_key else None
@@ -154,8 +155,14 @@ class LiveStore:
     ) -> bool:
         if filter_mode == "all":
             matches_mode = True
+        elif entry.status == "backoff":
+            return False
         elif filter_mode == "online":
-            matches_mode = entry.is_online or entry.status in ONLINE_STATUSES
+            matches_mode = (
+                entry.is_online
+                or entry.status in ONLINE_STATUSES
+                or entry.status == "failed"
+            )
         elif filter_mode == "recording":
             matches_mode = entry.status in RECORDING_STATUSES
         else:
@@ -166,6 +173,67 @@ class LiveStore:
         # Ids match exactly: long numeric ids would otherwise match short queries.
         return not q or q in entry.username.lower() or q == str(entry.account_id).lower()
 
+    def set_lookup_backoff(
+        self,
+        site: str,
+        name: str,
+        *,
+        misses: int,
+        poll: int,
+        period: int = 10,
+        backed_off: bool = True,
+    ) -> None:
+        clean = str(name or "").strip().lstrip("@").lower()
+        if not clean:
+            return
+        key = f"{site}:backoff:{clean}"
+        next_poll = ((poll // period) + 1) * period if period > 0 else poll + 1
+        self.lookup_backoffs[key] = {
+            "key": key,
+            "site": site,
+            "name": clean,
+            "misses": int(misses),
+            "poll": int(poll),
+            "next_poll": int(next_poll),
+            "period": int(period),
+            "backed_off": bool(backed_off),
+        }
+
+    def clear_lookup_backoff(self, site: str, name: str) -> None:
+        clean = str(name or "").strip().lstrip("@").lower()
+        self.lookup_backoffs.pop(f"{site}:backoff:{clean}", None)
+
+    def lookup_backoff_rows(self) -> list[StreamRowState]:
+        rows: list[StreamRowState] = []
+        for info in self.lookup_backoffs.values():
+            name = info["name"]
+            misses = int(info["misses"])
+            poll = int(info.get("poll", 0))
+            next_poll = int(info["next_poll"])
+            period = int(info.get("period", 10))
+            backed_off = bool(info.get("backed_off", misses >= 3))
+            if backed_off:
+                status = "backoff"
+                reason = (
+                    f"Lookup backoff ({misses} misses; retry every {period} polls, next #{next_poll})"
+                )
+            else:
+                status = "missing"
+                reason = (
+                    f"Lookup miss ({misses}/3; backoff at 3 misses, next poll #{poll + 1})"
+                )
+            rows.append(
+                StreamRowState(
+                    key=info["key"],
+                    site=_site_display(info["site"]),
+                    account_id=name,
+                    username=name,
+                    status=status,
+                    is_online=False,
+                    reason=reason,
+                )
+            )
+        return rows
     def recording_count(self) -> int:
         return sum(1 for e in self.streams.values() if e.status in RECORDING_STATUSES)
 

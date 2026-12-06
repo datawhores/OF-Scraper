@@ -21,6 +21,8 @@ STATUS_ORDER = {
     "online": 5,
     "stopped": 6,
     "failed": 7,
+    "backoff": 7,
+    "missing": 7,
     "ended": 8,
     "offline": 9,
 }
@@ -36,6 +38,8 @@ STATUS_STYLE = {
     "stopped": ("●", "STOPPED (LIVE)", "bold violet"),
     "ended": ("■", "ENDED", "dim white"),
     "failed": ("✕", "FAILED", "bold red"),
+    "backoff": ("⏳", "BACKOFF", "bold dark_orange"),
+    "missing": ("?", "MISSING", "bold yellow"),
     "offline": ("○", "MONITORING", "dim white"),
 }
 
