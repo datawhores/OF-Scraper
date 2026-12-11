@@ -13,6 +13,9 @@ ONLINE_STATUSES = frozenset(
     {"recording", "joining", "retrying", "remuxing", "stopping", "queued", "online", "stopped"}
 )
 TICK_STATUSES = frozenset({"recording", "joining", "retrying", "remuxing", "queued", "stopped"})
+MONITORED_STATUSES = frozenset(
+    {"offline", "online", "queued", "recording", "joining", "retrying", "remuxing", "ended"}
+)
 
 
 @dataclass
@@ -24,6 +27,8 @@ class StreamRowState:
     status: str = "offline"
     is_online: bool = False
     user_stopped: bool = False
+    explicit: bool = False
+    looked_up_as: list[str] = field(default_factory=list)
     title: str = ""
     reason: str = ""
     started_epoch: float | None = None
@@ -107,6 +112,24 @@ def normalize_search_query(value: str) -> str:
     return value.strip().lstrip("@").lower()
 
 
+def _normalize_aliases(raw) -> list[str]:
+    if not raw:
+        return []
+    items = [raw] if isinstance(raw, str) else list(raw)
+    out = []
+    seen = set()
+    for item in items:
+        clean = str(item or "").strip().lstrip("@").lower()
+        if clean and clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+    return out
+
+
+def _merge_aliases(existing: list[str], incoming) -> list[str]:
+    return _normalize_aliases([*(existing or ()), *_normalize_aliases(incoming)])
+
+
 class LiveStore:
     """Pure-Python state container for LiveStreamApp rows, removals, and chat."""
 
@@ -115,6 +138,7 @@ class LiveStore:
         self.username_index: dict[tuple[str, str], str] = {}
         self.removed_keys: set[str] = set()
         self.removed_user_ids: dict[tuple[str, str], str] = {}
+        self.explicit_names: set[tuple[str, str]] = set()
         self.chat_buffers: dict[str, deque[Text]] = {}
 
     def get(self, row_key: str | None) -> StreamRowState | None:
@@ -145,6 +169,29 @@ class LiveStore:
     def recording_count(self) -> int:
         return sum(1 for e in self.streams.values() if e.status in RECORDING_STATUSES)
 
+    def monitored_count(self) -> int:
+        return sum(1 for e in self.streams.values() if e.status in MONITORED_STATUSES)
+
+    def mark_explicit(self, site: str, names) -> None:
+        if isinstance(names, str):
+            names = [names]
+        for raw in names or ():
+            clean = str(raw).strip().lstrip("@").lower()
+            if clean and clean != "all":
+                self.explicit_names.add((site, clean))
+
+    def is_explicit(self, site: str, username: str, account_id=None, looked_up_as=None) -> bool:
+        clean_user = str(username or "").strip().lstrip("@").lower()
+        if clean_user and (site, clean_user) in self.explicit_names:
+            return True
+        if account_id is not None:
+            if (site, str(account_id).strip().lstrip("@").lower()) in self.explicit_names:
+                return True
+        for alias in _normalize_aliases(looked_up_as):
+            if (site, alias) in self.explicit_names:
+                return True
+        return False
+
     def telemetry_counts(self) -> tuple[int, int, int, int, float]:
         recording = 0
         online_cnt = 0
@@ -167,10 +214,26 @@ class LiveStore:
         for t in targets or ():
             raw_id = t.get("accountId")
             uname = str(t.get("username") or raw_id or "unknown")
-            row_key = f"{site}:{raw_id}" if raw_id is not None else f"{site}:{uname.lower()}"
-            if row_key in self.removed_keys:
+            placeholder_key = f"{site}:{uname.lower()}"
+            row_key = f"{site}:{raw_id}" if raw_id is not None else placeholder_key
+            if row_key in self.removed_keys or placeholder_key in self.removed_keys:
                 continue
+            aliases = _normalize_aliases(t.get("looked_up_as"))
+            is_exp = bool(t.get("explicit"))
+            if is_exp:
+                self.mark_explicit(site, [uname, *([raw_id] if raw_id is not None else []), *aliases])
+            else:
+                is_exp = self.is_explicit(site, uname, raw_id, aliases)
             self.username_index[(site, uname.lower())] = row_key
+            if raw_id is not None and placeholder_key != row_key and placeholder_key in self.streams:
+                moved = self.streams.pop(placeholder_key)
+                if row_key not in self.streams:
+                    moved.key = row_key
+                    moved.account_id = str(raw_id)
+                    moved.explicit = moved.explicit or is_exp
+                    moved.looked_up_as = _merge_aliases(moved.looked_up_as, aliases)
+                    self.streams[row_key] = moved
+                    continue
             if row_key not in self.streams:
                 self.streams[row_key] = StreamRowState(
                     key=row_key,
@@ -179,10 +242,19 @@ class LiveStore:
                     username=uname,
                     status="offline",
                     is_online=False,
-                    reason="Watched (offline)",
+                    explicit=is_exp,
+                    looked_up_as=aliases,
+                    reason="Monitoring (offline)",
                 )
+            else:
+                if aliases:
+                    self.streams[row_key].looked_up_as = _merge_aliases(self.streams[row_key].looked_up_as, aliases)
+                if is_exp:
+                    self.streams[row_key].explicit = True
 
-    def apply_poll_ok(self, site: str, online_list, parse_epoch=None) -> None:
+    def apply_poll_ok(
+        self, site: str, online_list, parse_epoch=None, *, include_following: bool = True
+    ) -> None:
         if parse_epoch is None:
             from ofscraper.classes.live_tui.formatters import _epoch_seconds
 
@@ -191,11 +263,14 @@ class LiveStore:
         for s in online_list or ():
             raw_id = s.get("accountId")
             uname = str(s.get("username") or raw_id or "unknown")
-            row_key = f"{site}:{raw_id}" if raw_id is not None else f"{site}:{uname.lower()}"
-            if row_key in self.removed_keys:
+            placeholder_key = f"{site}:{uname.lower()}"
+            row_key = f"{site}:{raw_id}" if raw_id is not None else placeholder_key
+            if row_key in self.removed_keys or placeholder_key in self.removed_keys:
                 continue
             self.username_index[(site, uname.lower())] = row_key
             online_keys.add(row_key)
+            aliases = _normalize_aliases(s.get("looked_up_as"))
+            is_exp = self.is_explicit(site, uname, raw_id, aliases)
             entry = self.streams.get(row_key)
             if entry is None:
                 self.streams[row_key] = StreamRowState(
@@ -205,12 +280,18 @@ class LiveStore:
                     username=uname,
                     status="online",
                     is_online=True,
+                    explicit=is_exp,
+                    looked_up_as=aliases,
                     title=str(s.get("title") or ""),
                     started_epoch=parse_epoch(s.get("startedAt")),
                     reason="Live now",
                 )
             else:
                 entry.is_online = True
+                if aliases:
+                    entry.looked_up_as = _merge_aliases(entry.looked_up_as, aliases)
+                if is_exp:
+                    entry.explicit = True
                 if s.get("title"):
                     entry.title = str(s["title"])
                 if entry.user_stopped:
@@ -221,13 +302,26 @@ class LiveStore:
                     entry.reason = "Live now"
 
         prefix = f"{site}:"
+        to_drop = []
         for row_key, entry in self.streams.items():
             if row_key.startswith(prefix) and row_key not in online_keys:
+                if (
+                    not include_following
+                    and not entry.explicit
+                    and not self.is_explicit(site, entry.username, entry.account_id, entry.looked_up_as)
+                    and entry.status not in RECORDING_STATUSES
+                ):
+                    to_drop.append(row_key)
+                    continue
                 entry.is_online = False
                 entry.user_stopped = False
                 if entry.status in {"online", "queued", "stopped"}:
                     entry.status = "offline"
-                    entry.reason = "Offline"
+                    entry.reason = "Monitoring (offline)"
+        if to_drop:
+            for row_key in to_drop:
+                self.streams.pop(row_key, None)
+            self.prune_username_index()
 
     def apply_stream_event(
         self, site: str, kw: dict, parse_epoch=None
@@ -239,29 +333,50 @@ class LiveStore:
         username = str(kw.get("username") or "unknown")
         raw_id = kw.get("account_id")
         lookup = (site, username.lower())
+        placeholder_key = f"{site}:{username.lower()}"
 
         if raw_id is not None:
             row_key = f"{site}:{raw_id}"
-            self.username_index[lookup] = row_key
         else:
-            row_key = self.username_index.get(lookup) or f"{site}:{username.lower()}"
-            self.username_index[lookup] = row_key
+            row_key = self.username_index.get(lookup) or placeholder_key
 
-        if row_key in self.removed_keys:
+        # Check removed_keys (including placeholder key) before mutating index or migrating rows
+        if (
+            row_key in self.removed_keys
+            or placeholder_key in self.removed_keys
+            or lookup in self.removed_user_ids
+        ):
             return None, None, None
+
+        self.username_index[lookup] = row_key
+
+        if raw_id is not None and placeholder_key != row_key and placeholder_key in self.streams:
+            moved = self.streams.pop(placeholder_key)
+            if row_key not in self.streams:
+                moved.key = row_key
+                moved.account_id = str(raw_id)
+                self.streams[row_key] = moved
 
         entry = self.streams.get(row_key)
         was_status = entry.status if entry else None
+        aliases = _normalize_aliases(kw.get("looked_up_as"))
+        is_exp = bool(kw.get("explicit")) or self.is_explicit(site, username, raw_id, aliases)
         if entry is None:
             entry = StreamRowState(
                 key=row_key,
                 site=_site_display(site),
                 account_id=str(raw_id if raw_id is not None else username),
                 username=username,
+                explicit=is_exp,
+                looked_up_as=aliases,
             )
             self.streams[row_key] = entry
         elif raw_id is not None:
             entry.account_id = str(raw_id)
+        if aliases:
+            entry.looked_up_as = _merge_aliases(entry.looked_up_as, aliases)
+        if is_exp:
+            entry.explicit = True
 
         new_status = str(kw.get("status") or entry.status).lower()
         # Ignore a late "ended" or "stopped" from an exiting recorder when user already clicked Resume ("queued")
@@ -367,6 +482,10 @@ class LiveStore:
         site = entry.key.split(":", 1)[0] if ":" in entry.key else entry.site.lower()
         self.removed_keys.add(entry.key)
         self.removed_user_ids[(site, entry.username.lower())] = entry.account_id
+        self.explicit_names.discard((site, entry.username.strip().lstrip("@").lower()))
+        self.explicit_names.discard((site, str(entry.account_id).strip().lstrip("@").lower()))
+        for alias in _normalize_aliases(entry.looked_up_as):
+            self.explicit_names.discard((site, alias))
         self.streams.pop(entry.key, None)
         self.prune_username_index()
 
@@ -392,7 +511,9 @@ class LiveStore:
         to_drop = [
             k
             for k, v in self.streams.items()
-            if v.status == "offline" and v.username.lower() not in keep_usernames
+            if v.status == "offline"
+            and not v.explicit
+            and v.username.lower() not in keep_usernames
         ]
         for k in to_drop:
             self.streams.pop(k, None)

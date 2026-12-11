@@ -227,6 +227,8 @@ class LiveStreamApp(App):
 
         opts = shared_live.options()
         self._include_following = shared_live.wants_all_usernames(opts.get("usernames"))
+        if not self._include_following:
+            self._store.mark_explicit(self._site_label.lower(), opts.get("usernames"))
         self._chat_enabled = bool(opts.get("chat")) and sites.is_fansly()
         self._max_concurrent = int(opts.get("max_concurrent") or 2)
         self._interval = int(opts.get("interval") or 60)
@@ -328,7 +330,12 @@ class LiveStreamApp(App):
             self._poll_state = "idle"
             self._last_error = None
             site = str(kw.get("site") or self._site_label).lower()
-            self._store.apply_poll_ok(site, kw.get("online"), parse_epoch=_epoch_seconds)
+            self._store.apply_poll_ok(
+                site,
+                kw.get("online"),
+                parse_epoch=_epoch_seconds,
+                include_following=self._include_following,
+            )
             self._rebuild_table()
         elif state == "error":
             self._poll_count += 1
@@ -537,6 +544,7 @@ class LiveStreamApp(App):
             max_concurrent=self._max_concurrent,
             online_cnt=online_cnt,
             queued=queued,
+            monitored=self._store.monitored_count(),
             stopping=self._stopping,
             poll_state=self._poll_state,
             paused=self._paused,
@@ -753,6 +761,7 @@ class LiveStreamApp(App):
             self.notify("Watcher is not active right now.", severity="warning")
             return
         self._store.restore_usernames(self._site_label.lower(), names)
+        self._store.mark_explicit(self._site_label.lower(), names)
         self._call_watcher(self._watcher.add_usernames, names)
         self.notify(
             f"Added {', '.join(names)} to live watchlist; checking now...", markup=False
