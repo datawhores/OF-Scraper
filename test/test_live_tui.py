@@ -829,7 +829,11 @@ def test_live_store_stop_resume_and_index_pruning():
 def test_formatters_epoch_seconds_and_helpers():
     import datetime
 
-    from ofscraper.classes.live_tui.formatters import _epoch_seconds, _fmt_bytes, _fmt_hms
+    from ofscraper.classes.live_tui.formatters import (
+        _epoch_seconds,
+        _fmt_bytes,
+        _fmt_hms,
+    )
 
     assert _epoch_seconds(None) is None
     assert _epoch_seconds("") is None
@@ -848,3 +852,202 @@ def test_formatters_epoch_seconds_and_helpers():
     assert _fmt_bytes(1536) == "1.5 KB"
     assert _fmt_hms(3661) == "1:01:01"
 
+
+
+# ------------------------------------------------------------------ PR #2 state & telemetry tests
+
+
+def test_removed_creator_does_not_resurrect_on_stream_event():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.apply_targets("fansly", [{"accountId": "101", "username": "alice"}])
+    entry = store.get("fansly:101")
+    assert entry is not None
+
+    store.remove_entry(entry)
+    assert "fansly:101" not in store.streams
+
+    # Subsequent stream event with account_id must not resurrect the row
+    res, _, _ = store.apply_stream_event(
+        "fansly", {"account_id": "101", "username": "alice", "status": "recording"}
+    )
+    assert res is None
+    assert "fansly:101" not in store.streams
+
+    # Placeholder-only removal must also block later stream events with account_id
+    store.removed_keys.add("fansly:bob")
+    res_bob, _, _ = store.apply_stream_event(
+        "fansly", {"account_id": "202", "username": "bob", "status": "recording"}
+    )
+    assert res_bob is None
+    assert "fansly:202" not in store.streams
+    assert "fansly:bob" not in store.streams
+
+
+def test_explicit_creator_persists_across_offline_polls_when_following_off():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.mark_explicit("fansly", ["alice"])
+
+    # Stream event arrives before targets event
+    entry, _, _ = store.apply_stream_event(
+        "fansly", {"account_id": "101", "username": "alice", "status": "online"}
+    )
+    assert entry is not None
+    assert entry.explicit is True
+
+    # Non-explicit creator also appears
+    store.apply_stream_event(
+        "fansly", {"account_id": "202", "username": "bob", "status": "online"}
+    )
+
+    # Offline poll with Following OFF keeps explicit alice and drops non-explicit bob
+    store.apply_poll_ok("fansly", [], include_following=False)
+    assert "fansly:101" in store.streams
+    assert store.streams["fansly:101"].status == "offline"
+    assert "fansly:202" not in store.streams
+
+
+def test_explicit_renamed_creator_persists_when_following_off_and_cleans_aliases_on_remove():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.mark_explicit("onlyfans", ["@oldname"])
+    store.apply_targets(
+        "onlyfans",
+        [{"accountId": 5, "username": "newname", "looked_up_as": ["oldname"]}],
+    )
+    assert "onlyfans:5" in store.streams
+    assert store.streams["onlyfans:5"].explicit is True
+
+    store.apply_poll_ok("onlyfans", [], include_following=False)
+    assert "onlyfans:5" in store.streams
+
+    store.remove_entry(store.streams["onlyfans:5"])
+    assert ("onlyfans", "oldname") not in store.explicit_names
+    assert ("onlyfans", "newname") not in store.explicit_names
+    assert ("onlyfans", "5") not in store.explicit_names
+
+
+def test_monitored_count_includes_recording_ended_and_failed_excludes_stopped():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    statuses = {
+        "1": "offline",
+        "2": "online",
+        "3": "queued",
+        "4": "recording",
+        "5": "stopped",
+        "6": "stopping",
+        "7": "ended",
+        "8": "failed",
+    }
+    for aid, st in statuses.items():
+        store.streams[f"fansly:{aid}"] = StreamRowState(
+            key=f"fansly:{aid}",
+            site="Fansly",
+            account_id=aid,
+            username=f"user{aid}",
+            status=st,
+        )
+
+    assert store.monitored_count() == 6
+    assert store.should_show(store.streams["fansly:8"], "online") is True
+
+
+def test_monitoring_and_ended_badges_have_distinct_glyphs():
+    from ofscraper.classes.live_tui.formatters import format_cells
+
+    monitoring = StreamRowState(
+        key="fansly:1", site="Fansly", account_id="1", username="alice", status="offline"
+    )
+    ended = StreamRowState(
+        key="fansly:2", site="Fansly", account_id="2", username="bob", status="ended"
+    )
+    mon_cell = format_cells(monitoring, 1000.0, chat_enabled=False)["status"].plain
+    end_cell = format_cells(ended, 1000.0, chat_enabled=False)["status"].plain
+    assert "[MONITORING]" in mon_cell and "○" in mon_cell
+    assert "[ENDED]" in end_cell and "■" in end_cell
+
+
+def test_lookup_backoff_rows_shown_only_in_all_filter_and_excluded_from_monitored():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.set_lookup_backoff("fansly", "missing_creator_xyz", misses=3, poll=3, period=10)
+
+    assert store.monitored_count() == 0
+    rows = store.lookup_backoff_rows()
+    assert len(rows) == 1
+    backoff_row = rows[0]
+    assert store.should_show(backoff_row, "online") is False
+    assert store.should_show(backoff_row, "recording") is False
+    assert store.should_show(backoff_row, "all") is True
+    assert store.should_show(backoff_row, "all", "missing_creator") is True
+    assert store.should_show(backoff_row, "all", "other_user") is False
+
+    store.clear_lookup_backoff("fansly", "missing_creator_xyz")
+    assert store.lookup_backoff_rows() == []
+
+
+def test_app_handle_poll_updates_lookup_backoffs_without_error_state(tui_env):
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test():
+            app._filter_mode = "all"
+            app._handle_poll({
+                "state": "backoff",
+                "site": "fansly",
+                "poll": 3,
+                "lookup_backoffs": [{"name": "ghost_user", "misses": 3, "poll": 3, "period": 10}],
+            })
+            assert app._poll_state != "error"
+            assert app._poll_count == 0
+            assert any(r.username == "ghost_user" and r.status == "backoff" for r in app._visible_entries())
+            if app._live_thread:
+                app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_lookup_backoff_monitored_and_all_filter():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.streams["fansly:1"] = StreamRowState(
+        key="fansly:1", site="Fansly", account_id="1", username="failed_user", status="failed"
+    )
+    store.set_lookup_backoff("fansly", "missing_user", misses=3, poll=3, period=10)
+
+    # 1 failed stream is monitored; lookup backoffs are excluded from monitored_count()
+    assert store.monitored_count() == 1
+
+    backoff_row = store.lookup_backoff_rows()[0]
+    assert store.should_show(backoff_row, "online") is False
+    assert store.should_show(backoff_row, "recording") is False
+    assert store.should_show(backoff_row, "all") is True
+    assert store.should_show(backoff_row, "all", "missing") is True
+    assert store.should_show(backoff_row, "all", "other") is False
+
+    store.clear_lookup_backoff("fansly", "missing_user")
+    assert store.monitored_count() == 1
+
+
+def test_lookup_missing_then_backoff_status_transition():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.set_lookup_backoff("fansly", "dda", misses=1, poll=1, period=10, backed_off=False)
+    missing_row = store.lookup_backoff_rows()[0]
+    assert missing_row.status == "missing"
+    assert store.should_show(missing_row, "online") is False
+    assert store.should_show(missing_row, "recording") is False
+    assert store.should_show(missing_row, "all") is True
+
+    store.set_lookup_backoff("fansly", "dda", misses=3, poll=3, period=10, backed_off=True)
+    backoff_row = store.lookup_backoff_rows()[0]
+    assert backoff_row.status == "backoff"
+    assert store.should_show(backoff_row, "all") is True
