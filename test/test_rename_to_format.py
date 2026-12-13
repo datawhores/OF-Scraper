@@ -995,6 +995,13 @@ def test_a_case_only_rename_already_made_on_a_disk_that_ignores_case_is_already_
 
 @pytest.mark.skipif(not hasattr(os, "link") or os.name == "nt", reason="hard links where a rename is made with one")
 def test_a_link_left_by_a_stopped_case_only_rename_is_finished(tmp_path):
+    probe = tmp_path / "CASE.probe"
+    probe.touch()
+    folds_case = probe.with_name("case.probe").exists()
+    probe.unlink()
+    if folds_case:
+        pytest.skip("this filesystem ignores case, so it can't hold both names")
+
     library = Library(tmp_path)
     path = library.add("ABCDEF.jpg", link="https://cdn.example/files/x/y/abcdef.jpg?Tag=1")
     os.link(path, path.with_name("abcdef.jpg"))
