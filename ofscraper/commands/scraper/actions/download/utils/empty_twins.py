@@ -150,11 +150,29 @@ async def settle(medialist, username, model_id, on_result=None):
     return settled
 
 
+def _hint_previews(medialist):
+    """With photo_preview_fallback off, name the setting once when photos
+    still failed with an empty reply have a preview it would save."""
+    count = sum(
+        1
+        for e in medialist
+        if is_empty_failure(e) and e.preview_url and e.preview_url != e.url
+    )
+    if count:
+        log.info(
+            f"{count} {'photo has' if count == 1 else 'photos have'} no full-size "
+            "file on OnlyFans; set download_options.photo_preview_fallback to true "
+            f"to save {'its' if count == 1 else 'their'} smaller preview instead"
+        )
+
+
 async def save_previews(c, medialist, username, model_id, download, on_result=None):
     """With photo_preview_fallback on, download OnlyFans' preview of each
     photo still failed with an empty reply (one without a downloaded twin).
-    ``download`` is run.download. Returns the media saved this way."""
+    ``download`` is run.download. Returns the media saved this way. With the
+    setting off, says how many of them have a preview it could save."""
     if not getattr(settings.get_settings(), "photo_preview_fallback", False):
+        _hint_previews(medialist)
         return []
     saved = []
     for ele in [e for e in medialist if is_empty_failure(e)]:

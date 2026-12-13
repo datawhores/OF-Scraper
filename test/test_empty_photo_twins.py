@@ -360,6 +360,50 @@ def test_no_preview_without_the_setting(env):
     assert len(env.fetched) == 1
 
 
+HINT = "set download_options.photo_preview_fallback to true"
+
+
+def test_without_the_setting_a_photo_with_a_preview_gets_a_hint(env, caplog):
+    p = gone_post(env)
+
+    with caplog.at_level(logging.INFO, logger="shared"):
+        go(env, [p])
+
+    hints = [r.getMessage() for r in caplog.records if HINT in r.getMessage()]
+    assert hints == [
+        "1 photo has no full-size file on OnlyFans; "
+        "set download_options.photo_preview_fallback to true to save its smaller preview instead"
+    ]
+
+
+def test_no_hint_for_a_photo_with_no_preview(env, caplog):
+    p = gone_post(env, preview=False)
+
+    with caplog.at_level(logging.INFO, logger="shared"):
+        go(env, [p])
+
+    assert HINT not in caplog.text
+
+
+def test_no_hint_for_an_empty_copy_with_a_twin(env, caplog):
+    p = twins_post(env)
+
+    with caplog.at_level(logging.INFO, logger="shared"):
+        go(env, [p])
+
+    assert HINT not in caplog.text
+
+
+def test_no_hint_with_the_setting_on(env, caplog):
+    env.stub.photo_preview_fallback = True
+    p = gone_post(env)
+
+    with caplog.at_level(logging.INFO, logger="shared"):
+        go(env, [p])
+
+    assert HINT not in caplog.text
+
+
 def test_a_photo_with_no_preview_stays_failed(env):
     env.stub.photo_preview_fallback = True
     p = gone_post(env, preview=False)
