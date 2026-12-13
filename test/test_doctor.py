@@ -739,10 +739,23 @@ def fake_pyffmpeg(tmp_path, monkeypatch):
 
 def test_pyffmpeg_is_found_without_unpacking_it(home, tmp_path, monkeypatch):
     fake_pyffmpeg(tmp_path, monkeypatch)
+    # no ffmpeg on PATH, which a run would use before pyffmpeg's
+    which = ffmpeg.shutil.which
+    monkeypatch.setattr(ffmpeg.shutil, "which", lambda p: None if p == "ffmpeg" else which(p))
     status, detail = result(doctor.run(), "ffmpeg")
     assert files_under(home) == []
     assert "pyffmpeg" not in sys.modules
     assert status == "PASS" and "not unpacked yet" in detail and os.path.join("~", ".pyffmpeg", "bin") in detail
+
+
+def test_a_working_path_ffmpeg_is_reported_before_pyffmpeg(home, tmp_path, monkeypatch):
+    # the order a run uses: config, PATH, then pyffmpeg
+    fake_pyffmpeg(tmp_path, monkeypatch)
+    monkeypatch.setattr(ffmpeg.shutil, "which", lambda p: "/usr/bin/ffmpeg" if p == "ffmpeg" else p)
+    monkeypatch.setattr(ffmpeg, "_is_valid_ffmpeg", lambda p: p == "/usr/bin/ffmpeg")
+    monkeypatch.setattr(ffmpeg, "ffmpeg_version", lambda p: (True, "8.1.2", 8))
+    assert ffmpeg.find_ffmpeg(None) == ("/usr/bin/ffmpeg", "PATH", "8.1.2")
+    assert "pyffmpeg" not in sys.modules
 
 
 def test_an_unpacked_pyffmpeg_is_checked_where_it_is(home, tmp_path, monkeypatch):

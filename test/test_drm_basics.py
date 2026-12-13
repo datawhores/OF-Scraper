@@ -314,6 +314,76 @@ def test_a_working_settings_ffmpeg_is_still_first(lookup):
     assert ffmpeg.get_ffmpeg() == "/static/ffmpeg"
 
 
+class _Pyffmpeg:
+    """An installed pyffmpeg whose FFmpeg() unpacks ``bundled``, or fails the
+    test when ``bundled`` is None."""
+
+    def __init__(self, bundled=None):
+        self.bundled = bundled
+
+    def FFmpeg(self):
+        if self.bundled is None:
+            pytest.fail("pyffmpeg was asked for its ffmpeg")
+        return SimpleNamespace(get_ffmpeg_bin=lambda: self.bundled)
+
+
+def test_a_working_path_ffmpeg_is_used_before_pyffmpeg(lookup, monkeypatch):
+    # pyffmpeg's ffmpeg can't start on some systems ("Entry Point Not Found"
+    # on an older Windows), so it isn't unpacked or run while the user's own
+    # ffmpeg works
+    import sys
+
+    monkeypatch.setitem(sys.modules, "pyffmpeg", _Pyffmpeg())
+    monkeypatch.setattr(ffmpeg.settings, "get_settings", lambda: SimpleNamespace(ffmpeg=""))
+    lookup.on_path = "/usr/bin/ffmpeg"
+    assert ffmpeg.get_ffmpeg() == "/usr/bin/ffmpeg"
+
+
+def test_pyffmpeg_is_used_when_path_has_no_working_ffmpeg(lookup, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "pyffmpeg", _Pyffmpeg("/opt/pyffmpeg/bin/ffmpeg"))
+    monkeypatch.setattr(ffmpeg.settings, "get_settings", lambda: SimpleNamespace(ffmpeg=""))
+    lookup.on_path = "/usr/bin/ffmpeg"
+    lookup.crashes = {"/usr/bin/ffmpeg"}
+    assert ffmpeg.get_ffmpeg() == "/opt/pyffmpeg/bin/ffmpeg"
+
+
+class _Kernel32:
+    """Windows' GetErrorMode and SetErrorMode, recording each mode set."""
+
+    def __init__(self, mode=0):
+        self.mode = mode
+        self.set = []
+
+    def GetErrorMode(self):
+        return self.mode
+
+    def SetErrorMode(self, mode):
+        old, self.mode = self.mode, mode
+        self.set.append(mode)
+        return old
+
+
+def test_checking_an_ffmpeg_shows_no_windows_error_dialog(monkeypatch):
+    # an ffmpeg that can't start on this Windows version showed "Entry Point
+    # Not Found" and waited for a click; the error mode a child inherits
+    # makes it fail without the dialog
+    kernel32 = _Kernel32(mode=0x8000)
+    monkeypatch.setattr(ffmpeg, "_kernel32", lambda: kernel32)
+    modes = []
+
+    def run(*a, **k):
+        modes.append(kernel32.mode)
+        return SimpleNamespace(stdout="", stderr="")  # it couldn't start
+
+    monkeypatch.setattr(ffmpeg.shutil, "which", lambda p: p)
+    monkeypatch.setattr(ffmpeg, "run", run)
+    assert ffmpeg._is_valid_ffmpeg("C:/ffmpeg/ffmpeg.exe") is False
+    assert modes == [0x8000 | 0x0001]  # SEM_FAILCRITICALERRORS added
+    assert kernel32.mode == 0x8000  # and the old mode put back
+
+
 def test_the_same_crashing_ffmpeg_is_checked_once(lookup, caplog, monkeypatch):
     # config.json names the ffmpeg that is also the one on PATH
     lookup.crashes = {"/static/ffmpeg"}
