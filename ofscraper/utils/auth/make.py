@@ -51,6 +51,8 @@ def _make_auth_attempt(auth, browserSelect):
         auth.update(prompts.auth_prompt(auth))
     else:
         auth = auth_prompt.browser_cookie_helper(auth, browserSelect)
+        if not auth:
+            return None
     for key, item in auth.items():
         newitem = item.strip()
         newitem = re.sub("^ +", "", newitem)
