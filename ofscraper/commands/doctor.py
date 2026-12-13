@@ -504,7 +504,7 @@ def check_ffmpeg(config, report):
             return None
     path, source, version = ffmpeg.find_ffmpeg(configured)
     if not path:
-        report.add(FAIL, "ffmpeg", "no ffmpeg 6 or newer found in the config, pyffmpeg or PATH")
+        report.add(FAIL, "ffmpeg", "no ffmpeg 6 or newer found in the config, PATH or pyffmpeg")
         return None
     report.add(PASS, "ffmpeg", f"{version or 'version unknown'} (from {source}): {path}")
     return path
