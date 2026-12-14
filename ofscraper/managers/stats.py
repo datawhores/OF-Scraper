@@ -535,6 +535,11 @@ class StatsManager:
             output_lines.append(f" ➜ SKIPPED:     {dl_skip} overall")
             output_lines.append(f" ➜ FAILED:      {dl_fail} overall")
             output_lines.append(f" ➜ STOPPED:     {dl_stop} overall")
+            if dl_fail:
+                output_lines.append(
+                    "\nSome downloads failed: run `ofscraper doctor --online` to check your"
+                    " setup (auth, ffmpeg, DRM key files, folders)"
+                )
 
         # metadata not attempted, summed apart from the totals above
         meta_skip = sum(

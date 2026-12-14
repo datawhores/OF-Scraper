@@ -60,6 +60,11 @@ LOGIN_GUARD = "ofscraper_login_guard"
 _answered = weakref.WeakSet()
 
 
+# advanced_options.ssl_verify values that turn certificate checks off; with
+# "default" a standard check is used, and anything else is "custom"
+SSL_VERIFY_OFF = frozenset({"false", "0", "none", ""})
+
+
 class _Response(refusing.Response):
     """A kept connection whose network path died (a VPN reconnected) takes a
     request and never answers. On a connection used before, a GET's answer
@@ -583,7 +588,7 @@ class sessionManager:
         ssl_setting = str(settings.get_settings().ssl_verify).lower()
 
         # Tier 1: Disabled
-        if ssl_setting in {"false", "0", "none", ""}:
+        if ssl_setting in SSL_VERIFY_OFF:
             return False
 
         # Tier 2: Default SSL (Standard)

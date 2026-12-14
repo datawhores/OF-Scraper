@@ -402,7 +402,7 @@ The age in hours after which `.log` files in the logging directory are deleted a
 
 **Default:** `"custom"` · **Env default:** [`SSL_VALIDATION_DEFAULT`](env.md#ssl_validation_default) · **Read by:** `get_ssl_verify()` in `ofscraper/utils/config/data.py`
 
-The TLS mode for HTTP sessions. `false` (also `0`, `none` or empty) turns certificate verification off. `default` uses Python's standard SSL context. Any other value (normally `custom`) uses the hardened custom context in `cert.py`, which shapes the TLS fingerprint. A legacy JSON boolean (`true` or `false`) is read as `custom`.
+The TLS mode for HTTP sessions. `false` (also `0`, `none` or empty) turns certificate verification off. `default` uses Python's standard SSL context. Any other value (normally `custom`) uses the hardened custom context in `cert.py`, which shapes the TLS fingerprint. A legacy JSON boolean (`true` or `false`) is read as `custom`. `ofscraper doctor` warns about a value that would be used as `custom` this way.
 
 ### `advanced_options.env_files`
 

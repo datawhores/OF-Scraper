@@ -88,6 +88,23 @@ def test_printed_summary_uses_the_totals(caplog):
     assert " ➜ ALREADY SAVED: 1" in text
 
 
+DOCTOR_HINT = "Some downloads failed: run `ofscraper doctor --online` to check your setup"
+
+
+def test_a_run_with_failed_downloads_points_to_doctor(caplog):
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        filled().print_global_summary()
+    assert DOCTOR_HINT in caplog.text
+
+
+def test_a_run_without_failed_downloads_doesnt(caplog):
+    stats = StatsManager()
+    stats.update_stats("alice", DOWNLOAD, [media("Videos", 1000), media(stopped=True)])
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        stats.print_global_summary()
+    assert "ofscraper doctor" not in caplog.text
+
+
 # --- the run record ---------------------------------------------------------
 
 
