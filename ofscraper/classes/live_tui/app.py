@@ -227,8 +227,8 @@ class LiveStreamApp(App):
 
         opts = shared_live.options()
         self._include_following = shared_live.wants_all_usernames(opts.get("usernames"))
-        if not self._include_following:
-            self._store.mark_explicit(self._site_label.lower(), opts.get("usernames"))
+        # with ALL too: the other -u names stay once Following is turned off
+        self._store.mark_explicit(self._site_label.lower(), opts.get("usernames"))
         self._chat_enabled = bool(opts.get("chat")) and sites.is_fansly()
         self._max_concurrent = int(opts.get("max_concurrent") or 2)
         self._interval = int(opts.get("interval") or 60)
@@ -705,6 +705,7 @@ class LiveStreamApp(App):
             self.notify(f"Excluded {scope}; tracking explicit usernames only.")
         else:
             self.notify(f"Included all {scope}; polling now...")
+        self._refresh_telemetry()
 
     def action_show_add_user(self) -> None:
         self.query_one("#search_bar").add_class("-hidden")

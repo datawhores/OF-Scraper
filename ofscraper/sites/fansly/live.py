@@ -801,7 +801,7 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
             current_backoffs = []
             current_keys = set()
             for key, miss_count in sorted(lookups["misses"].items()):
-                if key == "_following_targets" or miss_count <= 0:
+                if key == FOLLOWING_TARGETS_KEY or miss_count <= 0:
                     continue
                 is_backed_off = miss_count >= 3 and not lookup_due(
                     lookups["misses"], key, lookups["poll"]
