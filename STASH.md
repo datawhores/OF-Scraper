@@ -47,14 +47,33 @@ ofscraper stash_sync "<profile>/.data/some_creator/user_data.db" --apply
 
 ## Running automatically
 
-OF-Scraper doesn't run `stash_sync` on its own. To sync automatically after every scrape, point `script_options.post_script` in `config.json` at a small script:
+OF-Scraper doesn't run `stash_sync` on its own. To sync automatically after every scrape, save a small script and point `script_options.post_script` in `config.json` at its full path (OF-Scraper doesn't expand `~`).
 
+**macOS / Linux** — save `/home/you/.config/ofscraper/sync_stash.sh` and run `chmod +x` on it:
 ```sh
 #!/bin/sh
 ofscraper stash_sync "$HOME/.config/ofscraper/main_profile/.data" --apply --scan
 ```
+Then set `"post_script"` in `config.json`:
+```json
+"script_options": {
+  "post_script": "/home/you/.config/ofscraper/sync_stash.sh"
+}
+```
 
-*(Add `--api-key` / `--path-map` if you need them, or set `STASH_API_KEY` / `STASH_URL` in your environment.)* You can also run the same command on a schedule (cron or Windows Task Scheduler)—files already up to date are skipped.
+**Windows** — save `C:\Users\you\.config\ofscraper\sync_stash.bat`:
+```bat
+@echo off
+ofscraper stash_sync "%USERPROFILE%\.config\ofscraper\main_profile\.data" --apply --scan
+```
+Then set `"post_script"` in `config.json`:
+```json
+"script_options": {
+  "post_script": "C:\\Users\\you\\.config\\ofscraper\\sync_stash.bat"
+}
+```
+
+*(Add `--api-key` or `--path-map` to the script if you need them, or set `STASH_API_KEY` / `STASH_URL` in your environment.)* You can also run the same command on a schedule (cron or Windows Task Scheduler)—files already up to date are skipped.
 
 ## Reading the output
 
