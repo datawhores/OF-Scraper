@@ -58,6 +58,7 @@ def funct(prompt_):
     dir_format: format of directories
     textlength: max length of text placeholder, in letters or words (see text_type_default)
     space_replacer: space replacement for filenames
+    forbidden_characters: remove the characters a file name can't hold, or replace them with look-alikes
     date: date format for placeholders
     text_type_default: toggle for word count type
     trunication_default: toggle for trunicating filenames
