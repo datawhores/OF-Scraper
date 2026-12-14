@@ -2221,3 +2221,62 @@ def test_a_shortened_default_name_keeps_one_start_time_and_live(
     assert base.name.count(STAMP) == 1, base.name
     assert base.name.endswith(f"{STAMP}_live"), base.name
     assert len(live.chat_path(base).name.encode("utf-8")) <= limit
+
+
+def _following_targets_run(monkeypatch, fansly_settings, live_tui):
+    """One --live check following everyone, with Fansly's account lookups recorded."""
+    import ofscraper.utils.events as of_events
+    import ofscraper.utils.me as me_util
+    from ofscraper.sites.fansly import api as fansly_api
+
+    fansly_settings(live=True, usernames=None, live_tui=live_tui)
+    calls = {"following": 0, "by_username": [], "by_id": []}
+
+    async def fake_following_ids(c, user_id):
+        calls["following"] += 1
+        return [CREATOR_A[0], CREATOR_B[0]]
+
+    async def fake_by_username(c, usernames):
+        calls["by_username"].append(list(usernames))
+        return []
+
+    async def fake_by_id(c, ids):
+        calls["by_id"].append(list(ids))
+        return [{"id": aid, "username": name} for aid, name in (CREATOR_A, CREATOR_B) if aid in ids]
+
+    monkeypatch.setattr(me_util, "get_id", lambda: "999", raising=False)
+    monkeypatch.setattr(fansly_api, "following_ids", fake_following_ids)
+    monkeypatch.setattr(fansly_api, "accounts_by_username", fake_by_username)
+    monkeypatch.setattr(fansly_api, "accounts_by_id", fake_by_id)
+    install_session(monkeypatch, FakeClient({live_api.ONLINE_URL: online_response()}))
+
+    emitted = []
+
+    def on_poll(state=None, site=None, targets=None, **kwargs):
+        if state == "targets":
+            emitted.append([t["username"] for t in targets])
+
+    of_events.subscribe("live_poll", on_poll)
+    try:
+        asyncio.run(asyncio.wait_for(live.run(watch=False), timeout=5))
+    finally:
+        of_events.unsubscribe("live_poll", on_poll)
+    return calls, emitted
+
+
+def test_live_tui_followed_creators_are_looked_up_by_id_only(monkeypatch, fansly_settings):
+    # the followed accounts are numeric ids: asking account?usernames= for
+    # hundreds of them makes one huge URL before the batched id lookup
+    calls, emitted = _following_targets_run(monkeypatch, fansly_settings, live_tui=True)
+
+    assert calls["by_username"] == []
+    assert calls["by_id"] == [sorted([CREATOR_A[0], CREATOR_B[0]])]
+    assert emitted and sorted(emitted[-1]) == ["creator_a", "creator_b"]
+
+
+def test_live_without_the_tui_does_not_look_up_followed_creators(monkeypatch, fansly_settings):
+    # nothing shows the offline watchlist, so it isn't fetched
+    calls, _ = _following_targets_run(monkeypatch, fansly_settings, live_tui=False)
+
+    assert calls["following"] == 0
+    assert calls["by_username"] == calls["by_id"] == []

@@ -142,11 +142,6 @@ def merge_targets(*target_groups, excluded=None) -> list[dict]:
             if raw_id is None and not username:
                 continue
             aliases = _merge_aliases(None, item.get("looked_up_as"))
-            if skip and (
-                matches_account(username, raw_id, skip)
-                or (aliases and not skip.isdisjoint(username_keys(aliases)))
-            ):
-                continue
             key = str(raw_id) if raw_id is not None else str(username).strip().lower()
             existing = merged.get(key)
             if existing is None:
@@ -166,7 +161,15 @@ def merge_targets(*target_groups, excluded=None) -> list[dict]:
                     existing["looked_up_as"] = combined_aliases
                 if item.get("explicit"):
                     existing["explicit"] = True
-    return list(merged.values())
+    # excluded only after merging: an alias can arrive in a later group
+    return [
+        t for t in merged.values()
+        if not skip
+        or not (
+            matches_account(t["username"], t.get("accountId"), skip)
+            or not skip.isdisjoint(username_keys(t.get("looked_up_as") or ()))
+        )
+    ]
 
 
 def emit_targets(site: str, *target_groups, excluded=None) -> list[dict]:
@@ -243,7 +246,7 @@ class LiveWatcher:
         else:
             extra_names = sorted(w_extra)
         w_excl = getattr(self, "excluded_usernames", None)
-        excluded = raw_ex if w_excl is None else w_excl
+        excluded = normalize_target_names(raw_ex) if w_excl is None else sorted(w_excl)
         active_usernames = None if include_following else extra_names
         return include_following, extra_names, active_usernames, excluded
 

@@ -162,6 +162,15 @@ async def paid_pages(model_id, username, c=None):
                 yield page
 
 
+async def get_models_by_id(ids, c=None):
+    """The accounts with these ids (``account?ids=``, in batches), as
+    OnlyFans-shaped model dicts. Ids never go to ``account?usernames=``,
+    whose single request grows with every id."""
+    async with _session(c) as c:
+        accounts = await api.accounts_by_id(c, ids)
+    return [normalize.model(a) for a in accounts if a.get("id") and a.get("username")]
+
+
 async def get_models(usernames=None, c=None):
     """Creators to scrape, as OnlyFans-shaped model dicts.
 
