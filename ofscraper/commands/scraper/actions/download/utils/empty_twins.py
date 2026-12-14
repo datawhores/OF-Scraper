@@ -171,7 +171,13 @@ async def save_previews(c, medialist, username, model_id, download, on_result=No
             )
             continue
         try:
-            media_type, size = await download(c, ele, model_id, username)
+            # Ctrl+C cancels it like any other download
+            with stop.transfer(ele):
+                media_type, size = await download(c, ele, model_id, username)
+        except asyncio.CancelledError:
+            if not stop.requested.is_set():
+                raise
+            media_type, size = "stopped", 0
         finally:
             # a size limit swaps the item's type for the download, and no
             # download loop ends this one
@@ -180,6 +186,8 @@ async def save_previews(c, medialist, username, model_id, download, on_result=No
         if media_type != "images":
             # a retry (the check table's) fetches the full-size file again
             ele.use_full_size()
+        if media_type == "stopped":
+            break
         if media_type == "forced_skipped":
             # a filter or skip_download_script skipped the preview: the
             # empty full-size file was counted as a failure

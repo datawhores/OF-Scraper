@@ -133,12 +133,17 @@ def env(monkeypatch, tmp_path):
     cdn = {}
     # paths a filter skips, as a size limit does
     filtered = set()
+    # paths being fetched when the user stops the run
+    stopping = set()
 
     async def main_download(self, c, ele, username, model_id):
         """The transfer: an empty file goes through the downloader's own
         check of the reply; any other file is recorded as downloaded."""
         path = ele.url.split("?")[0].removeprefix(CDN)
         fetched.append((ele.id, path))
+        if path in stopping:
+            stop.request()  # Ctrl+C while this file is coming in
+            await asyncio.sleep(0)
         if path in filtered:
             ele.mediatype = "forced_skipped"
             ele.download_reason = "smaller than size_min"
@@ -153,7 +158,7 @@ def env(monkeypatch, tmp_path):
         return ele.mediatype, len(body)
 
     monkeypatch.setattr(MainDownloadManager, "main_download", main_download)
-    return SimpleNamespace(stub=stub, db=db, cdn=cdn, fetched=fetched, filtered=filtered)
+    return SimpleNamespace(stub=stub, db=db, cdn=cdn, fetched=fetched, filtered=filtered, stopping=stopping)
 
 
 def insert(medialist):
@@ -479,3 +484,23 @@ def test_fansly_media_are_not_checked(env, monkeypatch):
     counts, _ = go(env, [p])
 
     assert counts == (0, 0, 1, 0, 1)  # the empty copy stays failed
+
+
+def test_stopping_during_a_preview_ends_the_previews(env):
+    env.stub.photo_preview_fallback = True
+    first = gone_post(env)
+    env.stopping.add("q/qr/qrs/qrstuvwx/preview.jpg")
+    env.cdn["r/rs/rst/rstuvwxy/33333333-IMG-0003.jpg"] = b""
+    env.cdn["r/rs/rst/rstuvwxy/preview.jpg"] = b"p"
+    second = post(
+        700,
+        photo(7001, "r/rs/rst/rstuvwxy/33333333-IMG-0003.jpg", preview="r/rs/rst/rstuvwxy/preview.jpg"),
+    )
+
+    counts, media = go(env, [first, second])
+
+    # both photos stay failed; the second's preview isn't fetched
+    assert counts == (0, 0, 0, 0, 2)
+    assert (7001, "r/rs/rst/rstuvwxy/preview.jpg") not in env.fetched
+    assert media[0].download_succeeded is False
+    assert media[0].filename == "22222222-IMG-0002"
