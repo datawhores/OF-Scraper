@@ -100,6 +100,7 @@ def test_get_all_paid_posts_skips_the_full_scan_when_names_are_given(monkeypatch
 
     _with_usernames(monkeypatch, ["alice"])
     _fake_scrape_paid(monkeypatch, {"alice": [[{"id": 1, "author": {"id": 11}}]]})
+    _authors(monkeypatch, AUTHORS)
 
     async def no_full_scan(c):
         pytest.fail("--username must not scan every purchase")
@@ -167,3 +168,159 @@ def test_only_the_named_creators_are_processed(paid_run, monkeypatch, usernames,
     )
     yielded, _, _ = paid_run(())
     assert _names(yielded) == expected
+
+
+# --- the creators bought from (OnlyFans' Purchased page list) ---
+
+AUTHORS = [
+    {"id": 11, "username": "alice", "name": "Alice Example"},
+    {"id": 22, "username": "bobby_b", "name": "Bob"},
+    {"id": 33, "username": "", "name": "Someone", "isDeleted": True},
+]
+
+
+def test_names_match_by_username_in_any_case_and_by_account_id():
+    matched, missing = paid.match_paid_authors(["ALICE", "22", "alice", "carol"], AUTHORS)
+    assert [a["id"] for a in matched] == [11, 22]
+    assert missing == ["carol"]
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("bobby", ["bobby_b"]),  # part of a username
+        ("alicee", ["alice"]),  # a typo
+        ("someone", ["account 33"]),  # a deleted account's display name
+        ("zzz", []),
+    ],
+)
+def test_close_matches_are_suggested(name, expected):
+    assert paid.close_paid_authors(name, AUTHORS) == expected
+
+
+def _authors(monkeypatch, authors):
+    async def scrape(c):
+        return authors
+
+    monkeypatch.setattr(paid, "scrape_paid_authors", scrape)
+
+
+def test_matched_names_are_queried_by_their_username(monkeypatch, quiet):
+    _authors(monkeypatch, AUTHORS)
+    queries = asyncio.run(paid.paid_queries(object(), ["ALICE", "22"]))
+    assert queries == ["alice", "bobby_b"]
+    assert quiet == []
+
+
+def test_an_unknown_name_is_not_asked_for_and_gets_suggestions(monkeypatch, quiet):
+    _authors(monkeypatch, AUTHORS)
+    queries = asyncio.run(paid.paid_queries(object(), ["alice", "alicee", "zzz"]))
+    assert queries == ["alice"]
+    assert quiet == [
+        "alicee isn't a creator you bought anything from; did you mean alice? "
+        "A deleted account can be given by its account id.",
+        "zzz isn't a creator you bought anything from. "
+        "A deleted account can be given by its account id.",
+    ]
+
+
+def test_no_known_name_reads_nothing(monkeypatch, quiet):
+    _authors(monkeypatch, AUTHORS)
+    assert asyncio.run(paid.paid_queries(object(), ["zzz"])) == []
+    assert quiet[-1] == "None of the --username names is a creator you bought anything from"
+
+
+def test_a_deleted_account_falls_back_to_the_full_scan(monkeypatch, quiet):
+    _authors(monkeypatch, AUTHORS)
+    assert asyncio.run(paid.paid_queries(object(), ["alice", "33"])) is None
+
+
+def test_without_the_list_each_name_is_asked_for(monkeypatch, quiet):
+    _authors(monkeypatch, None)
+    assert asyncio.run(paid.paid_queries(object(), ["alice", "zzz"])) == ["alice", "zzz"]
+
+
+def _client(pages):
+    """A client whose requests answer the creator list's pages by offset."""
+    import contextlib
+
+    asked = []
+
+    class Response:
+        def __init__(self, status, data):
+            self.status, self._data = status, data
+
+        async def json_(self):
+            return self._data
+
+    class Client:
+        @contextlib.asynccontextmanager
+        async def requests_async(self, url=None, **kwargs):
+            asked.append(url)
+            offset = int(url.rsplit("offset=", 1)[1])
+            status, data = pages[offset]
+            yield Response(status, data)
+
+    return Client(), asked
+
+
+@pytest.fixture
+def no_progress(monkeypatch):
+    import ofscraper.data.api.common.offset_pages as offset_pages
+
+    monkeypatch.setattr(
+        offset_pages.progress_utils,
+        "api",
+        SimpleNamespace(add_job_task=lambda *a, **k: 0, remove_job_task=lambda *a, **k: None),
+    )
+
+
+def test_the_creator_list_is_read_page_by_page(no_progress, quiet):
+    c, asked = _client(
+        {
+            0: (200, {"list": AUTHORS[:2], "hasMore": True, "nextOffset": 2}),
+            2: (200, {"list": AUTHORS[2:], "hasMore": False, "nextOffset": 3}),
+        }
+    )
+    assert asyncio.run(paid.scrape_paid_authors(c)) == AUTHORS
+    assert [u.rsplit("/", 1)[1] for u in asked] == [
+        "users?format=infinite&limit=10&offset=0",
+        "users?format=infinite&limit=10&offset=2",
+    ]
+
+
+def test_a_failed_creator_list_means_none(no_progress, quiet, monkeypatch):
+    monkeypatch.setattr(paid.log, "traceback_", lambda *a, **k: None, raising=False)
+    c, _ = _client({0: (403, {})})
+    assert asyncio.run(paid.scrape_paid_authors(c)) is None
+    assert quiet == [
+        "Couldn't read the creators you bought from (HTTP 403); "
+        "asking for each --username name instead"
+    ]
+
+
+def test_get_all_paid_posts_reads_nothing_when_no_name_matches(monkeypatch, quiet):
+    import contextlib
+
+    _with_usernames(monkeypatch, ["zzz"])
+    _authors(monkeypatch, AUTHORS)
+
+    async def no_full_scan(c):
+        pytest.fail("no name matched: nothing is to be read")
+
+    async def no_by_name(c, names):
+        pytest.fail("no name matched: nothing is to be read")
+
+    @contextlib.asynccontextmanager
+    async def session(**kwargs):
+        yield object()
+
+    monkeypatch.setattr(paid, "create_tasks_scrape_paid", no_full_scan)
+    monkeypatch.setattr(paid, "process_tasks_by_username", no_by_name)
+    monkeypatch.setattr(
+        paid,
+        "manager",
+        SimpleNamespace(Manager=SimpleNamespace(session=SimpleNamespace(aget_ofsession=session))),
+    )
+
+    assert paid.get_all_paid_posts() == {}
