@@ -203,6 +203,16 @@ scrape_paid_option = click.option(
     is_flag=True,
 )
 
+list_paid_creators_option = click.option(
+    "--list-paid-creators",
+    help=(
+        "Print every creator you bought anything from, with their account id "
+        "and how many posts and messages you bought, then exit (OnlyFans)"
+    ),
+    default=False,
+    is_flag=True,
+)
+
 post_sort_option = click.option(
     "-pst",
     "--post-sort",

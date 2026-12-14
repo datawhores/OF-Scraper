@@ -387,8 +387,26 @@ def process_live_only():
         live.run_blocking(watch=True)
 
 
+def list_paid_creators():
+    """--list-paid-creators: print the creators anything was bought from."""
+    import ofscraper.data.api.paid as paid
+
+    if not sites.supports_scrape_paid():
+        log.error("--list-paid-creators is for OnlyFans; Fansly has no purchases list")
+        raise SystemExit(exit_status.USAGE)
+    check_auth()
+    authors = paid.get_paid_authors()
+    if authors is None:
+        # scrape_paid_authors has said why
+        raise SystemExit(exit_status.ERROR)
+    console.get_shared_console().print(paid.paid_authors_table(authors))
+
+
 def scrapper():
     args = settings.get_args()
+    if getattr(args, "list_paid_creators", False):
+        list_paid_creators()
+        return
     if args.daemon:
         if len(args.actions) == 0 and not args.scrape_paid and not live.enabled():
             prompts.action_prompt()

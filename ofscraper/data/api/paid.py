@@ -124,6 +124,7 @@ async def paid_queries(c, names):
     authors = await scrape_paid_authors(c)
     if authors is None:
         # without the list, ask for each name as given
+        log.warning("Asking for each --username name as given instead")
         return names
     log.debug(
         f"Creators you bought from ({len(authors)}): "
@@ -166,12 +167,45 @@ async def scrape_paid_authors(c):
     ):
         authors.extend(a for a in page if isinstance(a, dict) and a.get("id") is not None)
     if not end.finished:
-        log.warning(
-            f"Couldn't read the creators you bought from ({end.reason}); "
-            "asking for each --username name instead"
-        )
+        log.warning(f"Couldn't read the creators you bought from ({end.reason})")
         return None
     return authors
+
+
+@run
+async def get_paid_authors():
+    """The creators anything was bought from, or None when the list
+    couldn't be read."""
+    async with manager.Manager.session.aget_ofsession(
+        sem_count=of_env.getattr("SCRAPE_PAID_SEMS"),
+    ) as c:
+        return await scrape_paid_authors(c)
+
+
+def paid_authors_table(authors):
+    """``authors`` as a table: username, account id, display name and the
+    posts and messages bought, deleted accounts marked."""
+    from rich.table import Table
+    from rich.text import Text
+
+    table = Table(title=f"Creators you bought from ({len(authors)})")
+    for column in ("Username", "Account id", "Name", "Posts", "Messages"):
+        table.add_column(column, justify="right" if column in ("Posts", "Messages") else "left")
+    for author in sorted(authors, key=lambda a: author_label(a).lower()):
+        # plain Text: a name holding [brackets] isn't read as rich markup
+        table.add_row(
+            *(
+                Text(value)
+                for value in (
+                    author.get("username") or "(deleted account)",
+                    str(author.get("id")),
+                    str(author.get("name") or ""),
+                    str(author.get("postPurchasesCount") or 0),
+                    str(author.get("messagePurchasesCount") or 0),
+                )
+            )
+        )
+    return table
 
 
 def author_label(author):

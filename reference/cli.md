@@ -37,7 +37,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 
 | Command | Summary |
 |---|---|
-| [Main program (no command)](#main-program-no-command) (113 options) | OF-Scraper Options |
+| [Main program (no command)](#main-program-no-command) (114 options) | OF-Scraper Options |
 | [`manual`](#manual) (55 options) | Manually download media by providing a list of URLs or IDs |
 | [`msg_check`](#msg_check) (54 options) | Produces a media table from messages with filterable entries and quick downloads |
 | [`story_check`](#story_check) (52 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
@@ -63,7 +63,7 @@ Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.
 
 ### Main program (no command)
 
-**Options:** 113 · **`--help` summary:** OF-Scraper Options
+**Options:** 114 · **`--help` summary:** OF-Scraper Options
 
 Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Then `Manager.pick()` calls `commands/scraper/scraper.main()`, which cleans temp files and the database and checks the CDM. After that, the run goes one of these ways:
 
@@ -781,6 +781,14 @@ Flag for enabling/disabling promotional or temporary posts [select one --only-ti
 Scrape entire paid page (can take a very long time); with --username, only the purchases from those creators
 
 **Dest:** `scrape_paid` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`, `ofscraper/utils/args/parse/group_bundles/metadata.py`
+
+#### `--list-paid-creators`
+
+**Type:** flag · **Default:** off · **Commands:** main program
+
+Print every creator you bought anything from, with their account id and how many posts and messages you bought, then exit (OnlyFans)
+
+**Dest:** `list_paid_creators` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`
 
 #### `--text` (main program)
 

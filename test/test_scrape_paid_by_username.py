@@ -293,10 +293,7 @@ def test_a_failed_creator_list_means_none(no_progress, quiet, monkeypatch):
     monkeypatch.setattr(paid.log, "traceback_", lambda *a, **k: None, raising=False)
     c, _ = _client({0: (403, {})})
     assert asyncio.run(paid.scrape_paid_authors(c)) is None
-    assert quiet == [
-        "Couldn't read the creators you bought from (HTTP 403); "
-        "asking for each --username name instead"
-    ]
+    assert quiet == ["Couldn't read the creators you bought from (HTTP 403)"]
 
 
 def test_get_all_paid_posts_reads_nothing_when_no_name_matches(monkeypatch, quiet):
@@ -324,3 +321,76 @@ def test_get_all_paid_posts_reads_nothing_when_no_name_matches(monkeypatch, quie
     )
 
     assert paid.get_all_paid_posts() == {}
+
+
+# --- --list-paid-creators ---
+
+
+def test_the_creator_table_lists_each_creator():
+    from rich.console import Console
+
+    console = Console(width=200, record=True)
+    console.print(paid.paid_authors_table(
+        [
+            {"id": 22, "username": "bobby_b", "name": "Bob", "postPurchasesCount": 3, "messagePurchasesCount": 1},
+            {"id": 33, "username": "", "name": "[gone]", "isDeleted": True, "messagePurchasesCount": 2},
+            {"id": 11, "username": "alice", "name": "Alice Example"},
+        ]
+    ))
+    rows = [line for line in console.export_text().splitlines() if "│" in line and "Username" not in line]
+    cells = [[c.strip() for c in row.split("│")[1:-1]] for row in rows]
+    assert cells == [
+        ["(deleted account)", "33", "[gone]", "0", "2"],
+        ["alice", "11", "Alice Example", "0", "0"],
+        ["bobby_b", "22", "Bob", "3", "1"],
+    ]
+
+
+@pytest.fixture
+def lister(monkeypatch):
+    import ofscraper.commands.scraper.scraper as scraper
+
+    printed, auth = [], []
+    monkeypatch.setattr(scraper, "check_auth", lambda: auth.append(True))
+    monkeypatch.setattr(
+        scraper.console,
+        "get_shared_console",
+        lambda: SimpleNamespace(print=lambda table: printed.append(table)),
+    )
+    monkeypatch.setattr(scraper.sites, "supports_scrape_paid", lambda: True)
+    return scraper, printed, auth
+
+
+def test_list_paid_creators_prints_the_table_and_runs_nothing_else(lister, monkeypatch):
+    scraper, printed, auth = lister
+    monkeypatch.setattr(paid, "get_paid_authors", lambda: AUTHORS)
+    monkeypatch.setattr(
+        scraper.settings,
+        "get_args",
+        lambda: SimpleNamespace(list_paid_creators=True, daemon=False, actions=[], scrape_paid=False),
+    )
+    monkeypatch.setattr(scraper, "process_prompts", lambda: pytest.fail("no menu"))
+    monkeypatch.setattr(scraper, "process_selected_areas", lambda: pytest.fail("no scraping"))
+
+    scraper.scrapper()
+
+    assert auth == [True]
+    assert len(printed) == 1 and printed[0].row_count == 3
+
+
+def test_list_paid_creators_fails_when_the_list_cant_be_read(lister, monkeypatch):
+    scraper, printed, _ = lister
+    monkeypatch.setattr(paid, "get_paid_authors", lambda: None)
+    with pytest.raises(SystemExit) as exc:
+        scraper.list_paid_creators()
+    assert exc.value.code == scraper.exit_status.ERROR
+    assert printed == []
+
+
+def test_list_paid_creators_is_for_onlyfans(lister, monkeypatch):
+    scraper, printed, auth = lister
+    monkeypatch.setattr(scraper.sites, "supports_scrape_paid", lambda: False)
+    with pytest.raises(SystemExit) as exc:
+        scraper.list_paid_creators()
+    assert exc.value.code == scraper.exit_status.USAGE
+    assert auth == [] and printed == []
