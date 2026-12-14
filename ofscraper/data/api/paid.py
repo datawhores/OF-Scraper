@@ -9,6 +9,7 @@ r"""
 (_______)|/              \_______)(_______/|/   \__/|/     \||/       (_______/|/   \__/
 """
 
+import difflib
 import logging
 
 import ofscraper.data.api.common.logs.strings as common_logs
@@ -16,12 +17,14 @@ import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.manager as manager
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.of_env.of_env as of_env
+import ofscraper.utils.settings as settings
 from ofscraper.commands.scraper.actions.download import stop
 from ofscraper.data.api.common.check import update_check
 from ofscraper.data.api.common.logs.logs import trace_log_raw, trace_progress_log
 from ofscraper.data.api.common.offset_pages import PageEnd, offset_paginate
 from ofscraper.data.api.tasks import collect_pages
 from ofscraper.utils.context.run_async import run
+from ofscraper.utils.username_match import username_key
 
 log = logging.getLogger("shared")
 API = "Purchased"
@@ -81,15 +84,226 @@ def warn_if_stopped(end, scan):
     exit_status.record(exit_status.PARTIAL)
 
 
+def paid_usernames():
+    """The --username names --scrape-paid reads purchases for, or None when
+    it reads every creator's (no --username, or ALL)."""
+    raw = getattr(settings.get_settings(), "usernames", None)
+    if isinstance(raw, str):
+        raw = [raw]
+    names = list(dict.fromkeys(str(u).strip() for u in (raw or []) if str(u).strip()))
+    # the option keeps ALL in capitals and lowercases every name, so "all"
+    # is a creator's username, as everywhere else
+    if not names or "ALL" in names:
+        return None
+    return names
+
+
 @run
 @stop.fetching
 async def get_all_paid_posts():
     async with manager.Manager.session.aget_ofsession(
         sem_count=of_env.getattr("SCRAPE_PAID_SEMS"),
     ) as c:
-        tasks = await create_tasks_scrape_paid(c)
-        data = await process_tasks_all_paid(tasks)
-        return create_all_paid_dict(data)
+        names = paid_usernames()
+        queries, ids = await paid_queries(c, names) if names else (None, None)
+        if queries:
+            # OnlyFans filters purchases by creator, so only these are read
+            # instead of every purchase on the account (#941)
+            log.info(f"Scraping purchases from {len(queries)} creator(s) given with --username")
+            data = await process_tasks_by_username(c, queries)
+        elif queries == []:
+            data = []
+        else:
+            tasks = await create_tasks_scrape_paid(c)
+            data = await process_tasks_all_paid(tasks)
+        by_creator = create_all_paid_dict(data)
+        if ids is None:
+            return by_creator
+        # the creators the names matched in the list, by account id: a
+        # profile lookup that fails later can't drop one of them
+        for model_id in sorted(set(by_creator) - ids):
+            log.info(f"Skipping account {model_id}: not one of the --username names")
+        return PaidByCreator(
+            {k: v for k, v in by_creator.items() if k in ids}, matched=True
+        )
+
+
+class PaidByCreator(dict):
+    """Purchases by creator account id. ``matched``: it holds only the
+    creators --username names, matched by account id against the creators
+    bought from, so nothing has to be matched by name again."""
+
+    def __init__(self, *args, matched=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.matched = matched
+
+
+async def paid_queries(c, names):
+    """What to read for the --username ``names``: the usernames to ask
+    OnlyFans' creator filter for ([] for none, None to read every
+    purchase), and the account ids of the creators they matched, or None
+    when the list of creators bought from couldn't be read."""
+    authors = await scrape_paid_authors(c)
+    if authors is None:
+        # without the list, ask for each name as given
+        log.warning("Asking for each --username name as given instead")
+        return names, None
+    log.debug(
+        f"Creators you bought from ({len(authors)}): "
+        f"{', '.join(author_label(a) for a in authors)}"
+    )
+    matched, missing = match_paid_authors(names, authors)
+    for name in missing:
+        suggestions = close_paid_authors(name, authors)
+        hint = f"; did you mean {', '.join(suggestions)}?" if suggestions else "."
+        log.warning(
+            f"{name} isn't a creator you bought anything from{hint} "
+            "A deleted account can be given by its account id."
+        )
+    if not matched:
+        log.warning("None of the --username names is a creator you bought anything from")
+        return [], set()
+    ids = {str(a["id"]) for a in matched}
+    deleted = [a for a in matched if not a.get("username")]
+    if deleted:
+        # a deleted account has no username for the filter to take, so its
+        # purchases are found in the full list
+        log.info(
+            f"{', '.join(author_label(a) for a in deleted)}: deleted account(s); "
+            "reading every purchase to find theirs"
+        )
+        return None, ids
+    return [a["username"] for a in matched], ids
+
+
+async def scrape_paid_authors(c):
+    """Every creator anything was bought from, as the Purchased page lists
+    them, or None when the list couldn't be read."""
+    end = PageEnd()
+    authors = []
+    async for page in offset_paginate(
+        c,
+        end,
+        lambda offset: of_env.getattr("purchased_authorsEP").format(offset),
+        lambda offset: f"creators bought from offset -> {offset}",
+        items=_authors_page,
+    ):
+        authors.extend(a for a in page if isinstance(a, dict) and a.get("id") is not None)
+    # once per account, in case pages overlap
+    authors = list({str(a["id"]): a for a in authors}.values())
+    if not end.finished:
+        log.warning(f"Couldn't read the creators you bought from ({end.reason})")
+        return None
+    return authors
+
+
+@run
+async def get_paid_authors():
+    """The creators anything was bought from, or None when the list
+    couldn't be read."""
+    async with manager.Manager.session.aget_ofsession(
+        sem_count=of_env.getattr("SCRAPE_PAID_SEMS"),
+    ) as c:
+        return await scrape_paid_authors(c)
+
+
+def paid_authors_table(authors):
+    """``authors`` as a table: username, account id, display name and the
+    posts and messages bought, deleted accounts marked."""
+    from rich.table import Table
+    from rich.text import Text
+
+    table = Table(title=f"Creators you bought from ({len(authors)})")
+    for column in ("Username", "Account id", "Name", "Posts", "Messages"):
+        table.add_column(column, justify="right" if column in ("Posts", "Messages") else "left")
+    for author in sorted(authors, key=lambda a: author_label(a).lower()):
+        # plain Text: a name holding [brackets] isn't read as rich markup
+        table.add_row(
+            *(
+                Text(value)
+                for value in (
+                    author.get("username") or "(deleted account)",
+                    str(author.get("id")),
+                    str(author.get("name") or ""),
+                    str(author.get("postPurchasesCount") or 0),
+                    str(author.get("messagePurchasesCount") or 0),
+                )
+            )
+        )
+    return table
+
+
+def _authors_page(data):
+    """A creator list page's creators. A response without its ``list``
+    raises, so paging stops as a failed read rather than as the end."""
+    page = data.get("list")
+    if not isinstance(page, list):
+        raise ValueError("creator list page without a list")
+    return page
+
+
+def author_label(author):
+    return author.get("username") or f"account {author.get('id')}"
+
+
+def match_paid_authors(names, authors):
+    """The creators the --username ``names`` name, by username in any case
+    or by account id, and the names that match none. A name of digits is
+    an account id first, as profile lookups take it, then a username."""
+    by_id, by_username = {}, {}
+    for author in authors:
+        by_id.setdefault(str(author["id"]), author)
+        if author.get("username"):
+            by_username.setdefault(username_key(author["username"]), author)
+    matched, missing = {}, []
+    for name in names:
+        name = str(name).strip()
+        by_name = by_username.get(username_key(name))
+        author = (by_id.get(name) or by_name) if name.isdigit() else by_name
+        if author is None:
+            missing.append(name)
+        else:
+            matched.setdefault(str(author["id"]), author)
+    return list(matched.values()), missing
+
+
+def close_paid_authors(name, authors, limit=3):
+    """Creators whose username or display name holds ``name`` or is close
+    to it, as suggestions; none is picked for the user."""
+    key = username_key(name)
+    labels = {}
+    for author in authors:
+        for field in ("username", "name"):
+            value = str(author.get(field) or "").strip().lower()
+            if value:
+                labels.setdefault(value, author_label(author))
+    found = [label for value, label in labels.items() if key in value]
+    found += [labels[v] for v in difflib.get_close_matches(key, list(labels), n=limit, cutoff=0.6)]
+    return list(dict.fromkeys(found))[:limit]
+
+
+async def process_tasks_by_username(c, names):
+    """Each named creator's purchases, read side by side; a name with none
+    is reported, since it is most often a typo or a creator bought nothing
+    from."""
+
+    async def counted(name):
+        count = 0
+        async for page in scrape_paid(c, name):
+            count += len(page)
+            yield page
+        if not count:
+            log.warning(f"No purchases found from {name}")
+
+    output = await collect_pages(
+        [counted(name) for name in names],
+        "[Scrape Paid] Pages Progress",
+        lambda batch: trace_progress_log(f"{API} by username tasks", batch),
+        key=None,
+    )
+    trace_log_raw(f"{API} by username final", output, final_count=True)
+    stop.check()
+    return output
 
 
 async def create_tasks_scrape_paid(c):

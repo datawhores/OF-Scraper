@@ -184,6 +184,13 @@ def load_api_endpoints_config():
         "https://onlyfans.com/api2/v2/posts/paid/all?limit=100&skip_users=all&format=infinite&offset={}&author={}",
     )
 
+    # purchased_authorsEP: Endpoint for the creators anything was bought from (the Purchased page's creator list), page by page.
+    # Default: "https://onlyfans.com/api2/v2/lists/purchased/users?format=infinite&limit=10&offset={}"
+    config["purchased_authorsEP"] = os.getenv(
+        "OFSC_PURCHASED_AUTHORS_EP",
+        "https://onlyfans.com/api2/v2/lists/purchased/users?format=infinite&limit=10&offset={}",
+    )
+
     # purchased_contentALL: Endpoint for all purchased content.
     # Default: "https://onlyfans.com/api2/v2/posts/paid?limit=100&skip_users=all&format=infinite&offset={}"
     config["purchased_contentALL"] = os.getenv(

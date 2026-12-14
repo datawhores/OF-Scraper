@@ -195,7 +195,20 @@ text_only_option = click.option(
 scrape_paid_option = click.option(
     "-sp",
     "--scrape-paid",
-    help="Scrape entire paid page (can take a very long time)",
+    help=(
+        "Scrape entire paid page (can take a very long time); with --username, "
+        "only the purchases from those creators"
+    ),
+    default=False,
+    is_flag=True,
+)
+
+list_paid_creators_option = click.option(
+    "--list-paid-creators",
+    help=(
+        "Print every creator you bought anything from, with their account id "
+        "and how many posts and messages you bought, then exit (OnlyFans)"
+    ),
     default=False,
     is_flag=True,
 )
