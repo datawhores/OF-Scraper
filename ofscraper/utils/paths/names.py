@@ -40,17 +40,53 @@ POSIX_FORBIDDEN = re.compile(r"[/\x00]")
 # Captions also drop ";" in addition to WINDOWS_FORBIDDEN.
 CAPTION_FORBIDDEN = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*;]+')
 
+# file_options.forbidden_characters "replace": a look-alike for each visible
+# character a Windows name can't hold (the set yt-dlp and the GUI patch use).
+# Control characters, and the ";" captions drop, are still removed.
+LOOK_ALIKES = {
+    "<": "＜",  # ＜
+    ">": "＞",  # ＞
+    ":": "：",  # ：
+    '"': "＂",  # ＂
+    "/": "⧸",  # ⧸
+    "\\": "⧹",  # ⧹
+    "|": "｜",  # ｜
+    "?": "？",  # ？
+    "*": "＊",  # ＊
+}
+
 
 def on_windows() -> bool:
     return platform.system() == "Windows"
 
 
+def replacing() -> bool:
+    """True when file_options.forbidden_characters is replace."""
+    try:
+        # imported here: settings imports this module
+        import ofscraper.utils.settings as settings
+
+        return getattr(settings.get_settings(), "forbidden_characters", "remove") == "replace"
+    except Exception:
+        # settings not readable yet (an early import): the default, remove
+        return False
+
+
+def _drop(banned, text) -> str:
+    """``text`` without what ``banned`` matches, or with look-alikes for it
+    when replacing."""
+    if not replacing():
+        return banned.sub("", text)
+    return banned.sub(lambda m: "".join(LOOK_ALIKES.get(c, "") for c in m[0]), text)
+
+
 def strip_forbidden(text, *, windows=None) -> str:
-    """Remove characters a file name cannot hold on this system."""
+    """Remove characters a file name cannot hold on this system (or put
+    look-alikes in their place, see LOOK_ALIKES)."""
     if windows is None:
         windows = on_windows()
     banned = WINDOWS_FORBIDDEN if windows else POSIX_FORBIDDEN
-    return banned.sub("", str(text))
+    return _drop(banned, str(text))
 
 
 def has_forbidden(text: str) -> bool:
@@ -60,12 +96,13 @@ def has_forbidden(text: str) -> bool:
 
 def clean_label(label) -> str:
     """Make a label name safe as a folder or file name component."""
-    return WINDOWS_FORBIDDEN.sub("", str(label)).strip() or "None"
+    return _drop(WINDOWS_FORBIDDEN, str(label)).strip() or "None"
 
 
 def strip_caption_chars(text: str) -> str:
-    """Remove characters disallowed in caption-derived file names."""
-    return CAPTION_FORBIDDEN.sub("", text)
+    """Remove characters disallowed in caption-derived file names (or put
+    look-alikes in their place, see LOOK_ALIKES)."""
+    return _drop(CAPTION_FORBIDDEN, text)
 
 
 def clean_folder_name(cleaned_name: str, fallback: str = "unknown") -> str:

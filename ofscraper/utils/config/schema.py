@@ -20,6 +20,7 @@ def get_current_config_schema(config: dict = None) -> dict:
             "space_replacer": data.get_spacereplacer(config=config),
             "date": data.get_date(config=config),
             "text_type_default": data.get_textType(config=config),
+            "forbidden_characters": data.get_forbidden_characters(config=config),
             "truncation_default": data.get_truncation(config=config),
             "filename_collision": data.get_filename_collision(config=config),
         },

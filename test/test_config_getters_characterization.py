@@ -176,6 +176,10 @@ GETTER_PATHS = {
     "get_rotate_logs": ["rotate_logs", "advanced_options.rotate_logs"],
     "get_sanitizeDB": ["sanitize_text", "advanced_options.sanitize_text"],
     "get_textType": ["text_type_default", "file_options.text_type_default"],
+    "get_forbidden_characters": [
+        "forbidden_characters",
+        "file_options.forbidden_characters",
+    ],
     "get_TempDir": ["temp_dir", "advanced_options.temp_dir"],
     "get_filename_collision": [
         "filename_collision",
@@ -385,6 +389,8 @@ EXPECTED_GETTERS = {
     "get_rotate_logs": (166, "d1be220bf0aaec16"),
     "get_sanitizeDB": (166, "d278d06c49ae2110"),
     "get_textType": (166, "0c8fc144f2a029de"),
+    # file_options.forbidden_characters (cloakedkeys/OF-Scraper-Community#959)
+    "get_forbidden_characters": (166, "c0e5ba099a4fa924"),
     "get_TempDir": (166, "660c4409002ec9ae"),
     "get_filename_collision": (166, "70646025830a0396"),
     "get_truncation": (166, "c47fe1c30e91f54e"),
@@ -564,17 +570,18 @@ def _schema_results(path):
 
 # flat_legacy sets its key mode; the others take the default, now manual;
 # every file gains script_options.alert_script (null) and empty live_options
-# and type_options sections (#850)
+# and type_options sections (#850), and file_options.forbidden_characters:
+# remove
 EXPECTED_SCHEMA = {
-    "false": "35bd9ee1a3fa4f7b",
-    "empty": "35bd9ee1a3fa4f7b",
-    "empty:written": "35bd9ee1a3fa4f7b",
-    "flat_legacy": "b6da9608989e30e0",
-    "flat_legacy:written": "b6da9608989e30e0",
-    "nested_legacy": "81b78ac7702b2dcd",
-    "nested_legacy:written": "81b78ac7702b2dcd",
-    "explicit_falsy": "31bc1335c206cae0",
-    "explicit_falsy:written": "31bc1335c206cae0",
+    "false": "e0314cf76efdf82b",
+    "empty": "e0314cf76efdf82b",
+    "empty:written": "e0314cf76efdf82b",
+    "flat_legacy": "886c4e2591ba0594",
+    "flat_legacy:written": "886c4e2591ba0594",
+    "nested_legacy": "686b338581d1931b",
+    "nested_legacy:written": "686b338581d1931b",
+    "explicit_falsy": "97ccd2c3b01932e0",
+    "explicit_falsy:written": "97ccd2c3b01932e0",
 }
 
 

@@ -270,6 +270,14 @@ def file_config():
             },
             {
                 "type": "list",
+                "name": "forbidden_characters",
+                "message": "Characters a file name can't hold: ",
+                "option_instruction": 'Remove them, or put a look-alike in their place ("Q&A: what?" becomes "Q&A： what？")',
+                "default": data.get_forbidden_characters(),
+                "choices": [Choice("remove", "Remove"), Choice("replace", "Replace with look-alikes")],
+            },
+            {
+                "type": "list",
                 "name": "truncation_default",
                 "message": "Should the script truncate long filenames",
                 "default": data.get_truncation(),

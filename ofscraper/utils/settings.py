@@ -202,6 +202,7 @@ def merged_settings():
 
     # --- File & Download Settings ---
     merged.text_type = args.text_type or config_data.get_textType()
+    merged.forbidden_characters = config_data.get_forbidden_characters()
     merged.space_replacer = args.space_replacer or config_data.get_spacereplacer()
     if not naming_check.space_replacer_ok(merged.space_replacer):
         # "/" would make folders, and a backslash or ":" can't be in a name

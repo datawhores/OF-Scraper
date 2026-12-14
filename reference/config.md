@@ -35,6 +35,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`file_options.space_replacer`](#file_optionsspace_replacer) | **Default:** `" "` · **CLI:** `--space-replacer` · **Env:** [`SPACE_REPLACER_DEFAULT`](env.md#space_replacer_default) |
 | [`file_options.date`](#file_optionsdate) | **Default:** `"MM-DD-YYYY"` · **Env:** [`DATE_DEFAULT`](env.md#date_default) |
 | [`file_options.text_type_default`](#file_optionstext_type_default) | **Default:** `"letter"` · **CLI:** `--text-type` · **Env:** [`TEXT_TYPE_DEFAULT`](env.md#text_type_default) |
+| [`file_options.forbidden_characters`](#file_optionsforbidden_characters) | **Default:** `"remove"` · **Env:** [`FORBIDDEN_CHARACTERS_DEFAULT`](env.md#forbidden_characters_default) |
 | [`file_options.truncation_default`](#file_optionstruncation_default) | **Default:** `true` · **CLI:** `--original` · **Env:** [`TRUNCATION_DEFAULT`](env.md#truncation_default) |
 | [`file_options.filename_collision`](#file_optionsfilename_collision) | **Default:** `"media_id"` · **Env:** [`FILENAME_COLLISION_DEFAULT`](env.md#filename_collision_default) |
 | [`live_options.save_location`](#live_optionssave_location) | **Default:** `""` |
@@ -167,6 +168,12 @@ An arrow date-format string (for example `MM-DD-YYYY`). It formats the `{date}` 
 **Default:** `"letter"` · **CLI override:** `--text-type` · **Env default:** [`TEXT_TYPE_DEFAULT`](env.md#text_type_default) · **Read by:** `get_textType()` in `ofscraper/utils/config/data.py`
 
 Whether `textlength` counts `letter`s or `word`s, matched without regard to case. Any other value falls back to the default. The `-tt`/`--text-type` option overrides it.
+
+### `file_options.forbidden_characters`
+
+**Default:** `"remove"` · **Env default:** [`FORBIDDEN_CHARACTERS_DEFAULT`](env.md#forbidden_characters_default) · **Read by:** `get_forbidden_characters()` in `ofscraper/utils/config/data.py`
+
+What happens to the characters a Windows file name can't hold (`< > : " / \ | ? *`) in captions and labels, and in the rest of the name to the ones this system can't hold: all of them on Windows, only `/` on macOS and Linux (where a `:` from a date format stays). `remove` drops them. `replace` puts a full-width look-alike in each one's place (`：` for `:`, `？` for `?`), so `Q&A: what?` keeps its punctuation. Control characters, and the `;` captions drop, are removed either way. Matched without regard to case; any other value falls back to the default. A `naming_script` that sets the name itself is left alone.
 
 ### `file_options.truncation_default`
 

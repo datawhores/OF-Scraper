@@ -126,6 +126,12 @@ def load_main_config():
     # Default: "letter"
     config["TEXT_TYPE_DEFAULT"] = os.getenv("OFSC_TEXT_TYPE_DEFAULT", "letter")
 
+    # FORBIDDEN_CHARACTERS_DEFAULT: Default for `file_options.forbidden_characters` (`remove` drops the characters a Windows file name can't hold; `replace` puts a look-alike in each one's place).
+    # Default: "remove"
+    config["FORBIDDEN_CHARACTERS_DEFAULT"] = os.getenv(
+        "OFSC_FORBIDDEN_CHARACTERS_DEFAULT", "remove"
+    )
+
     # TRUNCATION_DEFAULT: Default for `file_options.truncation_default` (whether long file paths are shortened to fit OS limits).
     # Default: True
     config["TRUNCATION_DEFAULT"] = os.getenv(
