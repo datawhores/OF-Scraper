@@ -10,6 +10,7 @@ from ofscraper.utils.args.parse.arguments.post_content import (
     mass_msg_option,
     max_post_count_option,
     neg_filter_option,
+    nfo_option,
     post_desc_option,
     post_id_filter_option,
     post_sort_option,
@@ -42,6 +43,7 @@ post_filter_options_tuple = (
     scrape_paid_option,
     text_option,
     text_only_option,
+    nfo_option,
 )
 # Create the option group
 post_filter_options = click.option_group(

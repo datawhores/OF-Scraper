@@ -262,6 +262,10 @@ def process_user_batch(
                         totals["failed"] += 1
                         reported.add(i)
                     continue
+                if retry and i in reported:
+                    # reported as failed, now skipped: an empty copy of a
+                    # photo whose twin is downloaded (download.utils.empty_twins)
+                    totals["failed"] -= 1
                 failed.discard(i)
                 media_list[i] = media
                 post_list[i] = media.post

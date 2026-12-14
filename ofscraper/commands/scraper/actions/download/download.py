@@ -4,6 +4,7 @@ import pathlib
 from functools import partial
 
 import ofscraper.classes.placeholder as placeholder
+import ofscraper.commands.scraper.actions.download.utils.nfo as nfo
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
 import ofscraper.managers.manager as manager
 import ofscraper.sites as sites
@@ -19,7 +20,7 @@ from ofscraper.commands.scraper.actions.download.managers.fansly_stream_download
     FanslyStreamDownloadManager,
 )
 from ofscraper.commands.scraper.actions.download.run import consumer, download
-from ofscraper.commands.scraper.actions.download.utils import silent
+from ofscraper.commands.scraper.actions.download.utils import empty_twins, silent
 from ofscraper.commands.scraper.actions.download.utils.desc import desc
 from ofscraper.commands.scraper.actions.download.utils.refresh import (
     fansly_refresher,
@@ -159,7 +160,16 @@ async def download_process(username, model_id, medialist, posts):
     values = await process_dicts(username, model_id, medialist, posts)
     # off the event loop: it hashes the files it is about to delete
     await asyncio.to_thread(remove_downloads_with_hashes, username, model_id)
+    await write_nfo(username, model_id)
     return values
+
+
+async def write_nfo(username, model_id):
+    """With --nfo or download_options.nfo, after the duplicates are removed: an .nfo for each of
+    the creator's downloaded videos that has none. Not after a stop."""
+    if settings.get_settings().nfo and not stop.requested.is_set():
+        # off the event loop: it reads the database and writes files
+        await asyncio.to_thread(nfo.write_nfo, username, model_id)
 
 
 @run
@@ -234,6 +244,21 @@ async def process_dicts(username, model_id, medialist, posts, on_result=None):
                         if not task.done():
                             task.cancel()
                     await asyncio.gather(*consumers, return_exceptions=True)
+                if not stop.requested.is_set() and not sites.is_fansly():
+                    # empty copies of photos OnlyFans lists twice: after all
+                    # the downloads, as a copy can fail before its twin is in
+                    try:
+                        await empty_twins.settle(
+                            medialist, username, model_id, on_result=on_result
+                        )
+                        await empty_twins.save_previews(
+                            c, medialist, username, model_id, download,
+                            on_result=on_result,
+                        )
+                    except Exception as E:
+                        logging.getLogger("shared").debug(
+                            f"empty copies of photos not checked: {E}"
+                        )
         finally:
             fansly_refresher.reset()
             await asyncio.get_event_loop().run_in_executor(

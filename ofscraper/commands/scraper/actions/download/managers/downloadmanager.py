@@ -63,6 +63,13 @@ class ErrorReply(NoRetry):
     part (each retry starts from an empty one), so it isn't retried."""
 
 
+class EmptyReply(ErrorReply):
+    """A 2xx reply with no body: the file on the server is empty. Some old
+    OnlyFans posts list a photo twice, once as an empty file; after the run,
+    such a copy counts as skipped when its twin is downloaded (see
+    download.utils.empty_twins)."""
+
+
 class DownloadManager:
     def __init__(self, ctx=None):
         """ctx is the DownloadContext the manager uses: its log, thread
@@ -274,7 +281,7 @@ class DownloadManager:
             if r.status == 204 or length == "0":
                 # an empty reply isn't the file either; as a 0-byte size it
                 # would read as "skipped" and be marked as downloaded (#267)
-                raise ErrorReply(
+                raise EmptyReply(
                     f"{get_medialog(ele)} the server sent an empty reply "
                     f"({r.status}), not downloaded"
                 )

@@ -224,6 +224,9 @@ def merged_settings():
     merged.max_post_count = args.max_count or config_data.get_max_post_count()
     merged.mediatypes = args.mediatypes or config_data.get_filter()
     merged.verify_all_integrity = config_data.get_verify_all_integrity()
+    merged.photo_preview_fallback = str(
+        config_data.get_photo_preview_fallback()
+    ).strip().lower() in ("true", "1")
 
     dl_limit = args.download_limit or (
         config_data.get_download_limit()
@@ -288,6 +291,10 @@ def merged_settings():
     # --- CLI Overrides ---
     merged.text = args.text or args.text_only
     merged.text_only = args.text_only
+    # --nfo turns it on for one run; download_options.nfo for every run
+    merged.nfo = bool(getattr(args, "nfo", False)) or str(
+        config_data.get_nfo()
+    ).strip().lower() in ("true", "1")
 
     if args.redownload:
         merged.force_all = True
