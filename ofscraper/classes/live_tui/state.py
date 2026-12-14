@@ -152,7 +152,19 @@ class LiveStore:
         )
 
     def get(self, row_key: str | None) -> StreamRowState | None:
-        return self.streams.get(row_key) if row_key else None
+        if not row_key:
+            return None
+        if row_key in self.lookup_backoffs:
+            return self._lookup_row(self.lookup_backoffs[row_key])
+        return self.streams.get(row_key)
+
+    def _clear_lookup_rows(self, site: str, username: str, account_id=None, aliases=()) -> None:
+        """A creator that turns up isn't missing any more under any of its names."""
+        names = {str(username or "").strip().lstrip("@").lower(), *_normalize_aliases(aliases)}
+        if account_id is not None:
+            names.add(str(account_id).lower())
+        for name in names:
+            self.lookup_backoffs.pop(f"{site}:backoff:{name}", None)
 
     def prune_username_index(self) -> None:
         self.username_index = {
@@ -213,36 +225,33 @@ class LiveStore:
         self.lookup_backoffs.pop(f"{site}:backoff:{clean}", None)
 
     def lookup_backoff_rows(self) -> list[StreamRowState]:
-        rows: list[StreamRowState] = []
-        for info in self.lookup_backoffs.values():
-            name = info["name"]
-            misses = int(info["misses"])
-            poll = int(info.get("poll", 0))
-            next_poll = int(info["next_poll"])
-            period = int(info.get("period", 10))
-            backed_off = bool(info.get("backed_off", misses >= 3))
-            if backed_off:
-                status = "backoff"
-                reason = (
-                    f"Lookup backoff ({misses} misses; retry every {period} polls, next #{next_poll})"
-                )
-            else:
-                status = "missing"
-                reason = (
-                    f"Lookup miss ({misses}/3; backoff at 3 misses, next poll #{poll + 1})"
-                )
-            rows.append(
-                StreamRowState(
-                    key=info["key"],
-                    site=_site_display(info["site"]),
-                    account_id=name,
-                    username=name,
-                    status=status,
-                    is_online=False,
-                    reason=reason,
-                )
-            )
-        return rows
+        return [self._lookup_row(info) for info in self.lookup_backoffs.values()]
+
+    @staticmethod
+    def _lookup_row(info: dict) -> StreamRowState:
+        name = info["name"]
+        misses = int(info["misses"])
+        poll = int(info.get("poll", 0))
+        next_poll = int(info["next_poll"])
+        period = int(info.get("period", 10))
+        backed_off = bool(info.get("backed_off", misses >= 3))
+        if backed_off:
+            status = "backoff"
+            reason = f"Lookup backoff ({misses} misses; retry every {period} polls, next #{next_poll})"
+        else:
+            status = "missing"
+            reason = f"Lookup miss ({misses}/3; backoff at 3 misses, next poll #{poll + 1})"
+        return StreamRowState(
+            key=info["key"],
+            site=_site_display(info["site"]),
+            account_id=name,
+            username=name,
+            status=status,
+            is_online=False,
+            reason=reason,
+            # rebuilt on every redraw: a fixed time keeps them in name order
+            updated_at=0.0,
+        )
     def recording_count(self) -> int:
         return sum(1 for e in self.streams.values() if e.status in RECORDING_STATUSES)
 
@@ -296,6 +305,7 @@ class LiveStore:
             if self._is_removed(site, uname, row_key, placeholder_key):
                 continue
             aliases = _normalize_aliases(t.get("looked_up_as"))
+            self._clear_lookup_rows(site, uname, raw_id, aliases)
             is_exp = bool(t.get("explicit"))
             if is_exp:
                 self.mark_explicit(site, [uname, *([raw_id] if raw_id is not None else []), *aliases])
@@ -353,6 +363,7 @@ class LiveStore:
                     moved.account_id = str(raw_id)
                     self.streams[row_key] = moved
             aliases = _normalize_aliases(s.get("looked_up_as"))
+            self._clear_lookup_rows(site, uname, raw_id, aliases)
             is_exp = self.is_explicit(site, uname, raw_id, aliases)
             entry = self.streams.get(row_key)
             if entry is None:
@@ -443,6 +454,7 @@ class LiveStore:
         entry = self.streams.get(row_key)
         was_status = entry.status if entry else None
         aliases = _normalize_aliases(kw.get("looked_up_as"))
+        self._clear_lookup_rows(site, username, raw_id, aliases)
         is_exp = bool(kw.get("explicit")) or self.is_explicit(site, username, raw_id, aliases)
         if entry is None:
             entry = StreamRowState(

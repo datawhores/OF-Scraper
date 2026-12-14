@@ -97,6 +97,9 @@ from ofscraper.utils.live.runtime import (
     options as options,
 )
 from ofscraper.utils.live.runtime import (
+    prune_misses as prune_misses,
+)
+from ofscraper.utils.live.runtime import (
     refresh_due as refresh_due,
 )
 from ofscraper.utils.live.runtime import (
@@ -734,8 +737,11 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
             unresolved = [
                 u for u in names
                 if u and str(u).lower() not in resolved_cache
+                and str(u).lower() not in lookups["tried"]
                 and lookup_due(lookups["misses"], str(u).lower(), lookups["poll"])
             ]
+            # a name is asked for once a poll, however many times it's resolved
+            lookups["tried"].update(str(u).lower() for u in unresolved)
             if unresolved:
                 models = [
                     Model(m)
@@ -796,37 +802,16 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                         out.append(target)
             return out
 
-        def _emit_lookup_backoff_state():
-            prev_backed_off = lookups.setdefault("backed_off", set())
-            current_backoffs = []
-            current_keys = set()
-            for key, miss_count in sorted(lookups["misses"].items()):
-                if key == FOLLOWING_TARGETS_KEY or miss_count <= 0:
-                    continue
-                is_backed_off = miss_count >= 3 and not lookup_due(
-                    lookups["misses"], key, lookups["poll"]
-                )
-                current_keys.add(key)
-                current_backoffs.append(
-                    {
-                        "name": key,
-                        "misses": miss_count,
-                        "poll": lookups["poll"],
-                        "period": 10,
-                        "backed_off": is_backed_off,
-                    }
-                )
-            cleared = sorted(prev_backed_off - current_keys)
-            lookups["backed_off"] = current_keys
-            if current_backoffs or cleared:
-                events.emit_sync(
-                    "live_poll",
-                    state="backoff",
-                    site="fansly",
-                    poll=lookups["poll"],
-                    lookup_backoffs=current_backoffs,
-                    cleared_lookups=cleared,
-                )
+        def _emit_lookup_backoff_state(active):
+            """Show the names the lookups miss: only those still looked up
+            (``active``), so a removed, excluded or found name's row goes."""
+            prune_misses(lookups["misses"], active, keep=(FOLLOWING_TARGETS_KEY,))
+            runtime.emit_lookup_backoffs(
+                "fansly",
+                [(lookups["misses"], lookups["poll"])],
+                lookups.setdefault("backed_off", set()),
+                skip=(FOLLOWING_TARGETS_KEY,),
+            )
 
         async def _streams_for_targets(targets):
             if not targets:
@@ -879,10 +864,15 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                 watcher, opts
             )
             search_mode = opts["username_search"]
+            lookups["tried"] = set()
+            take_readded = getattr(watcher, "take_readded", None)
+            for name in take_readded() if take_readded else ():
+                lookups["misses"].pop(name, None)
 
             try:
                 if not include_following and not extra_names:
                     runtime.emit_targets("fansly")
+                    _emit_lookup_backoff_state(())
                     warn_streak(streaks, "poll")
                     log_poll_state([])
                     return []
@@ -901,7 +891,9 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                     online = await _streams_for_targets(targets)
                     selected = select_streams(online, active_usernames, excluded)
                     runtime.emit_targets("fansly", targets, excluded=excluded)
-                    _emit_lookup_backoff_state()
+                    _emit_lookup_backoff_state(
+                        set(extra_names) - username_keys(excluded)
+                    )
                     warn_streak(streaks, "poll")
                     log_poll_state(selected)
                     return selected
@@ -911,6 +903,7 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                 selected = select_streams(online, active_usernames, excluded)
                 explicit_targets = []
                 explicit_monitored = []
+                missing = []
 
                 if extra_names and search_mode != "list":
                     matched_keys = username_keys(
@@ -982,7 +975,8 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                     selected,
                     excluded=excluded,
                 )
-                _emit_lookup_backoff_state()
+                # a -u name now live from the followed list isn't missing
+                _emit_lookup_backoff_state(missing)
                 warn_streak(streaks, "poll")
                 log_poll_state(selected)
                 return selected

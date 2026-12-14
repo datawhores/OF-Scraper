@@ -1683,3 +1683,37 @@ def test_live_options_and_type_options_override_onlyfans_path(monkeypatch, tmp_p
     assert live.recording_path(tmp_path, "creator_a", when) == (
         tmp_path / "type_live" / "creator_a" / "VODs" / "rec_creator_a_20261123_080509.webm"
     )
+
+
+def test_onlyfans_lookup_misses_show_as_backoff_rows(monkeypatch, onlyfans_settings):
+    import ofscraper.utils.events as of_events
+    from ofscraper.classes.of.models import Model
+
+    onlyfans_settings(live_watch=True, usernames=["creator_a", "ghost"], username_search="individual")
+
+    async def fake_get_models():
+        return [Model({"id": 1, "username": "creator_a", "hasStream": False})]
+
+    async def fake_individual(accounts=None):
+        return [m.model for m in await fake_get_models()]
+
+    serve_models(monkeypatch, fake_get_models, by_name=fake_individual)
+    backoffs = []
+
+    def on_poll(state=None, site=None, **kw):
+        if state == "backoff":
+            backoffs.append((site, kw))
+
+    of_events.subscribe("live_poll", on_poll)
+    checks = Client(Response(200, {"isActive": False}))
+    token = live._TARGET_CACHE.set({})
+    try:
+        for _ in range(3):
+            asyncio.run(live.get_online_streams(Client(Response(200, {})), checks=checks))
+    finally:
+        live._TARGET_CACHE.reset(token)
+        of_events.unsubscribe("live_poll", on_poll)
+
+    assert backoffs and all(site == "onlyfans" for site, _ in backoffs)
+    last = backoffs[-1][1]["lookup_backoffs"]
+    assert [(b["name"], b["misses"], b["backed_off"]) for b in last] == [("ghost", 3, True)]

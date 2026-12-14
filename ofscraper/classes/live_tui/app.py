@@ -791,6 +791,15 @@ class LiveStreamApp(App):
         if not self._watcher:
             self.notify("Watcher has already finished.", severity="warning")
             return
+        if entry.status in {"backoff", "missing"}:
+            # a name the lookups can't find (a typo): stop looking it up
+            site = entry.key.split(":", 1)[0]
+            self._store.clear_lookup_backoff(site, entry.username)
+            self._call_watcher(self._watcher.remove_username, entry.username, None)
+            self._rebuild_table()
+            self._refresh_telemetry()
+            self.notify(f"Stopped looking up @{entry.username}.", markup=False)
+            return
         self._store.remove_entry(entry)
         self._call_watcher(
             self._watcher.remove_username, entry.username, entry.account_id
