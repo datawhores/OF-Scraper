@@ -947,6 +947,10 @@ class LiveStreamApp(App):
     def _open_entry_folder(self, entry: StreamRowState | None) -> None:
         import ofscraper.classes.table.utils.open_folder as open_folder
 
+        if entry is not None and entry.status in {"backoff", "missing"}:
+            # a name the lookups can't find has no recording folder: its
+            # folder cell shows "—", and o does nothing either
+            return
         try:
             target = _resolve_entry_target(entry)
             open_folder.open_target(target)

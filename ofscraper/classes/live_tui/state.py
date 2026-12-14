@@ -176,7 +176,8 @@ class LiveStore:
     ) -> bool:
         if filter_mode == "all":
             matches_mode = True
-        elif entry.status == "backoff":
+        elif entry.status in {"backoff", "missing"}:
+            # lookup rows show only in the All filter
             return False
         elif filter_mode == "online":
             matches_mode = (

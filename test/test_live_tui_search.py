@@ -13,6 +13,8 @@ from ofscraper.sites.fansly import live as shared_live
 
 
 def _patch_env(monkeypatch):
+    # the app subscribes to events; leave other tests' subscribers out
+    monkeypatch.setattr(of_events, "_subscribers", {})
     monkeypatch.setattr(sites, "is_fansly", lambda: True)
     monkeypatch.setattr(
         shared_live,

@@ -1717,3 +1717,79 @@ def test_onlyfans_lookup_misses_show_as_backoff_rows(monkeypatch, onlyfans_setti
     assert backoffs and all(site == "onlyfans" for site, _ in backoffs)
     last = backoffs[-1][1]["lookup_backoffs"]
     assert [(b["name"], b["misses"], b["backed_off"]) for b in last] == [("ghost", 3, True)]
+
+
+def _backoff_polls(monkeypatch, onlyfans_settings, polls, between=None):
+    """Poll ``polls`` times for creator_a and a name OnlyFans doesn't have;
+    ``between(poll)`` runs before each poll. Returns the names looked up by
+    name on each poll and the backoff events."""
+    import ofscraper.utils.events as of_events
+    from ofscraper.classes.of.models import Model
+
+    onlyfans_settings(live_watch=True, usernames=["creator_a", "ghost"], username_search="individual")
+    looked_up = []
+
+    async def fake_get_models():
+        return [Model({"id": 1, "username": "creator_a", "hasStream": False})]
+
+    async def fake_individual(accounts=None):
+        looked_up[-1].extend(sorted(accounts or ()))
+        return [m.model for m in await fake_get_models()]
+
+    serve_models(monkeypatch, fake_get_models, by_name=fake_individual)
+    backoffs = []
+
+    def on_poll(state=None, site=None, **kw):
+        if state == "backoff":
+            backoffs.append(kw)
+
+    of_events.subscribe("live_poll", on_poll)
+    checks = Client(Response(200, {"isActive": False}))
+    token = live._TARGET_CACHE.set({})
+    try:
+        for poll in range(1, polls + 1):
+            if between:
+                between(poll)
+            looked_up.append([])
+            asyncio.run(live.get_online_streams(Client(Response(200, {})), checks=checks))
+    finally:
+        live._TARGET_CACHE.reset(token)
+        of_events.unsubscribe("live_poll", on_poll)
+    return looked_up, backoffs
+
+
+def test_a_backed_off_name_added_again_is_looked_up_on_the_next_poll(monkeypatch, onlyfans_settings):
+    readded = set()
+    watcher = SimpleNamespace(take_readded=lambda: {readded.pop()} if readded else set())
+
+    def between(poll):
+        if poll == 5:
+            readded.add("ghost")
+
+    token = live._WATCHER.set(watcher)
+    try:
+        looked_up, _ = _backoff_polls(monkeypatch, onlyfans_settings, 5, between)
+    finally:
+        live._WATCHER.reset(token)
+
+    # backed off from the 3rd miss: poll 4 leaves it out, + Add User on poll 5 doesn't
+    assert "ghost" not in looked_up[3]
+    assert "ghost" in looked_up[4]
+
+
+def test_without_a_name_looked_up_the_backoff_rows_are_cleared(monkeypatch, onlyfans_settings):
+    import ofscraper.data.api.subscriptions.subscriptions as subs
+
+    async def no_live(c, strict=False):
+        yield [{"id": 1, "username": "creator_a", "hasStream": False}]
+
+    def between(poll):
+        if poll == 4:
+            # every subscription instead of the -u names: none is looked up
+            settings.get_settings().usernames = None
+            monkeypatch.setattr(subs, "scrape_subscriptions_active", no_live)
+
+    _, backoffs = _backoff_polls(monkeypatch, onlyfans_settings, 4, between)
+
+    assert backoffs[-1]["lookup_backoffs"] == []
+    assert backoffs[-1]["cleared_lookups"] == ["ghost"]

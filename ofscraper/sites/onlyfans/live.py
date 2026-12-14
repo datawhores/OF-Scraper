@@ -250,6 +250,12 @@ def _emit_backoffs(cache: dict, *more_caches) -> None:
     )
 
 
+def _clear_backoffs(cache: dict) -> None:
+    """Clear the missing and backed-off rows shown before: no name is
+    looked up on this poll."""
+    shared.emit_lookup_backoffs("onlyfans", [], cache.setdefault("_backoff_shown", set()))
+
+
 async def _update_targets(
     c,
     cache: dict,
@@ -417,6 +423,16 @@ async def get_online_streams(c, checks=None) -> list:
     s = settings.get_settings()
     opts = shared.options()
     watcher = _WATCHER.get()
+    cache = _TARGET_CACHE.get()
+    if cache is None:
+        cache = {}
+    # a name added again with + Add User is looked up on this poll, as on
+    # Fansly, instead of waiting out its backoff
+    take_readded = getattr(watcher, "take_readded", None)
+    for name in take_readded() if take_readded else ():
+        for misses in (cache.get("misses"), cache.get("_extra", {}).get("misses")):
+            if misses is not None:
+                misses.pop(name, None)
     raw_u = opts.get("usernames") if opts.get("usernames") is not None else getattr(s, "usernames", None)
     raw_ex = opts.get("excluded") if opts.get("excluded") is not None else getattr(s, "excluded_username", None)
     if watcher is not None and getattr(watcher, "include_following", None) is not None:
@@ -425,6 +441,7 @@ async def get_online_streams(c, checks=None) -> list:
         )
         if not all_users and not extra:
             shared.emit_targets("onlyfans")
+            _clear_backoffs(cache)
             return []
     else:
         extra = []
@@ -445,11 +462,10 @@ async def get_online_streams(c, checks=None) -> list:
         pages = [page async for page in scrape_subscriptions_active(c)]
         live = live_subscriptions(pages)
         shared.emit_targets("onlyfans", all_subscriptions(pages), excluded=excluded)
+        # no -u names are looked up here, so none is missing
+        _clear_backoffs(cache)
         return live
 
-    cache = _TARGET_CACHE.get()
-    if cache is None:
-        cache = {}
     # --refresh-users: the targets are looked up again now and then, not on
     # every check, which would scan every subscription once a minute
     refresh_users = bool(getattr(s, "refresh_users", False)) and shared.refresh_due(cache)
