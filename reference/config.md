@@ -46,6 +46,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`download_options.system_free_min`](#download_optionssystem_free_min) | **Default:** `0` · **CLI:** `system_free_min` · **Env:** [`SYSTEM_FREEMIN_DEFAULT`](env.md#system_freemin_default) |
 | [`download_options.max_post_count`](#download_optionsmax_post_count) | **Default:** `0` · **CLI:** `--max-post-count` · **Env:** [`MAX_COUNT_DEFAULT`](env.md#max_count_default) |
 | [`download_options.verify_all_integrity`](#download_optionsverify_all_integrity) | **Default:** `false` · **Env:** [`VERIFY_ALL_INTEGRITY`](env.md#verify_all_integrity) |
+| [`download_options.nfo`](#download_optionsnfo) | **Default:** `false` · **Env:** [`NFO`](env.md#nfo) |
 | [`binary_options.ffmpeg`](#binary_optionsffmpeg) | **Default:** `""` · **Env:** [`FFMPEG_DEFAULT`](env.md#ffmpeg_default) |
 | [`cdm_options.private-key`](#cdm_optionsprivate-key) | **Default:** `null` · **CLI:** `--private-key` |
 | [`cdm_options.client-id`](#cdm_optionsclient-id) | **Default:** `null` · **CLI:** `--client-id` |
@@ -238,6 +239,12 @@ The most media items (not posts) to download or process per creator, after all o
 **Default:** `false` · **Env default:** [`VERIFY_ALL_INTEGRITY`](env.md#verify_all_integrity) · **Read by:** `get_verify_all_integrity()` in `ofscraper/utils/config/data.py`
 
 When true, `ffprobe` checks ordinary (non-DRM) video and audio downloads and Fansly streams against the expected duration. A truncated file is deleted and reported as failed. It requires `ffprobe`. There is no CLI option for it.
+
+### `download_options.nfo`
+
+**Default:** `false` · **Env default:** [`NFO`](env.md#nfo) · **Read by:** `get_nfo()` in `ofscraper/utils/config/data.py`
+
+When true, every run writes the `.nfo` files that `--nfo` writes: after each creator's downloads, one next to each of the creator's downloaded videos that has none, with the post's caption, date and creator, for Jellyfin, Kodi and Emby. `--nfo` turns it on for a single run. Videos saved by earlier runs get one too, and an `.nfo` already there is kept (`ofscraper/commands/scraper/actions/download/utils/nfo.py`).
 
 ## `binary_options`
 

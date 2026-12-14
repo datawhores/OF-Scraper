@@ -179,7 +179,7 @@ nfo_option = click.option(
     "nfo",
     is_flag=True,
     default=False,
-    help="Write an .nfo file (caption, date, creator) next to each downloaded video, for Jellyfin, Kodi and Emby",
+    help="Write an .nfo file (caption, date, creator) next to each downloaded video, for Jellyfin, Kodi and Emby; download_options.nfo turns it on for every run",
 )
 
 text_only_option = click.option(

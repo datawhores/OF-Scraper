@@ -1,5 +1,6 @@
-"""--nfo: an .nfo file next to each downloaded video, so Jellyfin, Kodi and
-Emby show the post's caption, date and creator (#962).
+"""--nfo, or download_options.nfo for every run: an .nfo file next to each
+downloaded video, so Jellyfin, Kodi and Emby show the post's caption, date
+and creator (cloakedkeys/OF-Scraper-Community#962).
 
 Built from the creator's database, so videos saved by earlier runs get one
 too, without fetching anything again. An .nfo already there is kept: it may

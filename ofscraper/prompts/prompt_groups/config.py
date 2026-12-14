@@ -70,6 +70,7 @@ def funct(prompt_):
     filter: which media types to download
     auto_resume: toggle for resuming downloads
     verify_all_integrity: checks video integrity for all downloads, protected are always checked
+    nfo: writes an .nfo file next to each downloaded video, for Jellyfin, Kodi and Emby
     system_free_min: stops downloads when bypass
     -----------------------------------
     [Binary Options]
@@ -199,6 +200,14 @@ Enter 0 to disable
                 "message": "Verify the integrity of ALL downloaded videos (not just DRM)?",
                 "option_instruction": "Uses ffprobe to ensure video duration matches the API. This guarantees file health but slightly slows down massive scrapes.",
                 "default": data.get_verify_all_integrity(),
+                "choices": [Choice(True, "Yes"), Choice(False, "No")],
+            },
+            {
+                "type": "list",
+                "name": "nfo",
+                "message": "Write an .nfo file next to each downloaded video?",
+                "option_instruction": "Saves the caption, date and creator in a file Jellyfin, Kodi and Emby read, so the caption shows in your library and can be searched. The same as --nfo on every run.",
+                "default": data.get_nfo(),
                 "choices": [Choice(True, "Yes"), Choice(False, "No")],
             },
         ],

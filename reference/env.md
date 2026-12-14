@@ -80,6 +80,7 @@ Defined in `ofscraper/utils/of_env/values/action/download.py`.
 |---|---|
 | <a id="api_force_key"></a>`API_FORCE_KEY` | **Default:** `False`. Adds the `FORCED_NEW` action to OnlyFans API, download and metadata requests. Currently has no effect: request signing ignores that action. |
 | <a id="verify_all_integrity"></a>`OFSC_VERIFY_ALL_INTEGRITY`<br>Key: `VERIFY_ALL_INTEGRITY` | **Default:** `False`. Default for `download_options.verify_all_integrity` (checks non-DRM video/audio downloads and Fansly streams with `ffprobe`). |
+| <a id="nfo"></a>`OFSC_NFO`<br>Key: `NFO` | **Default:** `False`. Default for `download_options.nfo` (writes an .nfo file next to each downloaded video, for Jellyfin, Kodi and Emby). |
 
 ### Likes
 

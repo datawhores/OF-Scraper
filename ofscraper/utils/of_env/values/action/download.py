@@ -123,4 +123,7 @@ def load_download_config():
     config["VERIFY_ALL_INTEGRITY"] = os.getenv(
         "OFSC_VERIFY_ALL_INTEGRITY", "False"
     ).lower() in ("true", "1")
+    # NFO: Default for `download_options.nfo` (writes an .nfo file next to each downloaded video, for Jellyfin, Kodi and Emby).
+    # Default: False
+    config["NFO"] = os.getenv("OFSC_NFO", "False").lower() in ("true", "1")
     return config

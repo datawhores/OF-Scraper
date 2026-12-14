@@ -165,7 +165,7 @@ async def download_process(username, model_id, medialist, posts):
 
 
 async def write_nfo(username, model_id):
-    """With --nfo, after the duplicates are removed: an .nfo for each of
+    """With --nfo or download_options.nfo, after the duplicates are removed: an .nfo for each of
     the creator's downloaded videos that has none. Not after a stop."""
     if settings.get_settings().nfo and not stop.requested.is_set():
         # off the event loop: it reads the database and writes files

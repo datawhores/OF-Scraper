@@ -1,6 +1,6 @@
 """--nfo writes an .nfo file next to each downloaded video, from the
 creator's database, so Jellyfin, Kodi and Emby show the post's caption, date
-and creator (#962).
+and creator (cloakedkeys/OF-Scraper-Community#962).
 
 Each test builds a real SQLite database with the app's own create and
 migration code.
@@ -326,3 +326,81 @@ def test_manual_takes_nfo(monkeypatch):
     # parsed only: saved, they'd be every later test's arguments
     monkeypatch.setattr(args_main.write_args, "setArgs", lambda args: None)
     assert args_main.parse_args().nfo is True
+
+
+# download_options.nfo: the same as --nfo on every run
+
+
+def _merged_nfo(monkeypatch, argv, config_value):
+    from ofscraper.utils.args.main import AutoDotDict
+    from ofscraper.utils.args.parse.commands.main import program
+
+    params, _ = program.main(args=argv, standalone_mode=False, prog_name="OF-Scraper")
+    args = AutoDotDict(params)
+    args.command = "OF-Scraper"
+    monkeypatch.setattr(settings.read_args, "retriveArgs", lambda *a, **k: args)
+    monkeypatch.setattr(settings.config_data, "get_nfo", lambda *a, **k: config_value)
+    return settings.merged_settings().nfo
+
+
+@pytest.mark.parametrize(
+    "argv, config_value, expected",
+    [
+        ([], False, False),
+        ([], True, True),
+        # a config.json edited by hand may hold the text
+        ([], "true", True),
+        ([], "false", False),
+        (["--nfo"], False, True),
+        (["--nfo"], True, True),
+    ],
+)
+def test_download_options_nfo_turns_it_on_for_every_run(
+    monkeypatch, argv, config_value, expected
+):
+    assert _merged_nfo(monkeypatch, argv, config_value) is expected
+
+
+def test_nfo_is_off_by_default():
+    import ofscraper.utils.config.data as config_data
+    import ofscraper.utils.of_env.of_env as of_env
+
+    with of_env.builtin_defaults():
+        assert config_data.get_nfo(config={}) is False
+
+
+def test_ofsc_nfo_turns_it_on_without_a_config_entry(monkeypatch):
+    import ofscraper.utils.config.data as config_data
+    import ofscraper.utils.of_env.of_env as of_env
+
+    with of_env.builtin_defaults():
+        real_getattr = of_env.getattr
+        monkeypatch.setattr(
+            of_env,
+            "getattr",
+            lambda key, *a, **k: True if key == "NFO" else real_getattr(key, *a, **k),
+        )
+        assert config_data.get_nfo(config={}) is True
+
+
+@pytest.mark.parametrize(
+    "config, expected",
+    [
+        ({"download_options": {"nfo": True}}, True),
+        # the config menu saves its answers flat
+        ({"nfo": True}, True),
+        ({"download_options": {"nfo": False}}, False),
+    ],
+)
+def test_the_setting_is_read_from_config_json(config, expected):
+    import ofscraper.utils.config.data as config_data
+
+    assert config_data.get_nfo(config=config) is expected
+
+
+def test_the_config_menu_offers_it():
+    import inspect
+
+    import ofscraper.prompts.prompt_groups.config as config_prompts
+
+    assert '"name": "nfo"' in inspect.getsource(config_prompts.download_config)

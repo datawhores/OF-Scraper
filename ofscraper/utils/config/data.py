@@ -751,6 +751,11 @@ def get_verify_all_integrity(config=None):
 
 
 @wrapper.config_reader
+def get_nfo(config=None):
+    return _value(config, "NFO", "nfo", "download_options.nfo")
+
+
+@wrapper.config_reader
 def get_live_save_location(config=None):
     if not config:
         return ""

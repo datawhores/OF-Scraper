@@ -804,9 +804,9 @@ Also turns on `--text`. Text files are written and media is skipped.
 
 **Type:** flag · **Default:** off · **Commands:** main program, `manual`
 
-Write an .nfo file (caption, date, creator) next to each downloaded video, for Jellyfin, Kodi and Emby
+Write an .nfo file (caption, date, creator) next to each downloaded video, for Jellyfin, Kodi and Emby; download_options.nfo turns it on for every run
 
-After each creator's downloads, writes an `.nfo` file next to each of the creator's downloaded videos that has none, for Jellyfin, Kodi and Emby. It holds the post's caption (the start of it as the title, or the file name when there's no caption), its date and the creator's name. It is read from the creator's database, so videos saved by earlier runs get one too. An `.nfo` already there is kept. Photos are skipped. Nothing is written in a dry run or after a stop.
+After each creator's downloads, writes an `.nfo` file next to each of the creator's downloaded videos that has none, for Jellyfin, Kodi and Emby. It holds the post's caption (the start of it as the title, or the file name when there's no caption), its date and the creator's name. It is read from the creator's database, so videos saved by earlier runs get one too. An `.nfo` already there is kept. Photos are skipped. Nothing is written in a dry run or after a stop. `download_options.nfo` turns it on for every run.
 
 **Dest:** `nfo` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`
 
