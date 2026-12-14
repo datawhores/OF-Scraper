@@ -13,13 +13,13 @@ on:
       - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: main
-    # doc-only changes don't change the dependencies
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'media/**'
-      - 'LICENSE*'
-      - '.github/ISSUE_TEMPLATE/**'
+    # only a change to the dependencies or to this audit can change its result
+    # on a PR; main and the weekly run still audit everything else. Running it
+    # on every PR queued more macOS jobs than GitHub had runners for
+    paths:
+      - 'uv.lock'
+      - 'pyproject.toml'
+      - '.github/workflows/audit.yml'
   # new advisories land without any change on our side, so check weekly too
   schedule:
     - cron: '17 6 * * 1'
@@ -31,6 +31,10 @@ jobs:
     # it runs on, so audit on every OS and on both sides of the lock's
     # python_full_version splits to cover each platform- or version-only pin
     runs-on: ${{ matrix.os }}
+    # the audit takes under a minute; a job that hangs once it has a runner
+    # fails after this instead of GitHub's 6 hours (time spent waiting for a
+    # runner doesn't count)
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
