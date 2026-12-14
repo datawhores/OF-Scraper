@@ -39,26 +39,29 @@ import ofscraper.utils.events as events
 log = logging.getLogger("shared")
 
 INSTALL_HINT = (
-    'OnlyFans livestreams are recorded with a Chromium browser. Install it with: '
+    "OnlyFans livestreams are recorded with Playwright's managed Chromium "
+    '(not a regular system browser or Firefox). Install it with: '
     'pip install "{dist}[live]" (or uv/pipx the same way), then '
     "playwright install chromium"
 )
 
 
 FROZEN_HINT = (
-    "OnlyFans livestreams are recorded with a Chromium browser, which the "
-    "standalone download doesn't include: use the pip, uv or pipx install to "
-    "record them."
+    "OnlyFans livestreams are recorded with Playwright's managed Chromium, "
+    "which the standalone download doesn't bundle (installing Chrome or "
+    "Chromium on your system won't enable it). To record OnlyFans "
+    "livestreams, install the Python version instead (for example with uv: "
+    'uv tool install "{dist}"); the first --live run at a terminal offers '
+    "to install Playwright and Chromium for you."
 )
 
 
 def install_hint() -> str:
     """INSTALL_HINT for the installed package (datawhores publishes it as ``ofscraper``)."""
-    if getattr(sys, "frozen", False):
-        return FROZEN_HINT  # pip can't add a package to the standalone download
     from ofscraper.__version__ import __dist_name__
 
-    return INSTALL_HINT.format(dist=__dist_name__)
+    template = FROZEN_HINT if getattr(sys, "frozen", False) else INSTALL_HINT
+    return template.format(dist=__dist_name__)
 
 DRAIN_SECONDS = 5
 LIVE_CHECK_SECONDS = 60

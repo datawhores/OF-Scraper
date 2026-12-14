@@ -13,9 +13,14 @@ def prompt_live():
     clear()
     # give time for screen to clear
     time.sleep(0.3)
+    interrupted = False
     try:
         yield
+    except (KeyboardInterrupt, SystemExit):
+        interrupted = True
+        raise
     finally:
         # stop again for nested calls
         stop_live()
-        start_live(old_render, refresh=True)
+        if not interrupted:
+            start_live(old_render, refresh=True)

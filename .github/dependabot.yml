@@ -12,7 +12,7 @@ updates:
     cooldown:
       default-days: 1
       # Optional: wait longer for major/minor Python package releases
-      # semver-major-days: 7
+      semver-major-days: 7
       # semver-minor-days: 3
       # semver-patch-days: 1
     # Leave a pyproject.toml range alone when it already allows the new version

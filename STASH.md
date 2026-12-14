@@ -1,111 +1,140 @@
 # Organize downloads in Stash
 
-[Stash](https://stashapp.cc) is a self-hosted media library. It indexes your download folders, but on its own it only knows file names. `stash_sync` copies what OF-Scraper recorded about each file into Stash, for both OnlyFans and Fansly downloads:
+[Stash](https://stashapp.cc) indexes your download folders, but on its own it only sees filenames. `ofscraper stash_sync` fills in the details OF-Scraper already saved (creators, captions, dates, links, and tags) for both OnlyFans and Fansly.
+
+It reads your local databases offline and never contacts OnlyFans or Fansly. Nothing in Stash is changed unless you pass `--apply`, and anything you already edited in Stash is left alone.
+
+## Quick start
+
+1. **Add your download folder to Stash.** In Stash, go to **Settings → Library**, add the folder where OF-Scraper saves your downloads, and click **Scan** so Stash indexes the files. *(Or skip clicking Scan and add `--scan` in step 3.)*
+2. **Preview the sync.** Point `stash_sync` at your OF-Scraper profile's `.data` folder to sync all creators at once:
+   ```sh
+   ofscraper stash_sync ~/.config/ofscraper/main_profile/.data
+   ```
+   *(On Windows, that's usually `"C:\Users\<you>\.config\ofscraper\main_profile\.data"`. If Stash has a password or runs in Docker, see [Common setups](#common-setups) below for `--api-key` and `--path-map`.)*
+3. **Apply it.** Once `to_update` looks right in the preview, run the same command with `--apply`:
+   ```sh
+   ofscraper stash_sync ~/.config/ofscraper/main_profile/.data --apply
+   ```
+4. **Refresh Stash.** Your scenes and images will now show their performers, studio, dates, captions, links, and tags. If `not_in_stash` is above 0, check `not_in_stash_sample` in the output—either Stash hasn't scanned that folder yet, or Stash sees the files at a different path (use `--path-map`).
+
+`<profile>/.data` holds one folder per creator with a `user_data.db` inside (Fansly databases sit in a `Fansly` subfolder by default). `python -m ofscraper.commands.stash_sync` works the same way.
+
+## Common setups
+
+Add these flags to the preview and `--apply` commands above when they apply to your setup:
+
+**Stash has a password:** Copy your key from **Settings → Security → API Key** and pass `--api-key` (or set `STASH_API_KEY`):
+```sh
+ofscraper stash_sync "<profile>/.data" --apply --api-key "YOUR_API_KEY"
+```
+
+**Stash runs in Docker:** Stash matches files by exact path. If OF-Scraper saved files under `D:\OnlyFans` and Stash's container mounts that folder at `/data`, pass `--path-map`:
+```sh
+ofscraper stash_sync "<profile>/.data" --apply --path-map "D:\OnlyFans=/data"
+```
+`--path-map` can be repeated and also applies to `--scan`. Windows local paths ignore case and `/` vs `\` (`d:/onlyfans=/data` works too); other paths must match exactly. Without it, Stash finds nothing and the output includes a `hint`.
+
+**Let `stash_sync` trigger the Stash scan:** Add `--scan` with `--apply` so Stash scans your download folders and finishes before metadata is written:
+```sh
+ofscraper stash_sync "<profile>/.data" --apply --scan
+```
+
+**Sync one creator instead of everyone:** Pass that creator's `user_data.db` instead of `.data`:
+```sh
+ofscraper stash_sync "<profile>/.data/some_creator/user_data.db" --apply
+```
+
+## Running automatically
+
+OF-Scraper doesn't run `stash_sync` on its own. To sync automatically after every scrape, point `script_options.post_script` in `config.json` at a small script:
+
+```sh
+#!/bin/sh
+ofscraper stash_sync "$HOME/.config/ofscraper/main_profile/.data" --apply --scan
+```
+
+*(Add `--api-key` / `--path-map` if you need them, or set `STASH_API_KEY` / `STASH_URL` in your environment.)* You can also run the same command on a schedule (cron or Windows Task Scheduler)—files already up to date are skipped.
+
+## Reading the output
+
+The command prints JSON with per-creator counts:
+
+| Field | Meaning |
+|---|---|
+| `to_update` / `updated` | Files that would be, or were, updated |
+| `up_to_date` | Files that already had everything |
+| `not_in_stash` | Files Stash hasn't indexed yet (run `--scan` or check `--path-map`) |
+| `not_in_stash_sample` | Sample paths from `not_in_stash` to help spot path mismatches |
+| `unsupported_type` | Audio files, which Stash doesn't index |
+| `galleries_to_create` / `galleries_created`<br>`galleries_to_update` / `galleries_updated`<br>`galleries_up_to_date` | Fansly galleries, counted the same way |
+
+## What gets synced
 
 | Field | OnlyFans | Fansly |
 |---|---|---|
-| **Performers** | The creator, with a link to their OnlyFans page | The creator, with a link to their Fansly page, plus anyone @mentioned in the caption |
+| **Performers** | Creator (with profile link) | Creator (with profile link), plus anyone `@mentioned` in the caption |
 | **Studio** | `OnlyFans` | `Fansly` |
-| **Date** | When the post or message was posted | Same |
-| **Title and details** | The caption's first line (title) and the full caption (details) | Same |
-| **Code** | The post ID (none for profile pictures) | The Fansly media ID |
-| **URL** | The post's page, for timeline posts and bought posts | `https://fansly.com/post/<id>` for timeline posts, and `https://fansly.com/messages/<conversation>` for messages |
-| **Tags** | Where the file came from (e.g. `OnlyFans Timeline`, `OnlyFans Messages`, or `OnlyFans Paid`) | Same with `Fansly`, plus `Fansly Preview` for preview media and the caption's #hashtags, lowercased |
-| **Gallery** | None | One per post or message, holding its images and scenes |
+| **Date** | Post or message date | Same |
+| **Title / Details** | First line of caption / full caption | Same |
+| **Code** | Post ID (blank for profile pictures) | Fansly media ID |
+| **URL** | Post link (timeline and bought posts; messages have no URL) | `https://fansly.com/post/<id>` for posts, `https://fansly.com/messages/<conversation>` for messages |
+| **Tags** | Source (e.g. `OnlyFans Timeline`, `OnlyFans Messages`, `OnlyFans Paid`) | Same with `Fansly`, plus `Fansly Preview` for previews and lowercased `#hashtags` |
+| **Gallery** | None | One per post or message holding its images and scenes |
 
-- **Fansly galleries:** Each gallery gets the post or message ID as its code, along with the same studio, performers, date, title, details, URL, and tags (without `Fansly Preview`). Fansly purchases are not posts, so their files get no gallery.
-- **Message URLs:** OnlyFans messages have no public page, so they get no URL. A Fansly message link needs its conversation ID. Databases written by older versions of OF-Scraper don't have it, so those messages get no URL until a messages scan fills it in; the next sync run then adds the link.
-- **Custom studio and tags:** `--studio` and `--tag-prefix` replace the studio and tag prefix for every site, and `--no-tags` turns off all of these tags. A `--studio` used for both sites in one run is created without a site link.
-- **Existing Stash data is kept:** The command only fills in empty fields and adds performers, the studio, tags, and galleries. Anything you already set in Stash is kept, so running it again changes nothing that is already there.
-  - *One exception:* earlier versions linked a Fansly message as `https://fansly.com/messages/<conversation>/<id>`, which is not a Fansly page. That exact link is replaced by the conversation's link; any other link is kept.
-- **Offline database read:** The command reads OF-Scraper's databases offline and never contacts OnlyFans or Fansly. A Fansly database is recognised by the site OF-Scraper records in it; Fansly runs keep their databases in a `Fansly` folder under `.data` by default. It can also read a PostgreSQL database (see [With PostgreSQL](#with-postgresql) below).
+- **Fansly galleries** use the post or message ID as their code and get the same studio, performers, date, title, details, URL, and tags (without `Fansly Preview`). Fansly purchases aren't posts, so they don't get a gallery.
+- **Custom studio and tags:** `--studio` and `--tag-prefix` override the defaults, and `--no-tags` disables tags. A custom `--studio` used across both sites in one run is created without a site URL.
 
-## Run it
+## Options
 
-1. Make sure Stash is running and has already scanned your download folders (or add `--scan` when running with `--apply` below to have Stash scan them first).
-2. Preview what would change:
-   ```sh
-   ofscraper stash_sync "<profile>/.data"
-   ```
-3. Apply the changes:
-   ```sh
-   ofscraper stash_sync "<profile>/.data" --apply
-   ```
-
-`python -m ofscraper.commands.stash_sync` also works.
-
-`<profile>/.data` holds one folder per creator, each with a `user_data.db`. To sync a single creator, pass that creator's `user_data.db` instead.
-
-The report is JSON. For each creator, it counts:
-
-| Count | Meaning |
+| Option | Use |
 |---|---|
-| `to_update` / `updated` | Files that would be, or were, changed in Stash |
-| `up_to_date` | Files that already had everything |
-| `not_in_stash` | Downloaded files Stash hasn't indexed; scan, or check `--path-map` |
-| `unsupported_type` | Audio, which Stash doesn't index |
-| `galleries_to_create` / `galleries_created`, `galleries_to_update` / `galleries_updated`, `galleries_up_to_date` | Fansly galleries, counted the same way |
+| `--apply` | Write to Stash (preview only without it) |
+| `--scan` | With `--apply`, have Stash scan download folders first and wait |
+| `--url URL` | Stash GraphQL URL (default `http://localhost:9999/graphql`, or `$STASH_URL`) |
+| `--api-key KEY` | Stash API key (or `$STASH_API_KEY`) |
+| `--path-map LOCAL=STASH` | Remap local paths to Stash paths; repeatable |
+| `--organized` | Mark synced items as organized in Stash |
+| `--studio`, `--tag-prefix`, `--no-tags` | Override or disable studio and tags |
+| `--postgres` | Read PostgreSQL (`$OFSC_DATABASE_URL`) instead of `user_data.db` files |
+| `--site`, `--creator` | With `--postgres`: limit to `onlyfans`/`fansly`, or matching creator IDs/usernames |
 
-A few of the missing paths are listed under `not_in_stash_sample`.
+## With PostgreSQL
 
-### With PostgreSQL
-
-If the scraper keeps its data in PostgreSQL (see [POSTGRESQL.md](POSTGRESQL.md)), the `user_data.db` files stop being updated. Pass `--postgres` in place of file paths to read PostgreSQL instead:
+If OF-Scraper uses PostgreSQL (see [POSTGRESQL.md](POSTGRESQL.md)), `user_data.db` files stop updating. Pass `--postgres` instead of file paths:
 
 ```sh
 OFSC_DATABASE_URL=postgresql://user:password@host:5432/database \
   ofscraper stash_sync --postgres --apply
 ```
 
-- **Database address:** Uses `OFSC_DATABASE_URL` from the environment where the command is run. An address listed only in one of the scraper's `.env` files is not seen, because this command doesn't read the scraper's settings (`config.json`).
-- **Filtering by site:** Every creator of both sites is synced by default. Add `--site onlyfans` or `--site fansly` to keep one site.
-- **Filtering by creator:** `--creator NAME` keeps the creators `NAME` matches, and can be given more than once. `NAME` matches a creator's ID on either site, and any username a creator has or once had (in any case). It can match more than one creator, such as an ID used on both sites or a username that is also another creator's ID.
-- **Read-only access:** PostgreSQL is only read. The login only needs `USAGE` on each site's schema and `SELECT` on its tables, and a login that may not read a site's tables is told so. The password is never printed; an error names the host, port, and database.
-- **File paths:** Paths are the ones the scraper recorded where it ran. If this command or Stash runs somewhere else, use `--path-map` (see below).
-- **Passing file paths:** Given paths, the command reads the files as before, and says so if `OFSC_DATABASE_URL` is set. Passing paths and `--postgres` together is refused.
+- Reads `OFSC_DATABASE_URL` from the shell environment (not `config.json` or `.env` files).
+- Syncs both sites by default; filter with `--site onlyfans`/`fansly` or `--creator NAME` (repeatable, matches IDs and current or past usernames in any case).
+- Read-only (`USAGE` on each site's schema, `SELECT` on its tables). Passwords are never printed in errors.
+- Don't pass file paths together with `--postgres`. Passing file paths while `OFSC_DATABASE_URL` is set still reads those files and prints a reminder.
+- Uses the paths recorded where OF-Scraper ran; add `--path-map` if Stash sees them elsewhere.
 
-The same rows produce the same results as from files, with these differences:
+<details>
+<summary>Differences between PostgreSQL and <code>user_data.db</code> files</summary>
 
 | Item | Difference with PostgreSQL |
 |---|---|
-| **Report `database` field** | Names the site and creator ID (`PostgreSQL: onlyfans, creator 123`) instead of a file path. |
-| **Order** | Creators are processed a site at a time (OnlyFans first), and by ID within a site. From files, they follow folder order. |
-| **Dates in another time zone** | PostgreSQL stores dates as moments and returns them in UTC. A date saved with another time zone can land on the previous or next day. For a file in two posts, this can also change which post's text is used. |
-| **Empty dates** | An empty posted date in a file leaves the item without a date. PostgreSQL uses the day the media was made. |
-| **Creator with no saved username** | Named by ID. From a file, named by the file's folder. |
-| **File with two creators' rows** | From a file holding two creators (for example, from Merge Databases): both creators become one performer. PostgreSQL gives each creator their own performer. |
-| **Creator with only a username saved** | Listed with no files when reading from a file, and left out when reading from PostgreSQL. |
+| **Report `database` field** | Shows `PostgreSQL: onlyfans, creator 123` instead of a file path. |
+| **Order** | Site by site (OnlyFans first), sorted by ID. File mode follows folder order. |
+| **Time zones** | Dates are returned in UTC, so a date saved in another time zone can shift by a day (which can also change which post's caption is picked when a file is in two posts). |
+| **Empty posted dates** | File mode leaves the date blank; PostgreSQL falls back to the media's creation date. |
+| **Creator with no saved username** | Named by ID instead of folder name. |
+| **Merged databases** | A merged SQLite file combines two creators into one performer; PostgreSQL keeps them separate. |
+| **Creators with no files** | Listed with 0 files in file mode; skipped in PostgreSQL mode. |
 
-## Options
-
-| Option | Use |
-|---|---|
-| `--apply` | Write to Stash; without it, nothing is created or changed |
-| `--postgres` | Read the PostgreSQL database `$OFSC_DATABASE_URL` names instead of `user_data.db` files; give no paths with it |
-| `--site`, `--creator` | With `--postgres`: sync one site (`onlyfans` or `fansly`), or only creators matching an ID or username (see [With PostgreSQL](#with-postgresql)) |
-| `--scan` | With `--apply`, have Stash scan the download folders first and wait for it |
-| `--url` | Stash's GraphQL address (default `http://localhost:9999/graphql`, or `$STASH_URL`) |
-| `--api-key` | Needed if Stash has a password: Settings → Security → API Key (or `$STASH_API_KEY`) |
-| `--path-map LOCAL=STASH` | Map paths when Stash sees files under a different path, e.g. in Docker; repeatable |
-| `--organized` | Also mark the items as organized in Stash |
-| `--studio`, `--tag-prefix`, `--no-tags` | Change the studio and tags |
-
-### Stash in Docker
-
-If OF-Scraper saved files under `D:\OnlyFans` and Stash's container mounts that folder as `/data`:
-
-```sh
-ofscraper stash_sync "<profile>/.data" --apply --path-map "D:\OnlyFans=/data"
-```
-
-A Windows `LOCAL` path ignores case and accepts `/` or `\` (`d:/onlyfans` works too); other paths must match exactly. The mapping also applies to `--scan`. Without it, Stash can't find any of the files: the report then says so in a `hint`, and nothing is created in Stash.
+</details>
 
 ## Notes
 
-- **Downloaded files only:** Only files OF-Scraper marked as downloaded are matched, by their exact path. Files you moved or renamed since won't be found.
-- **Files posted more than once:** A file posted in multiple places (for example, in a message and again as a purchase) gets one item in Stash with the earliest date and all of its tags.
-- **OnlyFans purchase URLs:** An OnlyFans bought message gets no URL, since a message has no public page. A file recorded only as a purchase gets its post's link when the database says the purchase was a post. Databases written by older versions of OF-Scraper don't record this, so those files get no link until a scan of your purchases fills the purchase type in. Since nothing is overwritten, the next run then adds the link.
-- **Performer matching:** The creator's performer is matched by name (their username). Names are matched as Stash matches them: ignoring case and checking aliases, so a performer whose alias is the username is used for that creator. A performer you created under another name without that alias gets a second performer; merge them in Stash if so. The same goes for @mentioned Fansly creators.
-- **Fansly @mentions:** Mentions come from `@name` in the caption. OF-Scraper also saves the post's list of tagged accounts, but this command doesn't read it yet: no real tagged post has been checked to see which field holds the username.
-- **Wildcard characters (`_` and `%`) in names:** Stash reads `_` and `%` as wildcards when checking a new performer or studio, so it would take `pal_one` for an existing `Pal One`. Such a performer is created with the disambiguation `OnlyFans` or `Fansly`, and found again by its name on later runs. A studio has no disambiguation, so a `--studio` name like that stops the run with a message before anything in Stash is changed, in preview too; pick another name.
-- **Finding Fansly galleries again:** A Fansly gallery is found again by its code (the post or message ID) in any studio, so you can move it to another studio. Only a gallery with no links or a `fansly.com` link is taken; one with the same code but another site's link is left alone and a Fansly gallery is created beside it. Changing a gallery's code makes the next run create a new one.
+- **Moved or renamed files:** Only files marked downloaded in OF-Scraper's database are matched, by exact path. Files moved or renamed afterward won't be found.
+- **Files posted more than once:** A file in multiple places (e.g. a message and a purchase) gets one Stash item with the earliest date and all of its tags.
+- **Performer matching:** Matched by username the way Stash matches names (case-insensitive, checking aliases). If you already made a performer under another name without that username as an alias, a second performer is created—merge them in Stash.
+- **Missing URLs on older databases:** OnlyFans messages have no public page, and bought posts only get a post link once your database records the purchase type (re-scanning purchases fills it in). Fansly message links need the conversation ID (re-scanning messages fills it in). The next sync run adds the missing links.
+- **`_` and `%` in names:** Stash treats `_` and `%` as wildcards when checking for existing names (`pal_one` collides with `Pal One`). Performers with those characters are created with `OnlyFans` or `Fansly` as disambiguation. Studios have no disambiguation, so a `--studio` name with `_` or `%` stops before touching Stash.
+- **Fansly `@mentions`:** Pulled from `@name` in the caption text; OF-Scraper's separate tagged-accounts list isn't read yet.
+- **Fansly galleries:** Matched by code (post or message ID) across any studio, as long as the gallery has no URL or a `fansly.com` URL. Moving a gallery to another studio works fine; changing its code causes the next run to create a new one.

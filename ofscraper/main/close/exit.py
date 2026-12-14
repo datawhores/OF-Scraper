@@ -5,6 +5,7 @@ import ofscraper.utils.logs.close as close_log
 
 
 def shutdown():
+    restoreConsole()
     time.sleep(3)
     close_log.gracefulClose()
     closeThreadExecutor()
@@ -12,9 +13,26 @@ def shutdown():
 
 
 def forcedShutDown():
+    restoreConsole()
     time.sleep(3)
     closeThreadExecutor()
     closeCache()
+
+
+def restoreConsole():
+    try:
+        import ofscraper.utils.live.live as live_mod
+
+        live_mod.stop_live()
+    except Exception:
+        pass
+    try:
+        import ofscraper.utils.console as console_
+
+        if console_.shared_console is not None:
+            console_.shared_console.show_cursor(True)
+    except Exception:
+        pass
 
 
 def closeThreadExecutor():

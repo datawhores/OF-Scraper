@@ -247,3 +247,51 @@ def test_shows_something_handles_a_deep_tree():
         renderable = Group(renderable)
     assert live_mod.shows_something(renderable) is False
     assert live_mod.shows_something(Group(renderable, "x")) is True
+
+
+@pytest.mark.parametrize("exc_type", [KeyboardInterrupt, SystemExit])
+def test_prompt_live_does_not_restart_on_interrupt(shared, exc_type):
+    _, _, layout = _activity_panel()
+    _start(layout)
+    with pytest.raises(exc_type):
+        with empty.prompt_live():
+            raise exc_type()
+    assert live_mod.live is None or not live_mod.live.is_started
+
+
+@pytest.mark.parametrize("exc_type", [KeyboardInterrupt, SystemExit])
+def test_stop_live_screen_does_not_restart_on_interrupt(shared, exc_type):
+    _, _, layout = _activity_panel()
+    _start(layout)
+    with pytest.raises(exc_type):
+        with screens.stop_live_screen():
+            raise exc_type()
+    assert live_mod.live is None or not live_mod.live.is_started
+
+
+@pytest.mark.parametrize("method", ["shutdown", "forcedShutDown"])
+def test_exit_shutdown_stops_live_and_restores_cursor(shared, monkeypatch, method):
+    import ofscraper.main.close.exit as exit_manager
+
+    monkeypatch.setattr(exit_manager.time, "sleep", lambda s: None)
+    monkeypatch.setattr(exit_manager.close_log, "gracefulClose", lambda: None)
+    monkeypatch.setattr(exit_manager, "closeThreadExecutor", lambda: None)
+    monkeypatch.setattr(exit_manager, "closeCache", lambda: None)
+
+    cursor_calls = []
+    real_show = shared.show_cursor
+
+    def record_show(show=True):
+        cursor_calls.append(show)
+        return real_show(show)
+
+    monkeypatch.setattr(shared, "show_cursor", record_show)
+
+    _, _, layout = _activity_panel()
+    _start(layout)
+    assert live_mod.live.is_started
+
+    getattr(exit_manager, method)()
+
+    assert live_mod.live is None or not live_mod.live.is_started
+    assert cursor_calls and cursor_calls[-1] is True

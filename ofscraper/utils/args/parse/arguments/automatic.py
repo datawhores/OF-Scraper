@@ -79,7 +79,7 @@ dry_run_json_option = click.option(
 # Livestream recording (Fansly, and OnlyFans with the optional "live" extra).
 live_option = click.option(
     "--live",
-    help="Record the selected creators (all followed creators without -u) who are live now, then continue. OnlyFans needs the optional live install (a Chromium browser)",
+    help="Record the selected creators (all followed creators without -u) who are live now, then continue. OnlyFans needs the optional live install (Playwright's Chromium; not included in standalone binaries)",
     is_flag=True,
     default=False,
 )

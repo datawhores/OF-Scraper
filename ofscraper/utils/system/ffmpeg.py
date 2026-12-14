@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import importlib.util
 import logging
 import os
@@ -155,18 +156,18 @@ def pyffmpeg_bin():
 def find_ffmpeg(configured: str | None):
     """The ffmpeg get_ffmpeg() would use, without keeping it or unpacking
     pyffmpeg's: (path, where it was found, version text), or (None, None,
-    None). Each place is tried in get_ffmpeg's order: the setting, pyffmpeg,
-    then PATH. A pyffmpeg ffmpeg that isn't unpacked yet is what a run would
-    use; it's given with no version, as only unpacking it could tell."""
+    None). Each place is tried in get_ffmpeg's order: the setting, PATH,
+    then pyffmpeg. A pyffmpeg ffmpeg that isn't unpacked yet is what a run
+    would use; it's given with no version, as only unpacking it could tell."""
 
     def candidates():
         yield "config", configured
+        yield "PATH", shutil.which("ffmpeg")
         installed, bundled = pyffmpeg_bin()
         if installed and bundled and not os.path.exists(bundled):
             yield "pyffmpeg, not unpacked yet: a run unpacks it", bundled
         elif installed:
             yield "pyffmpeg", bundled
-        yield "PATH", shutil.which("ffmpeg")
 
     for source, path in candidates():
         if source.startswith("pyffmpeg,"):
@@ -185,6 +186,36 @@ def _is_valid_ffmpeg(path: str | None) -> bool:
     return _check_ffmpeg(path)
 
 
+_SEM_FAILCRITICALERRORS = 0x0001
+
+
+def _kernel32():
+    """Windows' kernel32, or None on other systems."""
+    if os.name != "nt":
+        return None
+    import ctypes
+
+    return ctypes.windll.kernel32
+
+
+@contextlib.contextmanager
+def _no_error_dialogs():
+    """On Windows, an ffmpeg that can't start (one built for a newer Windows,
+    missing a function such as SetThreadDescription) shows an "Entry Point
+    Not Found" dialog and waits for a click. A child inherits its parent's
+    error mode, so with SEM_FAILCRITICALERRORS set it fails without one."""
+    kernel32 = _kernel32()
+    if kernel32 is None:
+        yield
+        return
+    old = kernel32.GetErrorMode()
+    kernel32.SetErrorMode(old | _SEM_FAILCRITICALERRORS)
+    try:
+        yield
+    finally:
+        kernel32.SetErrorMode(old)
+
+
 def _check_ffmpeg(path: str | None) -> bool:
     """
     Checks if a given path is a real, executable FFmpeg binary and validates
@@ -195,6 +226,11 @@ def _check_ffmpeg(path: str | None) -> bool:
         return False
 
     log.debug(f"Running validation check on candidate path: {path}")
+    with _no_error_dialogs():
+        return _run_checks(path)
+
+
+def _run_checks(path: str) -> bool:
     try:
         is_ffmpeg, _version, major_version = ffmpeg_version(path)
 
@@ -244,8 +280,9 @@ def get_ffmpeg() -> str:
     The function determines and validates the path in the following order of precedence:
     1. Check if a validated path has already been found and cached.
     2. Check for a path defined in settings.
-    3. Attempt to find the binary bundled with the 'pyffmpeg' library.
-    4. Fallback to checking if 'ffmpeg' is in the system's PATH.
+    3. Check if 'ffmpeg' is in the system's PATH.
+    4. Fallback to the binary bundled with the 'pyffmpeg' library, which is
+       only unpacked (about 190 MB) when no other ffmpeg works.
 
     Returns:
         str: The absolute path to the FFmpeg executable.
@@ -268,10 +305,15 @@ def get_ffmpeg() -> str:
         _ffmpeg_path = path_from_settings
         return _ffmpeg_path
 
-    # Step 2: Try the optional pyffmpeg library.
-    log.debug(
-        "Settings path invalid or not found. Attempting to use 'pyffmpeg' library."
-    )
+    # Step 2: the system PATH.
+    log.debug("Settings path invalid or not found. Checking system PATH.")
+    system_path = shutil.which("ffmpeg")
+    if _is_valid_ffmpeg(system_path):
+        _ffmpeg_path = system_path
+        return _ffmpeg_path
+
+    # Step 3: Try the optional pyffmpeg library.
+    log.debug("No valid binary from settings or PATH. Attempting to use 'pyffmpeg' library.")
     try:
         from pyffmpeg import FFmpeg
 
@@ -286,13 +328,6 @@ def get_ffmpeg() -> str:
             "The 'pyffmpeg' library is installed but failed to provide a valid binary.",
             exc_info=True,
         )
-
-    # Step 3: Fallback to system PATH.
-    log.debug("No valid binary from settings or pyffmpeg. Checking system PATH.")
-    system_path = shutil.which("ffmpeg")
-    if _is_valid_ffmpeg(system_path):
-        _ffmpeg_path = system_path
-        return _ffmpeg_path
 
     # Step 4: an ffmpeg that crashed on the MPEG-TS check can still do other
     # work (DRM decryption reads MP4), so use it rather than none.
