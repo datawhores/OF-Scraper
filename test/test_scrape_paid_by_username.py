@@ -489,3 +489,60 @@ def test_the_creator_list_has_each_account_once(monkeypatch, quiet):
     authors = asyncio.run(paid.scrape_paid_authors(object()))
 
     assert [a["id"] for a in authors] == [11, 22, 33]
+
+
+# --- second review ---
+
+
+@pytest.mark.parametrize(
+    "usernames, expected",
+    [
+        (["alice", "all"], ["alice", "all"]),  # a creator named "all"
+        (["all"], ["all"]),
+    ],
+)
+def test_only_capital_all_means_every_creator(monkeypatch, usernames, expected):
+    _with_usernames(monkeypatch, usernames)
+    assert paid.paid_usernames() == expected
+
+
+@pytest.mark.parametrize(
+    "authors",
+    [
+        # either order in the response
+        [{"id": 42, "username": "alice"}, {"id": 7, "username": "42"}],
+        [{"id": 7, "username": "42"}, {"id": 42, "username": "alice"}],
+    ],
+)
+def test_a_number_is_an_account_id_before_a_username(authors):
+    matched, missing = paid.match_paid_authors(["42"], authors)
+    assert [a["id"] for a in matched] == [42]
+    assert missing == []
+
+
+def test_a_number_that_is_no_account_id_can_still_be_a_username():
+    matched, _ = paid.match_paid_authors(["42"], [{"id": 7, "username": "42"}])
+    assert [a["id"] for a in matched] == [7]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [{}, {"error": {"code": 0, "message": "something"}}, {"list": None}, {"list": {"a": 1}}],
+)
+def test_a_page_without_a_list_is_a_failed_read(no_progress, quiet, monkeypatch, page):
+    monkeypatch.setattr(paid.log, "traceback_", lambda *a, **k: None, raising=False)
+    import ofscraper.data.api.common.offset_pages as offset_pages
+
+    monkeypatch.setattr(offset_pages.log, "traceback_", lambda *a, **k: None, raising=False)
+    c, _ = _client({0: (200, page)})
+    assert asyncio.run(paid.scrape_paid_authors(c)) is None
+    assert quiet == [
+        "Couldn't read the creators you bought from "
+        "(ValueError: creator list page without a list)"
+    ]
+
+
+def test_an_empty_list_is_an_empty_list(no_progress, quiet):
+    c, _ = _client({0: (200, {"list": [], "hasMore": False})})
+    assert asyncio.run(paid.scrape_paid_authors(c)) == []
+    assert quiet == []

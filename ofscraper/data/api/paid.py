@@ -91,7 +91,9 @@ def paid_usernames():
     if isinstance(raw, str):
         raw = [raw]
     names = list(dict.fromkeys(str(u).strip() for u in (raw or []) if str(u).strip()))
-    if not names or any(name.upper() == "ALL" for name in names):
+    # the option keeps ALL in capitals and lowercases every name, so "all"
+    # is a creator's username, as everywhere else
+    if not names or "ALL" in names:
         return None
     return names
 
@@ -184,7 +186,7 @@ async def scrape_paid_authors(c):
         end,
         lambda offset: of_env.getattr("purchased_authorsEP").format(offset),
         lambda offset: f"creators bought from offset -> {offset}",
-        items=lambda data: data.get("list") or [],
+        items=_authors_page,
     ):
         authors.extend(a for a in page if isinstance(a, dict) and a.get("id") is not None)
     # once per account, in case pages overlap
@@ -231,21 +233,33 @@ def paid_authors_table(authors):
     return table
 
 
+def _authors_page(data):
+    """A creator list page's creators. A response without its ``list``
+    raises, so paging stops as a failed read rather than as the end."""
+    page = data.get("list")
+    if not isinstance(page, list):
+        raise ValueError("creator list page without a list")
+    return page
+
+
 def author_label(author):
     return author.get("username") or f"account {author.get('id')}"
 
 
 def match_paid_authors(names, authors):
     """The creators the --username ``names`` name, by username in any case
-    or by account id, and the names that match none."""
-    by_key = {}
+    or by account id, and the names that match none. A name of digits is
+    an account id first, as profile lookups take it, then a username."""
+    by_id, by_username = {}, {}
     for author in authors:
+        by_id.setdefault(str(author["id"]), author)
         if author.get("username"):
-            by_key.setdefault(username_key(author["username"]), author)
-        by_key.setdefault(str(author["id"]), author)
+            by_username.setdefault(username_key(author["username"]), author)
     matched, missing = {}, []
     for name in names:
-        author = by_key.get(username_key(name)) or by_key.get(str(name).strip())
+        name = str(name).strip()
+        by_name = by_username.get(username_key(name))
+        author = (by_id.get(name) or by_name) if name.isdigit() else by_name
         if author is None:
             missing.append(name)
         else:
