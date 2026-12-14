@@ -290,6 +290,10 @@ def merged_settings():
     # --- CLI Overrides ---
     merged.text = args.text or args.text_only
     merged.text_only = args.text_only
+    # --nfo turns it on for one run; download_options.nfo for every run
+    merged.nfo = bool(getattr(args, "nfo", False)) or str(
+        config_data.get_nfo()
+    ).strip().lower() in ("true", "1")
 
     if args.redownload:
         merged.force_all = True

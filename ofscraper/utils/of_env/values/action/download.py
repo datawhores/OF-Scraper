@@ -128,4 +128,7 @@ def load_download_config():
     config["PHOTO_PREVIEW_FALLBACK"] = os.getenv(
         "OFSC_PHOTO_PREVIEW_FALLBACK", "True"
     ).lower() in ("true", "1")
+    # NFO: Default for `download_options.nfo` (writes an .nfo file next to each downloaded video, for Jellyfin, Kodi and Emby).
+    # Default: False
+    config["NFO"] = os.getenv("OFSC_NFO", "False").lower() in ("true", "1")
     return config

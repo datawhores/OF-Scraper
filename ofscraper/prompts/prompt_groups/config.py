@@ -71,6 +71,7 @@ def funct(prompt_):
     auto_resume: toggle for resuming downloads
     verify_all_integrity: checks video integrity for all downloads, protected are always checked
     photo_preview_fallback: saves a photo's preview when its full-size file is empty
+    nfo: writes an .nfo file next to each downloaded video, for Jellyfin, Kodi and Emby
     system_free_min: stops downloads when bypass
     -----------------------------------
     [Binary Options]
@@ -208,6 +209,14 @@ Enter 0 to disable
                 "message": "Save a photo's preview when its full-size file is empty?",
                 "option_instruction": "Some old OnlyFans photos have an empty full-size file. This saves OnlyFans' smaller preview instead, named with _preview.",
                 "default": data.get_photo_preview_fallback(),
+                "choices": [Choice(True, "Yes"), Choice(False, "No")],
+            },
+            {
+                "type": "list",
+                "name": "nfo",
+                "message": "Write an .nfo file next to each downloaded video?",
+                "option_instruction": "Saves the caption, date and creator in a file Jellyfin, Kodi and Emby read, so the caption shows in your library and can be searched. The same as --nfo on every run.",
+                "default": data.get_nfo(),
                 "choices": [Choice(True, "Yes"), Choice(False, "No")],
             },
         ],
