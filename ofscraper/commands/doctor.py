@@ -969,6 +969,26 @@ def run_online(report, config=None, profile=None, site=None, settings=None):
     check_stash(report)
 
 
+def check_ssl(config, report):
+    """advanced_options.ssl_verify, read as a run reads it
+    (SessionManager._get_ssl_context): a value it doesn't know is used as
+    custom without a word, so a typo such as "flase" leaves checks on."""
+    import ofscraper.utils.config.data as data
+    from ofscraper.managers.sessionmanager.sessionmanager import SSL_VERIFY_OFF
+
+    value = _get(data.get_ssl_verify, config)
+    mode = str(value).lower()
+    if mode in SSL_VERIFY_OFF:
+        report.add(PASS, "ssl_verify", "off: certificates aren't checked")
+    elif mode in ("custom", "default"):
+        report.add(PASS, "ssl_verify", mode)
+    else:
+        report.add(WARN, "ssl_verify",
+                   f"{value!r} isn't custom, default or false, so it's used as custom."
+                   " Set advanced_options.ssl_verify to one of them, or choose it in"
+                   " the config menu: Advanced Options, Choose SSL Validation Mode")
+
+
 def run(config=None, profile=None, site=None, online=False):
     """Every offline check, and with online the ones that connect; the Report."""
     import ofscraper.sites as sites
@@ -985,6 +1005,7 @@ def run(config=None, profile=None, site=None, online=False):
     check_ffprobe(ffmpeg_path, report)
     check_keys(settings, site, report, folder)
     check_folders(settings, report)
+    check_ssl(settings, report)
     check_database(report)
     if online:
         run_online(report, config, profile, site, settings)
