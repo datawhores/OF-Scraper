@@ -63,17 +63,18 @@ def is_empty_failure(ele):
     )
 
 
-def find_twin(ele, run_media, downloaded_ids):
+def find_twin(ele, run_by_post, downloaded_ids):
     """The media id of a downloaded copy of ``ele`` in the same post, or None.
 
-    ``run_media`` are this run's media; ``downloaded_ids`` the creator's
+    ``run_by_post`` are this run's media by post id (see by_post);
+    ``downloaded_ids`` the creator's
     media ids the database has as downloaded, for a twin an earlier run
     downloaded (as strings, permanent skips left out: a skipped empty copy
     isn't a download)."""
     name = upload_name(ele)
     if not name:
         return None
-    this_run = {str(m.id): m for m in run_media if m.post_id == ele.post_id}
+    this_run = {str(m.id): m for m in run_by_post.get(ele.post_id, ())}
     candidates = dict(this_run)
     for m in ele.post.all_media:
         candidates.setdefault(str(m.id), m)
@@ -85,6 +86,15 @@ def find_twin(ele, run_media, downloaded_ids):
         if media_id in downloaded_ids:
             return media_id
     return None
+
+
+def by_post(medialist):
+    """The run's media by post id: each empty copy looks up its own post's
+    instead of going through the whole run."""
+    found = {}
+    for m in medialist:
+        found.setdefault(m.post_id, []).append(m)
+    return found
 
 
 def _downloaded_ids(model_id, username):
@@ -114,9 +124,10 @@ async def settle(medialist, username, model_id, on_result=None):
     if not empties:
         return []
     downloaded = await asyncio.to_thread(_downloaded_ids, model_id, username)
+    run_by_post = by_post(medialist)
     settled = []
     for ele in empties:
-        twin = find_twin(ele, medialist, downloaded)
+        twin = find_twin(ele, run_by_post, downloaded)
         if twin is None:
             continue
         try:
