@@ -399,7 +399,9 @@ def list_paid_creators():
     if authors is None:
         # scrape_paid_authors has said why
         raise SystemExit(exit_status.ERROR)
-    console.get_shared_console().print(paid.paid_authors_table(authors))
+    # the table is the whole output: get_console() still prints with
+    # --no-rich or a low --output, which quiet the shared console
+    console.get_console().print(paid.paid_authors_table(authors))
 
 
 def scrapper():

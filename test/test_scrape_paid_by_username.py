@@ -355,7 +355,7 @@ def lister(monkeypatch):
     monkeypatch.setattr(scraper, "check_auth", lambda: auth.append(True))
     monkeypatch.setattr(
         scraper.console,
-        "get_shared_console",
+        "get_console",
         lambda: SimpleNamespace(print=lambda table: printed.append(table)),
     )
     monkeypatch.setattr(scraper.sites, "supports_scrape_paid", lambda: True)
@@ -377,6 +377,34 @@ def test_list_paid_creators_prints_the_table_and_runs_nothing_else(lister, monke
 
     assert auth == [True]
     assert len(printed) == 1 and printed[0].row_count == 3
+
+
+@pytest.mark.parametrize(
+    "no_rich, output_level",
+    [(True, "NORMAL"), (False, "LOW"), (False, "PROMPT"), (False, "NORMAL")],
+)
+def test_list_paid_creators_prints_with_low_output(monkeypatch, capsys, no_rich, output_level):
+    # the table is the command's whole output: --no-rich and a low --output
+    # quiet the shared console, and must not hide it
+    import ofscraper.commands.scraper.scraper as scraper
+
+    # fresh consoles: an earlier test can leave the cached shared console quiet
+    monkeypatch.setattr(scraper.console, "shared_console", None)
+    monkeypatch.setattr(scraper.console, "other_console", None)
+    monkeypatch.setattr(scraper, "check_auth", lambda: None)
+    monkeypatch.setattr(scraper.sites, "supports_scrape_paid", lambda: True)
+    monkeypatch.setattr(paid, "get_paid_authors", lambda: AUTHORS)
+    monkeypatch.setattr(
+        settings,
+        "get_args",
+        lambda: SimpleNamespace(no_rich=no_rich, output_level=output_level),
+    )
+
+    scraper.list_paid_creators()
+
+    out = capsys.readouterr().out
+    assert "Creators you bought from (3)" in out
+    assert "bobby_b" in out
 
 
 def test_list_paid_creators_fails_when_the_list_cant_be_read(lister, monkeypatch):
