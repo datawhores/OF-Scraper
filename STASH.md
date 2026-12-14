@@ -12,6 +12,8 @@
 
 ## Quick Start
 
+Passing your profile's `.data` folder syncs **all creators in that profile at once**—this is the easiest way to do your initial sync (and future full syncs).
+
 1. **Start Stash** and make sure it has scanned your download folders.
    *(Or add `--scan` in Step 3 to have Stash scan them automatically before syncing.)*
 2. **Run a dry-run preview** to check what would be updated:
@@ -30,12 +32,6 @@
 ---
 
 ## Common Setups
-
-### Syncing a single creator
-Instead of the whole `.data` folder, pass that creator's `user_data.db` file directly:
-```sh
-ofscraper stash_sync "<profile>/.data/some_creator/user_data.db" --apply
-```
 
 ### If your Stash server has a password
 Grab your API key in Stash under **Settings → Security → API Key**, then pass it with `--api-key` (or set the `STASH_API_KEY` environment variable):
@@ -59,6 +55,12 @@ ofscraper stash_sync "<profile>/.data" --apply --path-map "D:\OnlyFans=/data"
 Add `--scan` alongside `--apply` to tell Stash to scan your download folders and wait for the scan to finish before syncing metadata:
 ```sh
 ofscraper stash_sync "<profile>/.data" --apply --scan
+```
+
+### Syncing just one creator
+If you only want to sync a single creator instead of everyone in your profile, pass that creator's `user_data.db` file directly:
+```sh
+ofscraper stash_sync "<profile>/.data/some_creator/user_data.db" --apply
 ```
 
 ---
