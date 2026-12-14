@@ -6,7 +6,8 @@ storage (its storage key is often d41d8cd98f00b204e9800998ecf8427e, the MD5
 of nothing), which the CDN answers with 200 and no body. The empty copy
 can't download, but the photo does, through its twin, so the run counts the
 empty copy as skipped instead of failed. A photo with no working copy stays
-failed, unless download_options.photo_preview_fallback saves its preview.
+failed, unless download_options.photo_preview_fallback (on by default)
+saves its preview.
 
 Found and fixed by cjb900 in the GUI patch (v540, v541).
 
@@ -32,7 +33,9 @@ import ofscraper.classes.placeholder as placeholder
 import ofscraper.commands.scraper.actions.download.download as download
 import ofscraper.commands.scraper.actions.download.run as run
 import ofscraper.db.operations as operations
+import ofscraper.utils.config.data as config_data
 import ofscraper.utils.events as events
+import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 from ofscraper.classes.of.posts import Post
 from ofscraper.commands.scraper.actions.download import stop
@@ -70,6 +73,7 @@ def post(post_id, *media):
 @pytest.fixture
 def env(monkeypatch, tmp_path):
     real = settings.get_settings()
+    # the preview fallback is on by default; tests of it turn it on here
     stub = SimpleNamespace(
         **{**dict(real), "text": False, "text_only": False, "photo_preview_fallback": False}
     )
@@ -348,7 +352,7 @@ def test_the_preview_is_saved_when_the_setting_is_on(env, caplog):
     assert ele.filename == "22222222-IMG-0002_preview"
     assert results[-1] == (6001, "downloaded")
     assert rows(env)[6001] == (True, False)
-    assert "saved its preview instead" in caplog.text
+    assert "saved its smaller preview instead" in caplog.text
 
 
 def test_no_preview_without_the_setting(env):
@@ -360,48 +364,40 @@ def test_no_preview_without_the_setting(env):
     assert len(env.fetched) == 1
 
 
-HINT = "set download_options.photo_preview_fallback to true"
+def test_the_preview_fallback_is_on_by_default():
+    with of_env.builtin_defaults():
+        assert config_data.get_photo_preview_fallback(config={}) is True
 
 
-def test_without_the_setting_a_photo_with_a_preview_gets_a_hint(env, caplog):
-    p = gone_post(env)
-
-    with caplog.at_level(logging.INFO, logger="shared"):
-        go(env, [p])
-
-    hints = [r.getMessage() for r in caplog.records if HINT in r.getMessage()]
-    assert hints == [
-        "1 photo has no full-size file on OnlyFans; "
-        "set download_options.photo_preview_fallback to true to save its smaller preview instead"
-    ]
-
-
-def test_no_hint_for_a_photo_with_no_preview(env, caplog):
-    p = gone_post(env, preview=False)
-
-    with caplog.at_level(logging.INFO, logger="shared"):
-        go(env, [p])
-
-    assert HINT not in caplog.text
-
-
-def test_no_hint_for_an_empty_copy_with_a_twin(env, caplog):
-    p = twins_post(env)
-
-    with caplog.at_level(logging.INFO, logger="shared"):
-        go(env, [p])
-
-    assert HINT not in caplog.text
-
-
-def test_no_hint_with_the_setting_on(env, caplog):
+def test_a_saved_preview_is_logged(env, caplog):
     env.stub.photo_preview_fallback = True
     p = gone_post(env)
 
     with caplog.at_level(logging.INFO, logger="shared"):
         go(env, [p])
 
-    assert HINT not in caplog.text
+    warnings = [
+        r.getMessage() for r in caplog.records if r.levelno == logging.WARNING
+    ]
+    assert warnings == [
+        "Media 6001 in post 600: OnlyFans has no full-size file for this photo; "
+        "saved its smaller preview instead (22222222-IMG-0002_preview)"
+    ]
+    assert (
+        "1 photo saved from its preview; set download_options.photo_preview_fallback "
+        "to false to leave such photos failed instead"
+    ) in caplog.text
+
+
+def test_nothing_is_logged_without_a_saved_preview(env, caplog):
+    env.stub.photo_preview_fallback = True
+    p = gone_post(env, preview=False)
+
+    with caplog.at_level(logging.INFO, logger="shared"):
+        go(env, [p])
+
+    assert "saved its smaller preview" not in caplog.text
+    assert "saved from" not in caplog.text
 
 
 def test_a_photo_with_no_preview_stays_failed(env):

@@ -124,8 +124,8 @@ def load_download_config():
         "OFSC_VERIFY_ALL_INTEGRITY", "False"
     ).lower() in ("true", "1")
     # PHOTO_PREVIEW_FALLBACK: Default for `download_options.photo_preview_fallback` (saves OnlyFans' smaller preview of a photo whose full-size file is empty).
-    # Default: False
+    # Default: True
     config["PHOTO_PREVIEW_FALLBACK"] = os.getenv(
-        "OFSC_PHOTO_PREVIEW_FALLBACK", "False"
+        "OFSC_PHOTO_PREVIEW_FALLBACK", "True"
     ).lower() in ("true", "1")
     return config

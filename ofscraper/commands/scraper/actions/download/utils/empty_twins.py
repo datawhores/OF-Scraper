@@ -11,9 +11,10 @@ After a creator's downloads, such a failure whose twin in the same post is
 downloaded (in this run or an earlier one) counts as skipped, not failed,
 and is saved as a permanent skip, so later runs leave it out
 (--retry-permanent-skips tries it again). Without a downloaded twin, the
-photo's full-size file is gone and it stays failed, unless
-download_options.photo_preview_fallback is on: then OnlyFans' smaller
-preview of it is saved, named as the full-size file plus "_preview".
+photo's full-size file is gone: OnlyFans' smaller preview of it is saved
+instead, named as the full-size file plus "_preview", and the log says so
+(download_options.photo_preview_fallback, on by default; with it off, or
+with no preview, the photo stays failed).
 
 Found and first fixed by cjb900 in the GUI patch (v540 and v541).
 """
@@ -150,29 +151,12 @@ async def settle(medialist, username, model_id, on_result=None):
     return settled
 
 
-def _hint_previews(medialist):
-    """With photo_preview_fallback off, name the setting once when photos
-    still failed with an empty reply have a preview it would save."""
-    count = sum(
-        1
-        for e in medialist
-        if is_empty_failure(e) and e.preview_url and e.preview_url != e.url
-    )
-    if count:
-        log.info(
-            f"{count} {'photo has' if count == 1 else 'photos have'} no full-size "
-            "file on OnlyFans; set download_options.photo_preview_fallback to true "
-            f"to save {'its' if count == 1 else 'their'} smaller preview instead"
-        )
-
-
 async def save_previews(c, medialist, username, model_id, download, on_result=None):
-    """With photo_preview_fallback on, download OnlyFans' preview of each
-    photo still failed with an empty reply (one without a downloaded twin).
-    ``download`` is run.download. Returns the media saved this way. With the
-    setting off, says how many of them have a preview it could save."""
-    if not getattr(settings.get_settings(), "photo_preview_fallback", False):
-        _hint_previews(medialist)
+    """With photo_preview_fallback on (the default), download OnlyFans'
+    preview of each photo still failed with an empty reply (one without a
+    downloaded twin). ``download`` is run.download. Returns the media saved
+    this way."""
+    if not getattr(settings.get_settings(), "photo_preview_fallback", True):
         return []
     saved = []
     for ele in [e for e in medialist if is_empty_failure(e)]:
@@ -196,10 +180,17 @@ async def save_previews(c, medialist, username, model_id, download, on_result=No
         common_globals.photo_count += 1
         common_globals.total_bytes_downloaded += size or 0
         ele.mark_download_succeeded()
-        log.info(
+        log.warning(
             f"Media {ele.id} in post {ele.post_id}: OnlyFans has no full-size file "
-            f"for this photo; saved its preview instead ({ele.filename})"
+            f"for this photo; saved its smaller preview instead ({ele.filename})"
         )
         await _finished(ele, username, "downloaded", None, on_result)
         saved.append(ele)
+    if saved:
+        log.info(
+            f"{len(saved)} {'photo' if len(saved) == 1 else 'photos'} saved from "
+            f"{'its' if len(saved) == 1 else 'their'} preview; set "
+            "download_options.photo_preview_fallback to false to leave such "
+            "photos failed instead"
+        )
     return saved
