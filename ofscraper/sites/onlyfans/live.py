@@ -240,6 +240,16 @@ async def _lookup_due_names(c, names, excluded, has_filters: bool, cache: dict, 
 _ALL = "the creator list"
 
 
+def _emit_backoffs(cache: dict, *more_caches) -> None:
+    """Show the -u names OnlyFans' lookups miss in the TUI's All filter."""
+    sources = [
+        (c.get("misses") or {}, c.get("poll", 0)) for c in (cache, *more_caches) if c
+    ]
+    shared.emit_lookup_backoffs(
+        "onlyfans", sources, cache.setdefault("_backoff_shown", set()), skip=(_ALL,)
+    )
+
+
 async def _update_targets(
     c,
     cache: dict,
@@ -452,6 +462,7 @@ async def get_online_streams(c, checks=None) -> list:
             c, extra_cache, extra, excluded, False, False, True
         )
         extra_targets = extra_cache.get("targets") or {}
+        _emit_backoffs(cache, extra_cache)
         seen_ids = {str(x["accountId"]) for x in live}
         to_check = [t for t in extra_targets.values() if str(t["accountId"]) not in seen_ids]
         if to_check:
@@ -475,7 +486,11 @@ async def get_online_streams(c, checks=None) -> list:
     # a cache with no signature yet holds nothing from another choice of
     # creators, so only a changed signature empties it
     if cache.get("_sig", sig) != sig:
+        # the names shown as missing stay known, so their rows are cleared
+        shown = cache.get("_backoff_shown")
         cache.clear()
+        if shown is not None:
+            cache["_backoff_shown"] = shown
     cache["_sig"] = sig
 
     # Batch subscription path:
@@ -502,6 +517,7 @@ async def get_online_streams(c, checks=None) -> list:
     merged_targets = shared.emit_targets(
         "onlyfans", targets.values(), extra_targets.values(), excluded=excluded
     )
+    _emit_backoffs(cache, extra_cache)
     combined_targets = {
         t["accountId"]: t for t in merged_targets if t.get("accountId") is not None
     }

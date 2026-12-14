@@ -2280,3 +2280,96 @@ def test_live_without_the_tui_does_not_look_up_followed_creators(monkeypatch, fa
 
     assert calls["following"] == 0
     assert calls["by_username"] == calls["by_id"] == []
+
+
+def _lookup_lifecycle_run(monkeypatch, fansly_settings, polls, on_poll=None):
+    """A --live --live-watch run with -u creator_a,ghost where ghost is never
+    found. Returns the -u lookups per poll and the backoff events."""
+    from ofscraper.sites.fansly import api as fansly_api
+    import ofscraper.utils.events as of_events
+    import ofscraper.utils.me as me_util
+
+    fansly_settings(live_watch=True, usernames=("creator_a", "ghost"), username_search=None)
+    lookups = {}
+    events = []
+    count = 0
+    stop = asyncio.Event()
+    watchers = []
+
+    async def fake_by_username(c, usernames):
+        lookups.setdefault(count, []).append(sorted(usernames))
+        return []
+
+    async def fake_following_ids(c, user_id):
+        return [CREATOR_A[0]]
+
+    monkeypatch.setattr(me_util, "get_id", lambda: "999", raising=False)
+    monkeypatch.setattr(fansly_api, "accounts_by_username", fake_by_username)
+    monkeypatch.setattr(fansly_api, "following_ids", fake_following_ids)
+
+    def online(url):
+        nonlocal count
+        count += 1
+        if on_poll:
+            on_poll(count, watchers[0])
+        if count >= polls:
+            stop.set()
+        return online_response(CREATOR_A)
+
+    install_session(monkeypatch, FakeClient({live_api.ONLINE_URL: online}))
+
+    class FastWatcher(live.LiveWatcher):
+        def __init__(self, fetch_online, record, **kwargs):
+            # keeps the watchlist run() gives it (-u names, Following)
+            scope = {k: kwargs[k] for k in ("site", "include_following",
+                                            "extra_usernames", "excluded_usernames") if k in kwargs}
+            super().__init__(fetch_online, record, max_concurrent=2, interval=0.01,
+                             jitter=0, once=False, **scope)
+            watchers.append(self)
+
+    def on_live_poll(state=None, **kw):
+        if state == "backoff":
+            events.append((count, kw))
+
+    monkeypatch.setattr(live, "LiveWatcher", FastWatcher)
+    of_events.subscribe("live_poll", on_live_poll)
+    try:
+        asyncio.run(asyncio.wait_for(live.run(watch=True, stop=stop), timeout=10))
+    finally:
+        of_events.unsubscribe("live_poll", on_live_poll)
+    return lookups, events
+
+
+def test_a_missing_name_is_looked_up_once_a_poll_and_stays_backed_off(monkeypatch, fansly_settings):
+    lookups, events = _lookup_lifecycle_run(monkeypatch, fansly_settings, polls=11)
+
+    # looked up once on each of the first 3 polls, then on the 10th only
+    assert lookups == {1: [["ghost"]], 2: [["ghost"]], 3: [["ghost"]], 10: [["ghost"]]}
+    ghost = {poll: next(b for b in kw["lookup_backoffs"] if b["name"] == "ghost")
+             for poll, kw in events}
+    assert [ghost[p]["misses"] for p in (1, 2, 3, 9, 10)] == [1, 2, 3, 3, 4]
+    # backed off from the 3rd miss on, the retry poll included
+    assert all(ghost[p]["backed_off"] is (ghost[p]["misses"] >= 3) for p in ghost)
+
+
+def test_a_removed_missing_name_is_cleared_from_the_lookup_rows(monkeypatch, fansly_settings):
+    def remove_ghost(poll, watcher):
+        if poll == 3:
+            watcher.remove_username("ghost")
+
+    _, events = _lookup_lifecycle_run(monkeypatch, fansly_settings, polls=5, on_poll=remove_ghost)
+
+    assert any("ghost" in kw.get("cleared_lookups", ()) for _, kw in events)
+    last = events[-1][1]
+    assert all(b["name"] != "ghost" for b in last["lookup_backoffs"])
+
+
+def test_adding_a_backed_off_name_again_looks_it_up_at_once(monkeypatch, fansly_settings):
+    def readd_ghost(poll, watcher):
+        if poll == 4:
+            watcher.add_usernames(["ghost"])
+
+    lookups, _ = _lookup_lifecycle_run(monkeypatch, fansly_settings, polls=6, on_poll=readd_ghost)
+
+    # added during poll 4: looked up on the next poll, not left until the 10th
+    assert 5 in lookups

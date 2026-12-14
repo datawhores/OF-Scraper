@@ -232,6 +232,8 @@ class LiveWatcher:
         self._last_online = {}
         self._wake = None
         self._force_poll = False
+        # names added again: their lookup misses are forgotten on the next poll
+        self.readded = set()
 
     def effective_scope(self, opts: dict):
         """Return ``(include_following, extra_names, active_usernames, excluded)``
@@ -394,6 +396,7 @@ class LiveWatcher:
                 continue
             self.extra_usernames.add(clean)
             self.excluded_usernames.discard(clean)
+            self.readded.add(clean)
             # the accounts the typed text stands for: the stopped creators it
             # names (by account id, or by the name they were last live under)
             # and the removed creators whose account id it is
@@ -418,6 +421,11 @@ class LiveWatcher:
                     # check again as soon as it has, not on the next interval
                     self._pending_resume.add(key_str)
         self.request_poll()
+
+    def take_readded(self) -> set:
+        """The names added since the last call, whose lookups start afresh."""
+        names, self.readded = self.readded, set()
+        return names
 
     def remove_username(self, username: str, account_id=None):
         if self.extra_usernames is None:
@@ -733,6 +741,54 @@ def count_misses(misses: dict, tried, missing) -> None:
         misses[name] = misses.get(name, 0) + 1
         if misses[name] == 3:
             log.warning(f"Still can't look up {name} for livestreams; trying again every 10th check")
+
+
+LOOKUP_RETRY_PERIOD = 10
+
+
+def prune_misses(misses: dict, active, keep=()) -> None:
+    """Forget the misses of names no longer looked up (removed, excluded or
+    found live another way), so their lookup rows go too."""
+    wanted = {str(n).lower() for n in active or ()} | set(keep)
+    for name in [n for n in misses if n not in wanted]:
+        del misses[name]
+
+
+def emit_lookup_backoffs(site: str, sources, shown: set, skip=()) -> None:
+    """Emit ``live_poll`` (``state='backoff'``) with every name a lookup
+    missed, from ``sources`` of ``(misses, poll)``, and the names shown
+    before that aren't missed any more. ``shown`` is kept between calls."""
+    current, keys = [], set()
+    polls = [0]
+    for misses, poll in sources:
+        polls.append(int(poll or 0))
+        for name, count in sorted((misses or {}).items()):
+            if name in skip or count <= 0:
+                continue
+            keys.add(name)
+            current.append(
+                {
+                    "name": name,
+                    "misses": count,
+                    "poll": int(poll or 0),
+                    "period": LOOKUP_RETRY_PERIOD,
+                    # from the 3rd miss on: lookup_due() lets one through on
+                    # every 10th poll, which doesn't end the backoff
+                    "backed_off": count >= 3,
+                }
+            )
+    cleared = sorted(shown - keys)
+    shown.clear()
+    shown.update(keys)
+    if current or cleared:
+        events.emit_sync(
+            "live_poll",
+            state="backoff",
+            site=site,
+            poll=max(polls),
+            lookup_backoffs=current,
+            cleared_lookups=cleared,
+        )
 
 
 def _resolve_live_jitter(s) -> float:

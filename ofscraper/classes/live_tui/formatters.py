@@ -21,8 +21,11 @@ STATUS_ORDER = {
     "online": 5,
     "stopped": 6,
     "failed": 7,
-    "ended": 8,
-    "offline": 9,
+    # after failed: not a stream, a name the lookups can't find
+    "backoff": 8,
+    "missing": 8,
+    "ended": 9,
+    "offline": 10,
 }
 
 STATUS_STYLE = {
@@ -36,6 +39,8 @@ STATUS_STYLE = {
     "stopped": ("●", "STOPPED (LIVE)", "bold violet"),
     "ended": ("■", "ENDED", "dim white"),
     "failed": ("✕", "FAILED", "bold red"),
+    "backoff": ("⏳", "BACKOFF", "bold dark_orange"),
+    "missing": ("?", "MISSING", "bold yellow"),
     "offline": ("○", "MONITORING", "dim white"),
 }
 
@@ -153,7 +158,12 @@ def format_cells(
     return {
         "act_toggle": toggle_cell,
         "act_remove": Text("[Remove]", style="bold red"),
-        "act_folder": Text("[Folder]", style="bold cyan"),
+        # a name the lookups can't find has no recordings to open
+        "act_folder": (
+            Text("—", style="dim white")
+            if entry.status in {"backoff", "missing"}
+            else Text("[Folder]", style="bold cyan")
+        ),
         "status": Text(f"{dot} [{badge}]", style=badge_style),
         "username": Text(entry.username, style="bold medium_spring_green"),
         "site": Text(entry.site, style="bold deep_sky_blue1"),

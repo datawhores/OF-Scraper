@@ -956,6 +956,7 @@ def test_monitored_count_includes_recording_ended_and_failed_excludes_stopped():
 
     # every creator still watched: only a stopped (or stopping) one isn't
     assert store.monitored_count() == 6
+    assert store.should_show(store.streams["fansly:8"], "online") is True
 
 
 def test_monitoring_and_ended_badges_have_distinct_glyphs():
@@ -971,6 +972,22 @@ def test_monitoring_and_ended_badges_have_distinct_glyphs():
     end_cell = format_cells(ended, 1000.0, chat_enabled=False)["status"].plain
     assert "[MONITORING]" in mon_cell and "○" in mon_cell
     assert "[ENDED]" in end_cell and "■" in end_cell
+
+
+def test_app_handle_poll_updates_lookup_backoffs_without_error_state(tui_env):
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test():
+            app._filter_mode = "all"
+            app._handle_poll({
+                "state": "backoff",
+                "site": "fansly",
+                "poll": 3,
+                "lookup_backoffs": [{"name": "ghost_user", "misses": 3, "poll": 3, "period": 10}],
+            })
+            assert app._poll_state != "error"
+            assert app._poll_count == 0
+            assert any(r.username == "ghost_user" and r.status == "backoff" for r in app._visible_entries())
 
 
 # ------------------------------------------------------------------ review follow-ups
@@ -1058,6 +1075,46 @@ def test_a_u_name_given_with_all_is_kept_after_following_is_turned_off(tui_env, 
     asyncio.run(run())
 
 
+def test_lookup_backoff_monitored_and_all_filter():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.streams["fansly:1"] = StreamRowState(
+        key="fansly:1", site="Fansly", account_id="1", username="failed_user", status="failed"
+    )
+    store.set_lookup_backoff("fansly", "missing_user", misses=3, poll=3, period=10)
+
+    # 1 failed stream is monitored; lookup backoffs are excluded from monitored_count()
+    assert store.monitored_count() == 1
+
+    backoff_row = store.lookup_backoff_rows()[0]
+    assert store.should_show(backoff_row, "online") is False
+    assert store.should_show(backoff_row, "recording") is False
+    assert store.should_show(backoff_row, "all") is True
+    assert store.should_show(backoff_row, "all", "missing") is True
+    assert store.should_show(backoff_row, "all", "other") is False
+
+    store.clear_lookup_backoff("fansly", "missing_user")
+    assert store.monitored_count() == 1
+
+
+def test_lookup_missing_then_backoff_status_transition():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.set_lookup_backoff("fansly", "dda", misses=1, poll=1, period=10, backed_off=False)
+    missing_row = store.lookup_backoff_rows()[0]
+    assert missing_row.status == "missing"
+    assert store.should_show(missing_row, "online") is False
+    assert store.should_show(missing_row, "recording") is False
+    assert store.should_show(missing_row, "all") is True
+
+    store.set_lookup_backoff("fansly", "dda", misses=3, poll=3, period=10, backed_off=True)
+    backoff_row = store.lookup_backoff_rows()[0]
+    assert backoff_row.status == "backoff"
+    assert store.should_show(backoff_row, "all") is True
+
+
 def test_toggling_following_updates_the_monitored_count_at_once(tui_env):
     async def run():
         app = LiveStreamApp(watch=True, runner=_idle_runner)
@@ -1077,6 +1134,77 @@ def test_toggling_following_updates_the_monitored_count_at_once(tui_env):
             app.action_toggle_following()
 
             assert "Monitored: 0" in str(app.query_one("#telemetry_mid", Static).render())
+            if app._live_thread:
+                app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("via", ["targets", "poll", "stream"])
+def test_a_creator_that_turns_up_clears_its_lookup_row(via):
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.set_lookup_backoff("fansly", "@Late_Creator", misses=3, poll=3)
+    if via == "targets":
+        store.apply_targets("fansly", [{"accountId": "9", "username": "late_creator"}])
+    elif via == "poll":
+        store.apply_poll_ok("fansly", [{"accountId": "9", "username": "newname", "looked_up_as": ["late_creator"]}])
+    else:
+        store.apply_stream_event("fansly", {"username": "late_creator", "account_id": "9", "status": "recording"})
+
+    assert store.lookup_backoff_rows() == []
+
+
+def test_lookup_rows_sort_after_failed_and_by_name():
+    from ofscraper.classes.live_tui.formatters import sort_key_for_entry
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    failed = StreamRowState(key="fansly:1", site="Fansly", account_id="1", username="zed", status="failed")
+    store.set_lookup_backoff("fansly", "bravo", misses=3, poll=3)
+    store.set_lookup_backoff("fansly", "alpha", misses=1, poll=1, backed_off=False)
+    first = store.lookup_backoff_rows()
+    rows = sorted([*first, failed], key=lambda r: sort_key_for_entry(r, "status", 0.0))
+    # built again on every table rebuild: the order mustn't follow build time
+    again = sorted([*reversed(store.lookup_backoff_rows()), failed],
+                   key=lambda r: sort_key_for_entry(r, "status", 0.0))
+
+    assert [r.username for r in rows] == ["zed", "alpha", "bravo"]
+    assert [r.username for r in again] == ["zed", "alpha", "bravo"]
+
+
+def test_a_lookup_row_has_no_folder_button():
+    from ofscraper.classes.live_tui.formatters import format_cells
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.set_lookup_backoff("fansly", "ghost_user", misses=3, poll=3)
+    cells = format_cells(store.lookup_backoff_rows()[0], 0.0, chat_enabled=False)
+
+    assert cells["act_folder"].plain == "—"
+    assert cells["act_remove"].plain == "[Remove]"
+
+
+def test_removing_a_lookup_row_stops_watching_the_name(tui_env):
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test() as pilot:
+            app._watcher = SimpleNamespace(remove_username=MagicMock())
+            app._watcher_loop = asyncio.get_running_loop()
+            app._filter_mode = "all"
+            app._handle_poll({
+                "state": "backoff", "site": "fansly", "poll": 3,
+                "lookup_backoffs": [{"name": "ghost_user", "misses": 3, "poll": 3, "backed_off": True}],
+            })
+            entry = app._store.get("fansly:backoff:ghost_user")
+            assert entry is not None
+
+            app._remove_entry(entry)
+            await pilot.pause()
+
+            assert app._store.lookup_backoff_rows() == []
+            app._watcher.remove_username.assert_called_once_with("ghost_user", None)
             if app._live_thread:
                 app._live_thread.stop(timeout=5)
 
