@@ -46,7 +46,7 @@ class CartController:
 
     # --- reading the cart ---
     def cart_rows(self) -> list:
-        return [row for row in self.media if row.get("download_cart") == ADDED]
+        return [row for row in self.media if row["download_cart"] == ADDED]
 
     def counts(self) -> tuple[int, int]:
         """(rows in the cart, rows downloading)."""
@@ -56,7 +56,8 @@ class CartController:
 
     # --- media rows ---
     def toggle_media(self, row) -> bool:
-        """Add or remove one media row. False if it can't go in the cart."""
+        """Add or remove one media row. False when it didn't change: it can't
+        go in the cart, or it's downloading."""
         if not is_eligible_media(row):
             return False
         current = row["download_cart"]
@@ -64,6 +65,8 @@ class CartController:
             row["download_cart"] = ADDED
         elif current == ADDED:
             row["download_cart"] = EMPTY
+        else:
+            return False
         return True
 
     def add(self, rows: list) -> bool:
@@ -106,7 +109,7 @@ class CartController:
 
     def clear(self, rows: list) -> None:
         for row in rows:
-            if row.get("download_cart") == ADDED:
+            if row["download_cart"] == ADDED:
                 row["download_cart"] = EMPTY
 
     def clear_all(self) -> None:
@@ -159,8 +162,8 @@ class CartController:
             if not eligible:
                 prow["download_cart"] = NOT_UNLOCKED
                 continue
-            added = sum(1 for r in eligible if r.get("download_cart") == ADDED)
-            downloading = sum(1 for r in eligible if r.get("download_cart") == DOWNLOADING)
+            added = sum(1 for r in eligible if r["download_cart"] == ADDED)
+            downloading = sum(1 for r in eligible if r["download_cart"] == DOWNLOADING)
             downloaded = sum(1 for r in eligible if r.get("downloaded"))
             if downloading:
                 prow["download_cart"] = DOWNLOADING
@@ -178,11 +181,11 @@ class CartController:
         eligible = [r for r in self.media_for_post(prow) if is_eligible_media(r)]
         if not eligible:
             return
-        if any(r.get("download_cart") == ADDED for r in eligible):
+        if any(r["download_cart"] == ADDED for r in eligible):
             self.clear(eligible)
         else:
             for r in eligible:
-                if r.get("download_cart") in ELIGIBLE_CART_STATES:
+                if r["download_cart"] in ELIGIBLE_CART_STATES:
                     r["download_cart"] = ADDED
         self.sync_posts()
 
@@ -197,7 +200,7 @@ class CartController:
                     continue
                 if new_only and r.get("downloaded"):
                     continue
-                if r.get("download_cart") in allowed:
+                if r["download_cart"] in allowed:
                     r["download_cart"] = ADDED
         self.sync_posts()
 

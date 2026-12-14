@@ -104,6 +104,8 @@ def test_toggle_media_adds_removes_and_refuses_locked_rows():
     assert cart.toggle_media(row) is True and row["download_cart"] == "[added]"
     assert cart.toggle_media(row) is True and row["download_cart"] == "[]"
     assert cart.toggle_media(locked) is False and locked["download_cart"] == "[]"
+    row["download_cart"] = "[downloading]"
+    assert cart.toggle_media(row) is False and row["download_cart"] == "[downloading]"
 
 
 def test_clear_only_takes_added_rows_out():

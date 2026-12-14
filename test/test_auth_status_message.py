@@ -175,3 +175,10 @@ def test_other_rejections_add_no_hint(me_answers, warnings, reply):
     me_answers(reply)
     assert init.auth_status() == ("DOWN", None)
     assert warnings == []
+
+
+def test_no_onlyfans_hint_on_fansly(me_answers, warnings, monkeypatch):
+    monkeypatch.setattr(init.sites, "is_fansly", lambda: True)
+    me_answers(_rejected_with({"error": {"code": 301, "message": "Wrong user."}}))
+    assert init.auth_status() == ("DOWN", None)
+    assert warnings == []
