@@ -174,6 +174,14 @@ text_option = click.option(
     help="Download text files alongside media",
 )
 
+nfo_option = click.option(
+    "--nfo",
+    "nfo",
+    is_flag=True,
+    default=False,
+    help="Write an .nfo file (caption, date, creator) next to each downloaded video, for Jellyfin, Kodi and Emby",
+)
+
 text_only_option = click.option(
     "-tx",
     "--text-only",

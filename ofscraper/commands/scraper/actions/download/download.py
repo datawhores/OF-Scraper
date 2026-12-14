@@ -4,6 +4,7 @@ import pathlib
 from functools import partial
 
 import ofscraper.classes.placeholder as placeholder
+import ofscraper.commands.scraper.actions.download.utils.nfo as nfo
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
 import ofscraper.managers.manager as manager
 import ofscraper.sites as sites
@@ -159,7 +160,16 @@ async def download_process(username, model_id, medialist, posts):
     values = await process_dicts(username, model_id, medialist, posts)
     # off the event loop: it hashes the files it is about to delete
     await asyncio.to_thread(remove_downloads_with_hashes, username, model_id)
+    await write_nfo(username, model_id)
     return values
+
+
+async def write_nfo(username, model_id):
+    """With --nfo, after the duplicates are removed: an .nfo for each of
+    the creator's downloaded videos that has none. Not after a stop."""
+    if settings.get_settings().nfo and not stop.requested.is_set():
+        # off the event loop: it reads the database and writes files
+        await asyncio.to_thread(nfo.write_nfo, username, model_id)
 
 
 @run

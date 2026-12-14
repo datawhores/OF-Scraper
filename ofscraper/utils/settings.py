@@ -287,6 +287,7 @@ def merged_settings():
     # --- CLI Overrides ---
     merged.text = args.text or args.text_only
     merged.text_only = args.text_only
+    merged.nfo = bool(getattr(args, "nfo", False))
 
     if args.redownload:
         merged.force_all = True

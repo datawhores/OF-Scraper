@@ -20,6 +20,7 @@ Style:
 CLI = {
     "redownload": "Sets `force_all`, `--after 2000` and `--before` tomorrow for the run. Every item is scanned and downloaded again. The merge happens in `merged_settings`.",
     "before": "On Fansly, a timeline or message scan starts at this date instead of the newest post, skipping newer pages. With `--after`, only pages in that range are fetched. Walls (the Labels area) and purchases are still scanned normally.",
+    "nfo": "After each creator's downloads, writes an `.nfo` file next to each of the creator's downloaded videos that has none, for Jellyfin, Kodi and Emby. It holds the post's caption (the start of it as the title, or the file name when there's no caption), its date and the creator's name. It is read from the creator's database, so videos saved by earlier runs get one too. An `.nfo` already there is kept. Photos are skipped. Nothing is written in a dry run or after a stop.",
     "text_only": "Also turns on `--text`. Text files are written and media is skipped.",
     "original": "Turns off file name truncation for the run, whatever `file_options.truncation_default` says.",
     "no_auto_resume": "Turns `download_options.auto_resume` off for the run.",

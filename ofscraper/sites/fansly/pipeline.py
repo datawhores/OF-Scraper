@@ -43,6 +43,7 @@ from ofscraper.commands.scraper.actions.download.download import (
     recheck_silent,
     remove_downloads_with_hashes,
     save_path_str,
+    write_nfo,
 )
 from ofscraper.commands.scraper.actions.download.run import handle_one
 from ofscraper.commands.scraper.actions.download.utils import refresh
@@ -800,6 +801,7 @@ async def run(ele, c, collection=None):
             await recheck_silent(username, model_id, run_.collection.all_media)
             # off the event loop: it hashes the files it is about to delete
             await asyncio.to_thread(remove_downloads_with_hashes, username, model_id)
+            await write_nfo(username, model_id)
         if not stopped and collection is None:
             await _commit(run_)
         text_posts = run_.collection.get_posts_for_text_download()
