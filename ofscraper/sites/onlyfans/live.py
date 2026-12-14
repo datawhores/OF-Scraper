@@ -70,11 +70,32 @@ def live_subscriptions(pages: list) -> list:
                 continue
             username = user.get("username")
             uid = user.get("id")
-            if uid is None:
-                uid = username
+            if uid is None and username:
+                # the same key all_subscriptions and merge_targets give it
+                uid = username.lower()
             if uid is None or not username or uid in seen:
                 continue
             seen.add(uid)
+            out.append({"accountId": uid, "username": username})
+    return out
+
+
+def all_subscriptions(pages: list) -> list:
+    """All subscriptions from scraped active-subscription pages."""
+    out = []
+    seen = set()
+    for page in pages or ():
+        for user in page or ():
+            if not isinstance(user, dict):
+                continue
+            username = user.get("username")
+            uid = user.get("id")
+            if not username:
+                continue
+            seen_key = uid if uid is not None else username.lower()
+            if seen_key in seen:
+                continue
+            seen.add(seen_key)
             out.append({"accountId": uid, "username": username})
     return out
 
@@ -393,7 +414,7 @@ async def get_online_streams(c, checks=None) -> list:
             watcher, {"usernames": raw_u, "excluded": raw_ex}
         )
         if not all_users and not extra:
-            events.emit_sync("live_poll", state="targets", site="onlyfans", targets=[])
+            shared.emit_targets("onlyfans")
             return []
     else:
         extra = []
@@ -413,7 +434,7 @@ async def get_online_streams(c, checks=None) -> list:
     if all_users and not has_filters and not extra:
         pages = [page async for page in scrape_subscriptions_active(c)]
         live = live_subscriptions(pages)
-        events.emit_sync("live_poll", state="targets", site="onlyfans", targets=live)
+        shared.emit_targets("onlyfans", all_subscriptions(pages), excluded=excluded)
         return live
 
     cache = _TARGET_CACHE.get()
@@ -441,10 +462,13 @@ async def get_online_streams(c, checks=None) -> list:
                 if str(item["accountId"]) not in seen_ids:
                     seen_ids.add(str(item["accountId"]))
                     live.append(item)
-        merged_targets = {str(x["accountId"]): x for x in live}
-        for t in extra_targets.values():
-            merged_targets.setdefault(str(t["accountId"]), t)
-        events.emit_sync("live_poll", state="targets", site="onlyfans", targets=list(merged_targets.values()))
+        shared.emit_targets(
+            "onlyfans",
+            all_subscriptions(pages),
+            live,
+            extra_targets.values(),
+            excluded=excluded,
+        )
         return live
 
     sig = (all_users, tuple(sorted(username_match.username_keys(usernames))), tuple(sorted(username_match.username_keys(excluded))))
@@ -475,11 +499,12 @@ async def get_online_streams(c, checks=None) -> list:
         )
         extra_targets = extra_cache.get("targets") or {}
 
-    combined_targets = dict(targets)
-    for aid, t in extra_targets.items():
-        combined_targets.setdefault(aid, t)
-
-    events.emit_sync("live_poll", state="targets", site="onlyfans", targets=list(combined_targets.values()))
+    merged_targets = shared.emit_targets(
+        "onlyfans", targets.values(), extra_targets.values(), excluded=excluded
+    )
+    combined_targets = {
+        t["accountId"]: t for t in merged_targets if t.get("accountId") is not None
+    }
     if not combined_targets:
         return []
 
