@@ -35,6 +35,7 @@ def get_current_config_schema(config: dict = None) -> dict:
             "system_free_min": data.get_system_freesize(config=config),
             "max_post_count": data.get_max_post_count(config=config),
             "verify_all_integrity": data.get_verify_all_integrity(config=config),
+            "photo_preview_fallback": data.get_photo_preview_fallback(config=config),
         },
         "binary_options": {
             "ffmpeg": data.get_ffmpeg(config=config),

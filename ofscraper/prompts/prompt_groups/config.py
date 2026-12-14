@@ -70,6 +70,7 @@ def funct(prompt_):
     filter: which media types to download
     auto_resume: toggle for resuming downloads
     verify_all_integrity: checks video integrity for all downloads, protected are always checked
+    photo_preview_fallback: saves a photo's preview when its full-size file is empty
     system_free_min: stops downloads when bypass
     -----------------------------------
     [Binary Options]
@@ -199,6 +200,14 @@ Enter 0 to disable
                 "message": "Verify the integrity of ALL downloaded videos (not just DRM)?",
                 "option_instruction": "Uses ffprobe to ensure video duration matches the API. This guarantees file health but slightly slows down massive scrapes.",
                 "default": data.get_verify_all_integrity(),
+                "choices": [Choice(True, "Yes"), Choice(False, "No")],
+            },
+            {
+                "type": "list",
+                "name": "photo_preview_fallback",
+                "message": "Save a photo's preview when its full-size file is empty?",
+                "option_instruction": "Some old OnlyFans photos have an empty full-size file. This saves OnlyFans' smaller preview instead, named with _preview.",
+                "default": data.get_photo_preview_fallback(),
                 "choices": [Choice(True, "Yes"), Choice(False, "No")],
             },
         ],

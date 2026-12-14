@@ -751,6 +751,16 @@ def get_verify_all_integrity(config=None):
 
 
 @wrapper.config_reader
+def get_photo_preview_fallback(config=None):
+    return _value(
+        config,
+        "PHOTO_PREVIEW_FALLBACK",
+        "photo_preview_fallback",
+        "download_options.photo_preview_fallback",
+    )
+
+
+@wrapper.config_reader
 def get_live_save_location(config=None):
     if not config:
         return ""

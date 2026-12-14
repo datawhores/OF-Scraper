@@ -104,8 +104,8 @@ EXISTING_CONFIG = {
 SECTION_KEYS = {
     "file_options": ["date", "dir_format", "file_format", "filename_collision", "save_location",
                      "space_replacer", "text_type_default", "textlength", "truncation_default"],
-    "download_options": ["auto_resume", "filter", "max_post_count", "system_free_min",
-                         "verify_all_integrity"],
+    "download_options": ["auto_resume", "filter", "max_post_count", "photo_preview_fallback",
+                         "system_free_min", "verify_all_integrity"],
     "binary_options": ["ffmpeg"],
     "cdm_options": ["client-id", "key-mode-default", "private-key"],
     "performance_options": ["download_limit", "download_sems"],
