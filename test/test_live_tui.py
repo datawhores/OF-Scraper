@@ -989,6 +989,8 @@ def test_app_handle_poll_updates_lookup_backoffs_without_error_state(tui_env):
             assert app._poll_count == 0
             assert any(r.username == "ghost_user" and r.status == "backoff" for r in app._visible_entries())
 
+    asyncio.run(run())
+
 
 # ------------------------------------------------------------------ review follow-ups
 
@@ -1209,3 +1211,33 @@ def test_removing_a_lookup_row_stops_watching_the_name(tui_env):
                 app._live_thread.stop(timeout=5)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("status", ["backoff", "missing"])
+def test_a_lookup_row_has_no_folder_to_open(status, monkeypatch):
+    import ofscraper.classes.live_tui.app as app_mod
+
+    opened = []
+    monkeypatch.setattr(app_mod, "_resolve_entry_target", lambda entry: opened.append(entry))
+    app = LiveStreamApp.__new__(LiveStreamApp)
+    app.notify = lambda *a, **k: opened.append(("notify", a))
+    entry = StreamRowState(
+        key=f"fansly:{status}", site="fansly", account_id="", username="ghost_user", status=status
+    )
+
+    app._open_entry_folder(entry)
+
+    assert opened == []
+
+
+@pytest.mark.parametrize("status", ["backoff", "missing"])
+@pytest.mark.parametrize("filter_mode", ["online", "recording"])
+def test_a_lookup_row_shows_only_in_the_all_filter(status, filter_mode):
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    entry = StreamRowState(
+        key=f"fansly:{status}", site="fansly", account_id="", username="ghost_user", status=status
+    )
+    assert store.should_show(entry, "all")
+    assert not store.should_show(entry, filter_mode)

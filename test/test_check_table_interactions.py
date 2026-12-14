@@ -495,6 +495,20 @@ def test_unavailable_or_disabled_cache_defaults_to_hidden(monkeypatch, disabled)
     asyncio.run(drive())
 
 
+def test_media_page_buttons_update_the_view_bar(fake_cache):
+    # cloakedkeys/OF-Scraper-Community#941: the media table's View bar kept showing the old [Page: N]
+    async def drive():
+        app = _app()
+        async with app.run_test(size=(240, 60)) as pilot:
+            await pilot.pause()
+            app.query_one("#main_per_page_input").value = "1"
+            app.handle_pagination("main", "main_next")
+            await pilot.pause()
+            assert "[Page: 2]" in str(app.query_one("#view_info_bar").render())
+
+    asyncio.run(drive())
+
+
 @pytest.mark.parametrize("shown", [False, True])
 def test_paging_header_sorting_and_cell_filter_shortcut(shown, fake_cache):
     fake_cache[CACHE_KEY] = shown

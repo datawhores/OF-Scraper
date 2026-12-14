@@ -1,4 +1,7 @@
+import contextlib
+import os
 import sys
+import threading
 
 from rich.console import Console
 from rich.theme import Theme
@@ -35,7 +38,63 @@ theme = Theme(
     }
 )
 
-class SharedConsole(Console):
+# fd -> [writers, the mode before the first of them]: both consoles write to
+# the same terminal from different threads, so the mode is put back only
+# when the last writer is done, never under one still writing
+_writers = {}
+_writers_lock = threading.Lock()
+
+
+@contextlib.contextmanager
+def blocking_writes(file):
+    """Make `file` blocking while it's written to, then put its mode back.
+
+    On Linux the app runs on uvloop, and a prompt's add_reader on the
+    terminal leaves it in non-blocking mode after the prompt closes (libuv
+    switches the descriptor and doesn't switch it back). A terminal's stdin
+    and stdout share that mode, so a redraw too large for the terminal's
+    buffer raised BlockingIOError. prompt_toolkit guards its own writes the
+    same way.
+    """
+    if sys.platform == "win32":
+        yield
+        return
+    try:
+        fd = file.fileno()
+        with _writers_lock:
+            if fd in _writers:
+                _writers[fd][0] += 1
+            else:
+                blocking = os.get_blocking(fd)
+                if not blocking:
+                    os.set_blocking(fd, True)
+                _writers[fd] = [1, blocking]
+    except (AttributeError, OSError, ValueError):
+        # not a real file (a test's StringIO), or already closed
+        yield
+        return
+    try:
+        yield
+    finally:
+        with _writers_lock:
+            entry = _writers[fd]
+            entry[0] -= 1
+            if not entry[0]:
+                del _writers[fd]
+                if not entry[1]:
+                    with contextlib.suppress(OSError):
+                        os.set_blocking(fd, False)
+
+
+class BlockingWriteConsole(Console):
+    """A Console whose writes wait for a terminal left in non-blocking mode."""
+
+    def _write_buffer(self):
+        with blocking_writes(self.file):
+            super()._write_buffer()
+
+
+class SharedConsole(BlockingWriteConsole):
     """
     The shared console is quiet when the output options ask for low output.
     Those options come from the command line, which must not be parsed when
@@ -79,7 +138,7 @@ def get_shared_console():
 def get_other_console():
     global other_console
     if not other_console:
-        other_console = Console(theme=theme, markup=True)
+        other_console = BlockingWriteConsole(theme=theme, markup=True)
     return other_console
 
 
