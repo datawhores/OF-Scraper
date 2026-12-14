@@ -26,6 +26,9 @@ from ofscraper.commands.scraper.actions.download import stop
 from ofscraper.commands.scraper.actions.download.managers.alt_download import (
     AltDownloadManager,
 )
+from ofscraper.commands.scraper.actions.download.managers.downloadmanager import (
+    EmptyReply,
+)
 from ofscraper.commands.scraper.actions.download.managers.fansly_stream_download import (
     FanslyStreamDownloadManager,
 )
@@ -267,6 +270,8 @@ async def download(c, ele, model_id, username):
         # why the item failed or was skipped, for item_finished; a
         # downloader that knows better sets it first
         ele.download_reason = None
+        # the server sent an empty file (see download.utils.empty_twins)
+        ele.empty_reply = False
         # a link signed for an address range the CDN now refuses gets a new
         # one first, usually fetched already for an earlier refusal
         await fresh_before_download(ele)
@@ -307,4 +312,5 @@ async def download(c, ele, model_id, username):
             f"{get_medialog(ele)} exception {traceback.format_exc()}"
         )
         ele.download_reason = _failure_reason(E)
+        ele.empty_reply = isinstance(E, EmptyReply)
         return "skipped", 0

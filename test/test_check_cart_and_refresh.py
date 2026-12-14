@@ -121,6 +121,27 @@ def test_failed_files_retry_together_once_with_fresh_media(monkeypatch, batch):
     assert posts == [m.post for m in batch.media]
 
 
+def test_a_retried_failure_reported_again_as_skipped_isnt_counted_as_failed(
+    monkeypatch, batch
+):
+    # an empty copy of a photo whose twin is downloaded is reported as
+    # failed, then as skipped once the run's downloads are done
+    def process(username, model_id, media, posts, on_result=None):
+        for m in media:
+            on_result(m, "failed" if m.id == 3 else "downloaded")
+        if len(media) == 1:
+            on_result(media[0], "skipped")
+        return (0, 0, 0, 0, 0)
+
+    monkeypatch.setattr(check, "process_dicts", process)
+    batch.go()
+    assert batch.updates.call_args_list[-2:] == [
+        (("3", "[failed]", "bold red"),),
+        (("3", "[skipped]", "bold bright_yellow"),),
+    ]
+    assert batch.totals["failed"] == 0
+
+
 def test_unreported_file_is_failed_after_one_refill_and_retry(monkeypatch, batch, caplog):
     calls = []
 

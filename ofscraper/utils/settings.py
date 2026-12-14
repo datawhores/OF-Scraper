@@ -223,6 +223,9 @@ def merged_settings():
     merged.max_post_count = args.max_count or config_data.get_max_post_count()
     merged.mediatypes = args.mediatypes or config_data.get_filter()
     merged.verify_all_integrity = config_data.get_verify_all_integrity()
+    merged.photo_preview_fallback = str(
+        config_data.get_photo_preview_fallback()
+    ).strip().lower() in ("true", "1")
 
     dl_limit = args.download_limit or (
         config_data.get_download_limit()
