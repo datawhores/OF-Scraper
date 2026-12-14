@@ -50,3 +50,12 @@ def test_home_and_end_move_the_cursor():
 
 def test_a_typed_path_with_a_space_is_kept_whole():
     assert answer(promptConvert.file_type, "/media/My Videos\r") == "/media/My Videos"
+
+
+def test_the_help_says_only_enter_submits_text():
+    # Alt+V shows it; number prompts still answer with the select keys
+    text_help = promptConvert.get_default_instructions(promptConvert.input_prompt)
+    assert "SPACE" not in text_help and "PAGEDOWN" not in text_help
+    assert "HIT ENTER to submit text" in text_help
+    number_help = promptConvert.get_default_instructions(promptConvert.number_type)
+    assert "SPACE" in number_help

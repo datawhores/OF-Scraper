@@ -220,7 +220,8 @@ def get_default_instructions(funct):
     elif funct.__name__ == "multiline_input_prompt":
         return prompt_strings.MULTI_LINE
     elif funct.__name__ == "input_prompt":
-        return prompt_strings.SINGLE_LINE
+        # only Enter answers a text prompt; number prompts keep the select keys
+        return prompt_strings.TEXT_INPUT
     elif funct.__name__ == "number_type":
         return prompt_strings.SINGLE_LINE
 
