@@ -647,7 +647,6 @@ class InputApp(App):
             self.cart.clear(self._current_page_rows("main"))
         elif active == "post_table_page":
             self.cart.clear_posts(self._current_page_rows("post"))
-            self._after_posts_changed(cart_table=True)
         elif active == "cart_page":
             self.cart.clear(self._current_page_rows("cart"))
         self._redraw_after_clear()

@@ -185,7 +185,8 @@ def auth_status():
         if message:
             log.error(message)
             return "UNAVAILABLE", message
-        hint = _rejected_hint(e)
+        # the hint names OnlyFans' login fields
+        hint = None if sites.is_fansly() else _rejected_hint(e)
         if hint:
             log.warning(hint)
         return "DOWN", None
