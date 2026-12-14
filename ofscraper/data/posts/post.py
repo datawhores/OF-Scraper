@@ -306,7 +306,10 @@ async def process_all_paid():
     with progress_utils.setup_live("api"):
         paid_content = await paid.get_all_paid_posts()
     names = paid.paid_usernames()
-    wanted = username_keys(names) if names else None
+    # already narrowed by account id when the names matched the creators
+    # bought from; else by name, after each creator's profile lookup
+    matched = getattr(paid_content, "matched", False)
+    wanted = username_keys(names) if names and not matched else None
     output = {}
     count = 0
     with progress_utils.setup_live("main_activity", revert=True):

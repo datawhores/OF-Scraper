@@ -207,15 +207,16 @@ def _authors(monkeypatch, authors):
 
 def test_matched_names_are_queried_by_their_username(monkeypatch, quiet):
     _authors(monkeypatch, AUTHORS)
-    queries = asyncio.run(paid.paid_queries(object(), ["ALICE", "22"]))
+    queries, ids = asyncio.run(paid.paid_queries(object(), ["ALICE", "22"]))
     assert queries == ["alice", "bobby_b"]
+    assert ids == {"11", "22"}
     assert quiet == []
 
 
 def test_an_unknown_name_is_not_asked_for_and_gets_suggestions(monkeypatch, quiet):
     _authors(monkeypatch, AUTHORS)
-    queries = asyncio.run(paid.paid_queries(object(), ["alice", "alicee", "zzz"]))
-    assert queries == ["alice"]
+    queries, ids = asyncio.run(paid.paid_queries(object(), ["alice", "alicee", "zzz"]))
+    assert (queries, ids) == (["alice"], {"11"})
     assert quiet == [
         "alicee isn't a creator you bought anything from; did you mean alice? "
         "A deleted account can be given by its account id.",
@@ -226,18 +227,18 @@ def test_an_unknown_name_is_not_asked_for_and_gets_suggestions(monkeypatch, quie
 
 def test_no_known_name_reads_nothing(monkeypatch, quiet):
     _authors(monkeypatch, AUTHORS)
-    assert asyncio.run(paid.paid_queries(object(), ["zzz"])) == []
+    assert asyncio.run(paid.paid_queries(object(), ["zzz"])) == ([], set())
     assert quiet[-1] == "None of the --username names is a creator you bought anything from"
 
 
 def test_a_deleted_account_falls_back_to_the_full_scan(monkeypatch, quiet):
     _authors(monkeypatch, AUTHORS)
-    assert asyncio.run(paid.paid_queries(object(), ["alice", "33"])) is None
+    assert asyncio.run(paid.paid_queries(object(), ["alice", "33"])) == (None, {"11", "33"})
 
 
 def test_without_the_list_each_name_is_asked_for(monkeypatch, quiet):
     _authors(monkeypatch, None)
-    assert asyncio.run(paid.paid_queries(object(), ["alice", "zzz"])) == ["alice", "zzz"]
+    assert asyncio.run(paid.paid_queries(object(), ["alice", "zzz"])) == (["alice", "zzz"], None)
 
 
 def _client(pages):
@@ -394,3 +395,97 @@ def test_list_paid_creators_is_for_onlyfans(lister, monkeypatch):
         scraper.list_paid_creators()
     assert exc.value.code == scraper.exit_status.USAGE
     assert auth == [] and printed == []
+
+
+# --- review follow-ups ---
+
+
+def _session(monkeypatch):
+    import contextlib
+
+    @contextlib.asynccontextmanager
+    async def session(**kwargs):
+        yield object()
+
+    monkeypatch.setattr(
+        paid,
+        "manager",
+        SimpleNamespace(Manager=SimpleNamespace(session=SimpleNamespace(aget_ofsession=session))),
+    )
+
+
+def test_matched_creators_are_kept_by_account_id(monkeypatch, quiet):
+    # the creator filter returned an extra creator: only the matched one is kept
+    _with_usernames(monkeypatch, ["alice"])
+    _authors(monkeypatch, AUTHORS)
+    _fake_scrape_paid(
+        monkeypatch,
+        {"alice": [[{"id": 1, "author": {"id": 11}}, {"id": 2, "author": {"id": 99}}]]},
+    )
+    _session(monkeypatch)
+
+    result = paid.get_all_paid_posts()
+
+    assert result == {"11": [{"id": 1, "author": {"id": 11}}]}
+    assert result.matched is True
+
+
+def test_a_deleted_account_is_kept_by_account_id_from_the_full_scan(monkeypatch, quiet):
+    _with_usernames(monkeypatch, ["33"])
+    _authors(monkeypatch, AUTHORS)
+    _session(monkeypatch)
+
+    async def full_scan(c):
+        return []
+
+    async def merged(tasks):
+        return [{"id": 1, "author": {"id": 33}}, {"id": 2, "author": {"id": 11}}]
+
+    monkeypatch.setattr(paid, "create_tasks_scrape_paid", full_scan)
+    monkeypatch.setattr(paid, "process_tasks_all_paid", merged)
+
+    result = paid.get_all_paid_posts()
+
+    assert result == {"33": [{"id": 1, "author": {"id": 33}}]}
+    assert result.matched is True
+
+
+def test_without_the_list_creators_are_matched_by_name_later(monkeypatch, quiet):
+    _with_usernames(monkeypatch, ["alice"])
+    _authors(monkeypatch, None)
+    _fake_scrape_paid(monkeypatch, {"alice": [[{"id": 1, "author": {"id": 11}}]]})
+    _session(monkeypatch)
+
+    result = paid.get_all_paid_posts()
+
+    assert result == {"11": [{"id": 1, "author": {"id": 11}}]}
+    assert getattr(result, "matched", False) is False
+
+
+def test_a_matched_creator_isnt_dropped_when_its_profile_lookup_fails(paid_run, monkeypatch):  # noqa: F811
+    # matched by account id: the name the profile lookup gives (here the
+    # deleted placeholder) doesn't matter
+    import ofscraper.data.posts.post as post
+
+    async def matched_content():
+        return paid.PaidByCreator({4: [{"id": 4}], 5: [{"id": 5}]}, matched=True)
+
+    monkeypatch.setattr(paid, "paid_usernames", lambda: ["alice"])
+    monkeypatch.setattr(post.paid, "get_all_paid_posts", matched_content)
+
+    yielded, _, _ = paid_run(())
+
+    assert sorted(value["model_id"] for _, value, _ in yielded) == [4, 5]
+
+
+def test_the_creator_list_has_each_account_once(monkeypatch, quiet):
+    # pages that overlap: the second page repeats a creator
+    async def overlapping(c, end, url, task_name, offset=0, **kwargs):
+        yield AUTHORS[:2]
+        yield AUTHORS[1:]
+
+    monkeypatch.setattr(paid, "offset_paginate", overlapping)
+
+    authors = asyncio.run(paid.scrape_paid_authors(object()))
+
+    assert [a["id"] for a in authors] == [11, 22, 33]
