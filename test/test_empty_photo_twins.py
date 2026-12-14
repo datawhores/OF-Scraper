@@ -39,6 +39,7 @@ import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 from ofscraper.classes.of.posts import Post
 from ofscraper.commands.scraper.actions.download import stop
+from ofscraper.commands.scraper.actions.download.utils import empty_twins
 from ofscraper.commands.scraper.actions.download.managers.main_download import (
     MainDownloadManager,
 )
@@ -130,12 +131,18 @@ def env(monkeypatch, tmp_path):
     fetched = []
     # what the CDN holds: a link's path -> its bytes (b"" for an empty file)
     cdn = {}
+    # paths a filter skips, as a size limit does
+    filtered = set()
 
     async def main_download(self, c, ele, username, model_id):
         """The transfer: an empty file goes through the downloader's own
         check of the reply; any other file is recorded as downloaded."""
         path = ele.url.split("?")[0].removeprefix(CDN)
         fetched.append((ele.id, path))
+        if path in filtered:
+            ele.mediatype = "forced_skipped"
+            ele.download_reason = "smaller than size_min"
+            return "forced_skipped", 0
         body = cdn[path]
         reply = SimpleNamespace(status=200, headers={"content-length": str(len(body))})
         self._check_status(reply, ele, {})
@@ -146,7 +153,7 @@ def env(monkeypatch, tmp_path):
         return ele.mediatype, len(body)
 
     monkeypatch.setattr(MainDownloadManager, "main_download", main_download)
-    return SimpleNamespace(stub=stub, db=db, cdn=cdn, fetched=fetched)
+    return SimpleNamespace(stub=stub, db=db, cdn=cdn, fetched=fetched, filtered=filtered)
 
 
 def insert(medialist):
@@ -420,6 +427,9 @@ def test_an_empty_preview_stays_failed(env):
     assert counts == (0, 0, 0, 0, 1)
     assert media[0].download_succeeded is False
     assert rows(env)[6001] == (False, False)
+    # a retry fetches the full-size file under its own name
+    assert media[0].url.split("?")[0].endswith("/22222222-IMG-0002.jpg")
+    assert media[0].filename == "22222222-IMG-0002"
 
 
 def test_a_photo_with_a_twin_doesnt_use_the_preview(env):
@@ -432,3 +442,40 @@ def test_a_photo_with_a_twin_doesnt_use_the_preview(env):
 
     assert counts == (0, 0, 1, 1, 0)
     assert all(not path.endswith("preview.jpg") for _, path in env.fetched)
+
+
+def test_a_skipped_preview_counts_as_skipped_and_keeps_its_type(env):
+    env.stub.photo_preview_fallback = True
+    p = gone_post(env)
+    env.filtered.add("q/qr/qrs/qrstuvwx/preview.jpg")
+    results = []
+
+    counts, media = go(env, [p], on_result=lambda m, r: results.append((m.id, r)))
+
+    assert counts == (0, 0, 0, 1, 0)
+    ele = media[0]
+    assert ele.mediatype == "Images"
+    assert ele.filename == "22222222-IMG-0002"
+    assert results[-1] == (6001, "skipped")
+
+
+@pytest.mark.parametrize(
+    "name, uploaded",
+    [
+        ("22222222-IMG-0002.jpg", "IMG-0002.jpg"),
+        ("front-photo.jpg", "front-photo.jpg"),
+        ("photo.jpg", "photo.jpg"),
+    ],
+)
+def test_only_a_leading_number_is_left_out_of_the_uploaded_name(name, uploaded):
+    ele = SimpleNamespace(files_source={"full": CDN + "a/" + name + SIGNED})
+    assert empty_twins.upload_name(ele) == uploaded
+
+
+def test_fansly_media_are_not_checked(env, monkeypatch):
+    monkeypatch.setattr(download.sites, "is_fansly", lambda: True)
+    p = twins_post(env)
+
+    counts, _ = go(env, [p])
+
+    assert counts == (0, 0, 1, 0, 1)  # the empty copy stays failed

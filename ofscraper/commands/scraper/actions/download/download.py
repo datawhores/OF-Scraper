@@ -234,7 +234,7 @@ async def process_dicts(username, model_id, medialist, posts, on_result=None):
                         if not task.done():
                             task.cancel()
                     await asyncio.gather(*consumers, return_exceptions=True)
-                if not stop.requested.is_set():
+                if not stop.requested.is_set() and not sites.is_fansly():
                     # empty copies of photos OnlyFans lists twice: after all
                     # the downloads, as a copy can fail before its twin is in
                     try:

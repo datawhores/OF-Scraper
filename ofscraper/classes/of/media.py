@@ -396,7 +396,7 @@ class Media(base.base):
 
         if self.responsetype == "Profile":
             date_str = arrow.get(self.date or 0).format("YYYY_MM_DD")
-            return f"{filename}_{date_str}"
+            return f"{filename}_{date_str}{self._name_suffix}"
         return filename + self._name_suffix
 
     @property
@@ -416,6 +416,15 @@ class Media(base.base):
         # cached from the full-size name
         del self.final_filename
         return True
+
+    def use_full_size(self):
+        """Undo use_preview: the full-size link and name again, for a retry."""
+        if self._name_url is None:
+            return
+        self._final_url = self._name_url
+        self._name_url = None
+        self._name_suffix = ""
+        del self.final_filename
 
     @async_cached_property
     async def final_filename(self):

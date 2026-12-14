@@ -22,6 +22,7 @@ Found and first fixed by cjb900 in the GUI patch (v540 and v541).
 import asyncio
 import logging
 import posixpath
+import re
 from urllib.parse import urlsplit
 
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
@@ -49,7 +50,8 @@ def upload_name(ele):
         return None
     if not name:
         return None
-    return name.split("-", 1)[1] if "-" in name else name
+    # only a leading number: "front-photo.jpg" and "back-photo.jpg" differ
+    return re.sub(r"^\d+-", "", name)
 
 
 def is_empty_failure(ele):
@@ -168,8 +170,29 @@ async def save_previews(c, medialist, username, model_id, download, on_result=No
                 "file and no preview for this photo; it stays failed"
             )
             continue
-        media_type, size = await download(c, ele, model_id, username)
-        if str(media_type).lower() != "images":
+        try:
+            media_type, size = await download(c, ele, model_id, username)
+        finally:
+            # a size limit swaps the item's type for the download, and no
+            # download loop ends this one
+            ele.update_download_status()
+        media_type = str(media_type).lower()
+        if media_type != "images":
+            # a retry (the check table's) fetches the full-size file again
+            ele.use_full_size()
+        if media_type == "forced_skipped":
+            # a filter or skip_download_script skipped the preview: the
+            # empty full-size file was counted as a failure
+            common_globals.skipped = max(0, common_globals.skipped - 1)
+            common_globals.forced_skipped += 1
+            ele.mark_download_skipped()
+            log.info(
+                f"Media {ele.id} in post {ele.post_id}: its preview was skipped "
+                f"({ele.download_reason or 'a filter'})"
+            )
+            await _finished(ele, username, "skipped", ele.download_reason, on_result)
+            continue
+        if media_type != "images":
             log.info(
                 f"Media {ele.id} in post {ele.post_id}: its preview didn't "
                 "download either; it stays failed"
