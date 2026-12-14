@@ -678,6 +678,9 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
         filtered_cache = {}
         following_set = None
         following_targets = None
+        # the lookup of every followed creator, in lookups["misses"] and its
+        # warning; a space keeps it apart from any username
+        FOLLOWING_TARGETS_KEY = "followed creators"
 
         async def _get_following_set():
             nonlocal following_set
@@ -697,20 +700,20 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
         async def _get_following_targets():
             nonlocal following_targets
             if following_targets is None:
-                if not lookup_due(lookups["misses"], "_following_targets", lookups["poll"]):
+                if not lookup_due(lookups["misses"], FOLLOWING_TARGETS_KEY, lookups["poll"]):
                     return []
                 followed = await _get_following_set()
                 if followed is None:
-                    count_misses(lookups["misses"], ["_following_targets"], ["_following_targets"])
+                    count_misses(lookups["misses"], [FOLLOWING_TARGETS_KEY], [FOLLOWING_TARGETS_KEY])
                     return []
                 if not followed:
-                    count_misses(lookups["misses"], ["_following_targets"], [])
+                    count_misses(lookups["misses"], [FOLLOWING_TARGETS_KEY], [])
                     following_targets = []
                     return following_targets
                 try:
                     models = [
                         Model(m)
-                        for m in await fansly_scrape.get_models(sorted(followed), c=c)
+                        for m in await fansly_scrape.get_models_by_id(sorted(followed), c=c)
                     ]
                     if opts["has_filters"] and models:
                         mm = getattr(manager.Manager, "model_manager", None) or ModelManager()
@@ -718,10 +721,10 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                     following_targets = [
                         {"accountId": str(m.id), "username": m.name} for m in models
                     ]
-                    count_misses(lookups["misses"], ["_following_targets"], [])
+                    count_misses(lookups["misses"], [FOLLOWING_TARGETS_KEY], [])
                 except Exception as e:
                     log.debug(f"Fansly: could not fetch following targets for live monitoring: {e}")
-                    count_misses(lookups["misses"], ["_following_targets"], ["_following_targets"])
+                    count_misses(lookups["misses"], [FOLLOWING_TARGETS_KEY], [FOLLOWING_TARGETS_KEY])
                     return []
             return following_targets
 
@@ -968,7 +971,10 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                     ]
 
                 selected = select_streams(selected, active_usernames, excluded)
-                followed_targets = await _get_following_targets() if include_following else []
+                # every followed creator, for the TUI's watchlist: nothing else shows them
+                followed_targets = (
+                    await _get_following_targets() if include_following and opts["tui"] else []
+                )
                 runtime.emit_targets(
                     "fansly",
                     followed_targets,

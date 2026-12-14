@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import ofscraper.sites.onlyfans.live as of_live
@@ -78,3 +79,56 @@ def test_onlyfans_all_subscriptions_includes_offline_creators():
         {"accountId": 2, "username": "offline_user"},
         {"accountId": None, "username": "NoIdUser"},
     ]
+
+
+def test_merge_targets_excludes_a_creator_whose_alias_is_in_a_later_group():
+    # the subscription row has no alias; the -u lookup that carries it comes later
+    subs = [{"accountId": 5, "username": "newname"}]
+    explicit = [{"accountId": "5", "username": "newname", "looked_up_as": ["oldname"]}]
+
+    assert runtime.merge_targets(subs, explicit, excluded=["oldname"]) == []
+
+
+def test_effective_scope_cleans_excluded_names_like_usernames():
+    # no watcher override: the excluded names come straight from the options
+    scope = runtime.LiveWatcher.effective_scope(
+        SimpleNamespace(), {"usernames": None, "excluded": [" @Alice "]}
+    )
+    excluded = scope[3]
+    online = [{"accountId": "1", "username": "alice"}, {"accountId": "2", "username": "bob"}]
+
+    assert [s["username"] for s in runtime.select_streams(online, None, excluded)] == ["bob"]
+
+
+def test_onlyfans_subscription_without_id_is_one_row_live_or_not():
+    pages = [[{"id": None, "username": "NoIdUser", "hasStream": True}]]
+
+    merged = runtime.merge_targets(
+        of_live.all_subscriptions(pages), of_live.live_subscriptions(pages)
+    )
+
+    assert len(merged) == 1
+
+
+def test_onlyfans_target_without_account_id_does_not_break_the_poll(monkeypatch):
+    import asyncio
+
+    import ofscraper.utils.settings as settings
+
+    stub = SimpleNamespace(
+        usernames=["creator_a"], excluded_username=None, username_search="individual",
+        live_watch=True, live=False, refresh_users=False, userlist=None, blacklist=None,
+    )
+    monkeypatch.setattr(settings, "get_settings", lambda: stub)
+    monkeypatch.setattr(of_live.shared, "has_custom_user_filters", lambda s: False)
+
+    async def fake_update_targets(c, cache, *args, **kwargs):
+        cache["targets"] = {"creator_a": {"accountId": None, "username": "creator_a"}}
+        return set()
+
+    monkeypatch.setattr(of_live, "_update_targets", fake_update_targets)
+    token = of_live._TARGET_CACHE.set({})
+    try:
+        assert asyncio.run(of_live.get_online_streams(object())) == []
+    finally:
+        of_live._TARGET_CACHE.reset(token)

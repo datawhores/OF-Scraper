@@ -70,8 +70,9 @@ def live_subscriptions(pages: list) -> list:
                 continue
             username = user.get("username")
             uid = user.get("id")
-            if uid is None:
-                uid = username
+            if uid is None and username:
+                # the same key all_subscriptions and merge_targets give it
+                uid = username.lower()
             if uid is None or not username or uid in seen:
                 continue
             seen.add(uid)
@@ -501,7 +502,9 @@ async def get_online_streams(c, checks=None) -> list:
     merged_targets = shared.emit_targets(
         "onlyfans", targets.values(), extra_targets.values(), excluded=excluded
     )
-    combined_targets = {t["accountId"]: t for t in merged_targets}
+    combined_targets = {
+        t["accountId"]: t for t in merged_targets if t.get("accountId") is not None
+    }
     if not combined_targets:
         return []
 
