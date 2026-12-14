@@ -14,7 +14,7 @@ ONLINE_STATUSES = frozenset(
 )
 TICK_STATUSES = frozenset({"recording", "joining", "retrying", "remuxing", "queued", "stopped"})
 MONITORED_STATUSES = frozenset(
-    {"offline", "online", "queued", "recording", "joining", "retrying", "remuxing", "ended"}
+    {"offline", "online", "queued", "recording", "joining", "retrying", "remuxing", "ended", "failed"}
 )
 
 
@@ -141,6 +141,15 @@ class LiveStore:
         self.explicit_names: set[tuple[str, str]] = set()
         self.chat_buffers: dict[str, deque[Text]] = {}
 
+    def _is_removed(self, site: str, username: str, row_key: str, placeholder_key: str) -> bool:
+        """Whether this creator was removed: by its row, its name-keyed row, or
+        its name (a creator removed by account id may come back without one)."""
+        return (
+            row_key in self.removed_keys
+            or placeholder_key in self.removed_keys
+            or (site, username.lower()) in self.removed_user_ids
+        )
+
     def get(self, row_key: str | None) -> StreamRowState | None:
         return self.streams.get(row_key) if row_key else None
 
@@ -216,7 +225,7 @@ class LiveStore:
             uname = str(t.get("username") or raw_id or "unknown")
             placeholder_key = f"{site}:{uname.lower()}"
             row_key = f"{site}:{raw_id}" if raw_id is not None else placeholder_key
-            if row_key in self.removed_keys or placeholder_key in self.removed_keys:
+            if self._is_removed(site, uname, row_key, placeholder_key):
                 continue
             aliases = _normalize_aliases(t.get("looked_up_as"))
             is_exp = bool(t.get("explicit"))
@@ -265,10 +274,16 @@ class LiveStore:
             uname = str(s.get("username") or raw_id or "unknown")
             placeholder_key = f"{site}:{uname.lower()}"
             row_key = f"{site}:{raw_id}" if raw_id is not None else placeholder_key
-            if row_key in self.removed_keys or placeholder_key in self.removed_keys:
+            if self._is_removed(site, uname, row_key, placeholder_key):
                 continue
             self.username_index[(site, uname.lower())] = row_key
             online_keys.add(row_key)
+            if raw_id is not None and placeholder_key != row_key and placeholder_key in self.streams:
+                moved = self.streams.pop(placeholder_key)
+                if row_key not in self.streams:
+                    moved.key = row_key
+                    moved.account_id = str(raw_id)
+                    self.streams[row_key] = moved
             aliases = _normalize_aliases(s.get("looked_up_as"))
             is_exp = self.is_explicit(site, uname, raw_id, aliases)
             entry = self.streams.get(row_key)
@@ -482,6 +497,9 @@ class LiveStore:
         site = entry.key.split(":", 1)[0] if ":" in entry.key else entry.site.lower()
         self.removed_keys.add(entry.key)
         self.removed_user_ids[(site, entry.username.lower())] = entry.account_id
+        # + Add User with a name it was looked up as brings it back too
+        for alias in _normalize_aliases(entry.looked_up_as):
+            self.removed_user_ids[(site, alias)] = entry.account_id
         self.explicit_names.discard((site, entry.username.strip().lstrip("@").lower()))
         self.explicit_names.discard((site, str(entry.account_id).strip().lstrip("@").lower()))
         for alias in _normalize_aliases(entry.looked_up_as):
@@ -499,21 +517,31 @@ class LiveStore:
             removed_id = self.removed_user_ids.pop((site, clean), None)
             if removed_id is not None:
                 self.removed_keys.discard(f"{site}:{removed_id}")
-            # added back by account id: forget the name it was removed under
+                removed_id = str(removed_id).lower()
+            # added back by account id or by one of its names: forget every
+            # name it was removed under
             for removed_as in [
                 k
                 for k, v in self.removed_user_ids.items()
-                if k[0] == site and str(v).lower() == clean
+                if k[0] == site and str(v).lower() in {clean, removed_id}
             ]:
                 del self.removed_user_ids[removed_as]
 
     def drop_offline_except(self, keep_usernames: set[str]) -> int:
+        keep = {str(u).strip().lstrip("@").lower() for u in keep_usernames}
+
+        def kept(key: str, entry: StreamRowState) -> bool:
+            site = key.split(":", 1)[0]
+            names = {entry.username.lower(), str(entry.account_id).lower()}
+            names.update(_normalize_aliases(entry.looked_up_as))
+            return (
+                entry.explicit
+                or not keep.isdisjoint(names)
+                or self.is_explicit(site, entry.username, entry.account_id, entry.looked_up_as)
+            )
+
         to_drop = [
-            k
-            for k, v in self.streams.items()
-            if v.status == "offline"
-            and not v.explicit
-            and v.username.lower() not in keep_usernames
+            k for k, v in self.streams.items() if v.status == "offline" and not kept(k, v)
         ]
         for k in to_drop:
             self.streams.pop(k, None)
