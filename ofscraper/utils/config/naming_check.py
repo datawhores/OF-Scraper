@@ -17,6 +17,7 @@ log = logging.getLogger("shared")
 NOT_IN_A_NAME = names.WINDOWS_FORBIDDEN
 
 TEXT_TYPES = ("letter", "word")
+FORBIDDEN_MODES = ("remove", "replace")
 
 
 def _with_aliases(names):
@@ -70,11 +71,22 @@ LIVE_PLACEHOLDERS = _with_aliases(
 )
 
 
-def text_type(value):
-    """letter or word, matched without regard to case; None for anything else"""
-    if isinstance(value, str) and value.strip().lower() in TEXT_TYPES:
+def _one_of(choices, value):
+    """value, lower-cased, when it's one of choices (matched without regard
+    to case); None for anything else"""
+    if isinstance(value, str) and value.strip().lower() in choices:
         return value.strip().lower()
     return None
+
+
+def text_type(value):
+    """letter or word, matched without regard to case; None for anything else"""
+    return _one_of(TEXT_TYPES, value)
+
+
+def forbidden_characters(value):
+    """remove or replace, matched without regard to case; None for anything else"""
+    return _one_of(FORBIDDEN_MODES, value)
 
 
 # outside Windows a name can hold all but "/" (it adds a folder) and NUL

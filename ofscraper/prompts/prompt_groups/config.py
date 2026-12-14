@@ -58,6 +58,7 @@ def funct(prompt_):
     dir_format: format of directories
     textlength: max length of text placeholder, in letters or words (see text_type_default)
     space_replacer: space replacement for filenames
+    forbidden_characters: remove the characters a file name can't hold, or replace them with look-alikes
     date: date format for placeholders
     text_type_default: toggle for word count type
     trunication_default: toggle for trunicating filenames
@@ -285,6 +286,14 @@ def file_config():
                 "default": data.get_textType(),
                 "choices": [Choice("letter", "Letter"), Choice("word", "Word")],
                 "validate": prompt_validators.emptyListValidator(),
+            },
+            {
+                "type": "list",
+                "name": "forbidden_characters",
+                "message": "Characters a file name can't hold: ",
+                "option_instruction": 'Remove them, or put a look-alike in their place ("Q&A: what?" becomes "Q&A： what？")',
+                "default": data.get_forbidden_characters(),
+                "choices": [Choice("remove", "Remove"), Choice("replace", "Replace with look-alikes")],
             },
             {
                 "type": "list",

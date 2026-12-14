@@ -669,6 +669,24 @@ def get_textType(config=None):
 
 
 @wrapper.config_reader
+def get_forbidden_characters(config=None):
+    default = naming_check.forbidden_characters(
+        of_env.getattr("FORBIDDEN_CHARACTERS_DEFAULT")
+    ) or "remove"
+    if config is False:
+        return default
+    final_value = _truthy_value(
+        config,
+        "FORBIDDEN_CHARACTERS_DEFAULT",
+        "forbidden_characters",
+        "file_options.forbidden_characters",
+    )
+    # "Replace" is replace; anything else falls back, and the startup rewrite
+    # of config.json then replaces it
+    return naming_check.forbidden_characters(final_value) or default
+
+
+@wrapper.config_reader
 def get_TempDir(config=None):
     if config is False:
         return of_env.getattr("TEMP_FOLDER_DEFAULT")
