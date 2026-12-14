@@ -829,7 +829,11 @@ def test_live_store_stop_resume_and_index_pruning():
 def test_formatters_epoch_seconds_and_helpers():
     import datetime
 
-    from ofscraper.classes.live_tui.formatters import _epoch_seconds, _fmt_bytes, _fmt_hms
+    from ofscraper.classes.live_tui.formatters import (
+        _epoch_seconds,
+        _fmt_bytes,
+        _fmt_hms,
+    )
 
     assert _epoch_seconds(None) is None
     assert _epoch_seconds("") is None
@@ -848,3 +852,232 @@ def test_formatters_epoch_seconds_and_helpers():
     assert _fmt_bytes(1536) == "1.5 KB"
     assert _fmt_hms(3661) == "1:01:01"
 
+
+
+# ------------------------------------------------------------------ PR #2 state & telemetry tests
+
+
+def test_removed_creator_does_not_resurrect_on_stream_event():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.apply_targets("fansly", [{"accountId": "101", "username": "alice"}])
+    entry = store.get("fansly:101")
+    assert entry is not None
+
+    store.remove_entry(entry)
+    assert "fansly:101" not in store.streams
+
+    # Subsequent stream event with account_id must not resurrect the row
+    res, _, _ = store.apply_stream_event(
+        "fansly", {"account_id": "101", "username": "alice", "status": "recording"}
+    )
+    assert res is None
+    assert "fansly:101" not in store.streams
+
+    # Placeholder-only removal must also block later stream events with account_id
+    store.removed_keys.add("fansly:bob")
+    res_bob, _, _ = store.apply_stream_event(
+        "fansly", {"account_id": "202", "username": "bob", "status": "recording"}
+    )
+    assert res_bob is None
+    assert "fansly:202" not in store.streams
+    assert "fansly:bob" not in store.streams
+
+
+def test_explicit_creator_persists_across_offline_polls_when_following_off():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.mark_explicit("fansly", ["alice"])
+
+    # Stream event arrives before targets event
+    entry, _, _ = store.apply_stream_event(
+        "fansly", {"account_id": "101", "username": "alice", "status": "online"}
+    )
+    assert entry is not None
+    assert entry.explicit is True
+
+    # Non-explicit creator also appears
+    store.apply_stream_event(
+        "fansly", {"account_id": "202", "username": "bob", "status": "online"}
+    )
+
+    # Offline poll with Following OFF keeps explicit alice and drops non-explicit bob
+    store.apply_poll_ok("fansly", [], include_following=False)
+    assert "fansly:101" in store.streams
+    assert store.streams["fansly:101"].status == "offline"
+    assert "fansly:202" not in store.streams
+
+
+def test_explicit_renamed_creator_persists_when_following_off_and_cleans_aliases_on_remove():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.mark_explicit("onlyfans", ["@oldname"])
+    store.apply_targets(
+        "onlyfans",
+        [{"accountId": 5, "username": "newname", "looked_up_as": ["oldname"]}],
+    )
+    assert "onlyfans:5" in store.streams
+    assert store.streams["onlyfans:5"].explicit is True
+
+    store.apply_poll_ok("onlyfans", [], include_following=False)
+    assert "onlyfans:5" in store.streams
+
+    store.remove_entry(store.streams["onlyfans:5"])
+    assert ("onlyfans", "oldname") not in store.explicit_names
+    assert ("onlyfans", "newname") not in store.explicit_names
+    assert ("onlyfans", "5") not in store.explicit_names
+
+
+def test_monitored_count_includes_recording_ended_and_failed_excludes_stopped():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    statuses = {
+        "1": "offline",
+        "2": "online",
+        "3": "queued",
+        "4": "recording",
+        "5": "stopped",
+        "6": "stopping",
+        "7": "ended",
+        "8": "failed",
+    }
+    for aid, st in statuses.items():
+        store.streams[f"fansly:{aid}"] = StreamRowState(
+            key=f"fansly:{aid}",
+            site="Fansly",
+            account_id=aid,
+            username=f"user{aid}",
+            status=st,
+        )
+
+    # every creator still watched: only a stopped (or stopping) one isn't
+    assert store.monitored_count() == 6
+
+
+def test_monitoring_and_ended_badges_have_distinct_glyphs():
+    from ofscraper.classes.live_tui.formatters import format_cells
+
+    monitoring = StreamRowState(
+        key="fansly:1", site="Fansly", account_id="1", username="alice", status="offline"
+    )
+    ended = StreamRowState(
+        key="fansly:2", site="Fansly", account_id="2", username="bob", status="ended"
+    )
+    mon_cell = format_cells(monitoring, 1000.0, chat_enabled=False)["status"].plain
+    end_cell = format_cells(ended, 1000.0, chat_enabled=False)["status"].plain
+    assert "[MONITORING]" in mon_cell and "○" in mon_cell
+    assert "[ENDED]" in end_cell and "■" in end_cell
+
+
+# ------------------------------------------------------------------ review follow-ups
+
+
+def test_poll_moves_a_name_keyed_row_to_its_account_id():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.apply_targets("onlyfans", [{"username": "creator_a"}])
+    assert list(store.streams) == ["onlyfans:creator_a"]
+
+    store.apply_poll_ok("onlyfans", [{"accountId": 7, "username": "creator_a"}])
+
+    assert list(store.streams) == ["onlyfans:7"]
+    assert store.monitored_count() == 1
+
+
+@pytest.mark.parametrize("via", ["targets", "poll"])
+def test_a_removed_creator_stays_removed_when_it_comes_back_without_an_id(via):
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.apply_targets("onlyfans", [{"accountId": 7, "username": "creator_a"}])
+    store.remove_entry(store.streams["onlyfans:7"])
+
+    if via == "targets":
+        store.apply_targets("onlyfans", [{"username": "creator_a"}])
+    else:
+        store.apply_poll_ok("onlyfans", [{"username": "creator_a"}])
+
+    assert store.streams == {}
+
+
+def test_a_removed_renamed_creator_comes_back_when_added_by_the_old_name():
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    target = {"accountId": 5, "username": "newname", "looked_up_as": ["oldname"]}
+    store.apply_targets("onlyfans", [target])
+    store.remove_entry(store.streams["onlyfans:5"])
+
+    # + Add User with the name the creator was looked up as
+    store.restore_usernames("onlyfans", ["oldname"])
+    store.apply_targets("onlyfans", [target])
+
+    assert "onlyfans:5" in store.streams
+
+
+@pytest.mark.parametrize(
+    "added_as,row",
+    [
+        ("oldname", {"username": "newname", "looked_up_as": ["oldname"]}),
+        ("10", {"username": "creator_a"}),
+    ],
+)
+def test_turning_following_off_keeps_a_creator_added_by_alias_or_id(added_as, row):
+    from ofscraper.classes.live_tui.state import LiveStore
+
+    store = LiveStore()
+    store.streams["fansly:10"] = StreamRowState(
+        key="fansly:10", site="Fansly", account_id="10", status="offline", **row
+    )
+    store.mark_explicit("fansly", [added_as])
+
+    store.drop_offline_except({added_as})
+
+    assert "fansly:10" in store.streams
+
+
+def test_a_u_name_given_with_all_is_kept_after_following_is_turned_off(tui_env, monkeypatch):
+    opts = fansly_live.options()
+    monkeypatch.setattr(fansly_live, "options", lambda s=None: {**opts, "usernames": ["ALL", "creator_a"]})
+
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test():
+            app._store.apply_targets("fansly", [{"accountId": "10", "username": "creator_a"}])
+            # Following turned off later (w): an offline poll keeps the -u creator
+            app._store.apply_poll_ok("fansly", [], include_following=False)
+            assert "fansly:10" in app._streams
+            if app._live_thread:
+                app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_toggling_following_updates_the_monitored_count_at_once(tui_env):
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test():
+            app._watcher = SimpleNamespace(
+                include_following=True, extra_usernames=None, set_include_following=MagicMock()
+            )
+            app._watcher_loop = asyncio.get_running_loop()
+            app._include_following = True
+            app._streams["fansly:10"] = StreamRowState(
+                key="fansly:10", site="Fansly", account_id="10", username="creator_off",
+                status="offline",
+            )
+            app._refresh_telemetry()
+            assert "Monitored: 1" in str(app.query_one("#telemetry_mid", Static).render())
+
+            app.action_toggle_following()
+
+            assert "Monitored: 0" in str(app.query_one("#telemetry_mid", Static).render())
+            if app._live_thread:
+                app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
