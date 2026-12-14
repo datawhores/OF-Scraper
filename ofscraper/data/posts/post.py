@@ -56,6 +56,7 @@ from ofscraper.utils.args.accessors.areas import (
     get_like_area,
 )
 from ofscraper.utils.context.run_async import run
+from ofscraper.utils.username_match import matches_account, username_keys
 
 log = logging.getLogger("shared")
 
@@ -304,6 +305,8 @@ async def resolve_paid_username(model_id):
 async def process_all_paid():
     with progress_utils.setup_live("api"):
         paid_content = await paid.get_all_paid_posts()
+    names = paid.paid_usernames()
+    wanted = username_keys(names) if names else None
     output = {}
     count = 0
     with progress_utils.setup_live("main_activity", revert=True):
@@ -318,6 +321,13 @@ async def process_all_paid():
                 visible=True,
             )
             username = await resolve_paid_username(model_id)
+            if wanted is not None and not matches_account(username, model_id, wanted):
+                # OnlyFans' creator filter isn't documented; keep only the
+                # creators --username names, by username or account id
+                log.info(
+                    f"Skipping {username}_{model_id}: not one of the --username names"
+                )
+                continue
             if is_excluded_username(username, model_id):
                 log.warning(
                     f"Skipping {username}_{model_id}: excluded by --excluded-username"

@@ -16,6 +16,7 @@ import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.manager as manager
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.of_env.of_env as of_env
+import ofscraper.utils.settings as settings
 from ofscraper.commands.scraper.actions.download import stop
 from ofscraper.data.api.common.check import update_check
 from ofscraper.data.api.common.logs.logs import trace_log_raw, trace_progress_log
@@ -81,15 +82,58 @@ def warn_if_stopped(end, scan):
     exit_status.record(exit_status.PARTIAL)
 
 
+def paid_usernames():
+    """The --username names --scrape-paid reads purchases for, or None when
+    it reads every creator's (no --username, or ALL)."""
+    raw = getattr(settings.get_settings(), "usernames", None)
+    if isinstance(raw, str):
+        raw = [raw]
+    names = list(dict.fromkeys(str(u).strip() for u in (raw or []) if str(u).strip()))
+    if not names or any(name.upper() == "ALL" for name in names):
+        return None
+    return names
+
+
 @run
 @stop.fetching
 async def get_all_paid_posts():
     async with manager.Manager.session.aget_ofsession(
         sem_count=of_env.getattr("SCRAPE_PAID_SEMS"),
     ) as c:
-        tasks = await create_tasks_scrape_paid(c)
-        data = await process_tasks_all_paid(tasks)
+        names = paid_usernames()
+        if names:
+            # OnlyFans filters purchases by creator, so only these are read
+            # instead of every purchase on the account (#941)
+            log.info(f"Scraping purchases from {len(names)} creator(s) given with --username")
+            data = await process_tasks_by_username(c, names)
+        else:
+            tasks = await create_tasks_scrape_paid(c)
+            data = await process_tasks_all_paid(tasks)
         return create_all_paid_dict(data)
+
+
+async def process_tasks_by_username(c, names):
+    """Each named creator's purchases, read side by side; a name with none
+    is reported, since it is most often a typo or a creator bought nothing
+    from."""
+
+    async def counted(name):
+        count = 0
+        async for page in scrape_paid(c, name):
+            count += len(page)
+            yield page
+        if not count:
+            log.warning(f"No purchases found from {name}")
+
+    output = await collect_pages(
+        [counted(name) for name in names],
+        "[Scrape Paid] Pages Progress",
+        lambda batch: trace_progress_log(f"{API} by username tasks", batch),
+        key=None,
+    )
+    trace_log_raw(f"{API} by username final", output, final_count=True)
+    stop.check()
+    return output
 
 
 async def create_tasks_scrape_paid(c):

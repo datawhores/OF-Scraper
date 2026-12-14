@@ -778,7 +778,7 @@ Flag for enabling/disabling promotional or temporary posts [select one --only-ti
 
 **Also:** `-sp` · **Type:** flag · **Default:** off · **Commands:** main program, `metadata`
 
-Scrape entire paid page (can take a very long time)
+Scrape entire paid page (can take a very long time); with --username, only the purchases from those creators
 
 **Dest:** `scrape_paid` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`, `ofscraper/utils/args/parse/group_bundles/metadata.py`
 

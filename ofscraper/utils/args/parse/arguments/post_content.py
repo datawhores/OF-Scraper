@@ -195,7 +195,10 @@ text_only_option = click.option(
 scrape_paid_option = click.option(
     "-sp",
     "--scrape-paid",
-    help="Scrape entire paid page (can take a very long time)",
+    help=(
+        "Scrape entire paid page (can take a very long time); with --username, "
+        "only the purchases from those creators"
+    ),
     default=False,
     is_flag=True,
 )
