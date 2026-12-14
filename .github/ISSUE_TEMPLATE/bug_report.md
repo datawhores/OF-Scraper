@@ -34,6 +34,17 @@ Example
 
 A clear and concise description of what you expected to happen.
 
+## ofscraper doctor output
+
+Required. Run `ofscraper doctor --online` and paste its full output between the
+backticks below. If you can't log in, run `ofscraper doctor` instead.
+It's safe to share: it never shows auth values, passwords or keys, and it
+replaces your home folder and username with `~` and `<user>`.
+
+```
+paste the output here
+```
+
 ## Screenshots/Logs
 
 Logs are required for any reports of any issue, unless the issue is related to setup of script
@@ -59,7 +70,7 @@ Feel free to anonymize information
 - Browser [e.g. chrome, safari]
 - Version [e.g. 22]
 - binary or python
-- python version if installed via pip or pypi
+- python version if installed via pip or pypi (the doctor output above shows the install and Python in use)
 
 ## Additional context
 
