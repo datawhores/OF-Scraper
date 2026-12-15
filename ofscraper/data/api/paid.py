@@ -243,7 +243,11 @@ def _authors_page(data):
 
 
 def author_label(author):
-    return author.get("username") or f"account {author.get('id')}"
+    handle = author.get("username") or f"account {author.get('id')}"
+    name = str(author.get("name") or "").strip()
+    if name and name.lower() != handle.lower():
+        return f"{name} ({handle})"
+    return handle
 
 
 def match_paid_authors(names, authors):
