@@ -188,9 +188,9 @@ def test_names_match_by_username_in_any_case_and_by_account_id():
 @pytest.mark.parametrize(
     "name, expected",
     [
-        ("bobby", ["bobby_b"]),  # part of a username
-        ("alicee", ["alice"]),  # a typo
-        ("someone", ["account 33"]),  # a deleted account's display name
+        ("bobby", ["Bob (bobby_b)"]),  # part of a username
+        ("alicee", ["Alice Example (alice)"]),  # a typo
+        ("someone", ["Someone (account 33)"]),  # a deleted account's display name
         ("zzz", []),
     ],
 )
@@ -218,7 +218,7 @@ def test_an_unknown_name_is_not_asked_for_and_gets_suggestions(monkeypatch, quie
     queries, ids = asyncio.run(paid.paid_queries(object(), ["alice", "alicee", "zzz"]))
     assert (queries, ids) == (["alice"], {"11"})
     assert quiet == [
-        "alicee isn't a creator you bought anything from; did you mean alice? "
+        "alicee isn't a creator you bought anything from; did you mean Alice Example (alice)? "
         "A deleted account can be given by its account id.",
         "zzz isn't a creator you bought anything from. "
         "A deleted account can be given by its account id.",
