@@ -1200,3 +1200,37 @@ def test_ssl_verify_a_run_would_use_as_custom_warns(home, value):
     assert status == "WARN"
     assert repr(value) in detail and "used as custom" in detail
     assert "Advanced Options" in detail
+
+
+def test_bundled_ffprobe_with_external_ffmpeg(home, tmp_path, monkeypatch):
+    # pyffmpeg unpacks outside the PyInstaller bundle. Neither that folder
+    # nor PATH necessarily contains ffprobe on Windows.
+    encoder = tmp_path / "external" / "ffmpeg.exe"
+    encoder.parent.mkdir()
+    encoder.touch()
+    probe = tmp_path / "bundle" / "ffprobe.exe"
+    probe.parent.mkdir()
+    probe.touch()
+    monkeypatch.setattr(sys, "_MEIPASS", str(probe.parent), raising=False)
+    monkeypatch.setattr(ffmpeg, "_ffmpeg_path", str(encoder))
+    monkeypatch.setattr(ffmpeg, "_ffprobe_path", None)
+    monkeypatch.setattr(ffmpeg, "_ffprobe_checked", False)
+    monkeypatch.setattr(ffmpeg, "find_ffmpeg", lambda configured: (str(encoder), "config", "8"))
+    which = ffmpeg.shutil.which
+    monkeypatch.setattr(ffmpeg.shutil, "which", lambda p: None if p == "ffprobe" else which(p))
+
+    assert ffmpeg.get_ffprobe() == str(probe)
+    assert result(doctor.run(), "ffprobe") == ("PASS", doctor.redact(str(probe)))
+
+
+def test_ffprobe_prefers_installed_tools_over_bundle(tmp_path, monkeypatch):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "ffprobe.exe").touch()
+    monkeypatch.setattr(sys, "_MEIPASS", str(bundle), raising=False)
+    monkeypatch.setattr(ffmpeg.shutil, "which", lambda name: "system-ffprobe")
+    encoder = str(tmp_path / "ffmpeg.exe")
+    assert ffmpeg.find_ffprobe(encoder) == "system-ffprobe"
+    beside = tmp_path / "ffprobe.exe"
+    beside.touch()
+    assert ffmpeg.find_ffprobe(encoder) == str(beside)

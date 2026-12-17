@@ -514,9 +514,9 @@ def check_ffprobe(ffmpeg_path, report):
     if not ffmpeg_path:
         report.add(SKIP, "ffprobe", "no ffmpeg to look beside")
         return
-    name = "ffprobe.exe" if ffmpeg_path.lower().endswith(".exe") else "ffprobe"
-    beside = os.path.join(os.path.dirname(ffmpeg_path), name)
-    found = beside if os.path.exists(beside) else shutil.which("ffprobe")
+    from ofscraper.utils.system.ffmpeg import find_ffprobe
+
+    found = find_ffprobe(ffmpeg_path)
     if found:
         report.add(PASS, "ffprobe", found)
     else:
