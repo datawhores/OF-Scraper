@@ -108,6 +108,22 @@ jobs:
           echo "PYTHONLEGACYWINDOWSSTDIO=utf8" >> $env:GITHUB_ENV
         shell: pwsh
 
+      - name: Stage ffprobe for both Windows bundles
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Gyan's static essentials build, FFmpeg source revision 74e4393595.
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd') {
+            throw 'FFmpeg archive checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP -Force
+          $probe = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build/bin/ffprobe.exe'
+          & $probe -version
+          if ($LASTEXITCODE -ne 0) { throw 'ffprobe failed to start' }
+          "BUNDLE_FFPROBE=$probe" >> $env:GITHUB_ENV
+
       - name: Build Executable using Spec Files (One-File)
         id: build_onefile
         shell: bash

@@ -27,7 +27,8 @@ a = Analysis(
     pathex=[project_root],
     # Bundle the ffmpeg binary
     binaries=[ffmpeg_binary_tuple] if ffmpeg_binary_tuple else [],
-    datas=[],
+    # The Windows release job stages a verified, standalone ffprobe.
+    datas=[(os.environ["BUNDLE_FFPROBE"], ".")] if os.environ.get("BUNDLE_FFPROBE") else [],
     # Include the hidden import for diskcache
     hiddenimports=['diskcache'],
     hookspath=[],
