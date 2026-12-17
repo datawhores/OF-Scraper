@@ -896,9 +896,10 @@ async def message_check_retriver(forced=False, only_model_id=None):
                     forced,
                 )
 
-                message_posts_array = list(
-                    map(lambda x: posts_.Post(x, model_id, user_name), messages)
-                )
+                message_posts_array = [
+                    posts_.Post(x, model_id, user_name, messages_.API)
+                    for x in messages
+                ]
                 await operations.make_messages_table_changes(
                     message_posts_array,
                     model_id=model_id,

@@ -17,7 +17,7 @@ USERNAME = "creator1"
 #           api attribute, responsetype, failure label)
 AREAS = {
     "process_paid_post": ("paid", "get_paid_posts", "make_post_table_changes", True, False, "API", "Paid", "Purchased"),
-    "process_messages": ("messages", "get_messages", "make_messages_table_changes", True, True, "API", None, "Messages"),
+    "process_messages": ("messages", "get_messages", "make_messages_table_changes", True, True, "API", "API", "Messages"),
     "process_stories": ("highlights", "get_stories_post", "make_stories_table_changes", False, False, "API_S", "API_S", "Stories"),
     "process_highlights": ("highlights", "get_highlight_post", "make_stories_table_changes", False, False, "API_H", "API_H", "Highlights"),
     "process_timeline_posts": ("timeline", "get_timeline_posts", "make_post_table_changes", True, True, "API", "API", "Timeline"),
