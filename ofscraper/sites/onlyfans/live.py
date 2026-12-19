@@ -3,9 +3,12 @@
 Based on the Live Stream Monitor plugin by cjb900 (cjb900/OF-Scraper-GUI).
 
 OnlyFans livestreams are WebRTC (Agora), not an HLS playlist ffmpeg could
-read, so a recording is made by the stream page itself: a Chromium browser
+read. A recording joins the stream's Agora channel directly and saves the
+broadcaster's video and sound as they arrive (see ``live_agora``). When that
+can't join, the stream page itself records it: a Chromium browser
 (Playwright) opens it with the auth.json login and records the player with
-the browser's MediaRecorder (see ``live_capture``).
+the browser's MediaRecorder (see ``live_capture``). Either way, ffmpeg turns
+the finished recording into an MP4.
 
 - **Who is live:** an active subscription with ``hasStream`` set, from the
   same subscriptions list the scraper reads. Creators chosen with ``-u`` and
@@ -15,7 +18,7 @@ the browser's MediaRecorder (see ``live_capture``).
 - **Still live:** ``users/{username}/streams/active``, asked while recording.
 
 Recordings go to
-``{save_location}/OnlyFans/{username}/Livestreams/{username}_{YYYYMMDD_HHMMSS}_live.webm``.
+``{save_location}/OnlyFans/{username}/Livestreams/{username}_{YYYYMMDD_HHMMSS}_live.mp4``.
 The watcher, the Ctrl+C handling and the options are shared with Fansly
 (``ofscraper.utils.live.runtime``).
 """
@@ -34,7 +37,7 @@ import ofscraper.utils.events as events
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
-from ofscraper.sites.onlyfans import live_capture
+from ofscraper.sites.onlyfans import live_agora, live_capture
 from ofscraper.utils import username_match
 from ofscraper.utils.live import runtime as shared
 
@@ -566,15 +569,15 @@ async def get_online_streams(c, checks=None) -> list:
 
 
 def recording_path(
-    save_location, username: str, when: datetime.datetime | None = None, *, model_id=None
+    save_location, username: str, when: datetime.datetime | None = None, *, model_id=None, ext="webm"
 ) -> pathlib.Path:
-    """``{save_location}/OnlyFans/{username}/Livestreams/{username}_{YYYYMMDD_HHMMSS}_live.webm``"""
+    """``{save_location}/OnlyFans/{username}/Livestreams/{username}_{YYYYMMDD_HHMMSS}_live.{ext}``"""
     import ofscraper.classes.placeholder as placeholder
 
     when = when or datetime.datetime.now(datetime.timezone.utc)
     return placeholder.live_recording_path(
         save_location, shared.folder_name(username), when,
-        site_name="OnlyFans", ext="webm", model_id=model_id,
+        site_name="OnlyFans", ext=ext, model_id=model_id,
     )
 
 
@@ -606,9 +609,6 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
     opts = shared.options()
     if opts["chat"]:
         log.warning("--live-chat only applies to Fansly; OnlyFans recordings have no chat file")
-    # a thread: it may start Playwright, whose sync API won't run in this loop
-    if not await asyncio.to_thread(live_capture.playwright_ready):
-        return
     save_location = common_paths.get_save_location()
     ffmpeg = ffmpeg_finder.get_ffmpeg() or None
     cache_token = _TARGET_CACHE.set({})
@@ -647,83 +647,111 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     future.cancel()
                     return None
 
+            browser = {}
+
+            async def browser_ready() -> bool:
+                # once per run, shared by recordings that fall back together; a
+                # thread: it may start Playwright, whose sync API won't run in
+                # this loop
+                if "ready" not in browser:
+                    browser["ready"] = asyncio.ensure_future(asyncio.to_thread(live_capture.playwright_ready))
+                return await asyncio.shield(browser["ready"])
+
+            def emit(stream, status, **kwargs):
+                events.emit_sync(
+                    "live_stream",
+                    site="onlyfans",
+                    account_id=str(stream["accountId"]),
+                    username=stream["username"],
+                    status=status,
+                    **kwargs,
+                )
+
+            async def record_directly(stream: dict, stop_event: asyncio.Event, auth: dict):
+                username = stream["username"]
+                out = recording_path(save_location, username, model_id=stream["accountId"], ext="mkv")
+                emit(stream, "joining", part_path=out, part_num=1, reason="Joining the stream...")
+                log.debug(f"Recording OnlyFans livestream for {username} -> {out}")
+                return await live_agora.capture(
+                    c,
+                    username=username,
+                    user_id=stream["accountId"],
+                    out=out,
+                    stop=stop_event,
+                    user_agent=auth.get("user_agent"),
+                    proxy=_session_proxy(c),
+                    account_id=str(stream["accountId"]),
+                )
+
+            async def record_in_browser(stream: dict, stop_event: asyncio.Event, auth: dict):
+                username = stream["username"]
+                out = recording_path(save_location, username, model_id=stream["accountId"])
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                emit(stream, "joining", part_path=out, part_num=1, reason="Launching headless Chromium...")
+                # capture says when it really starts recording: a page with
+                # nothing to record (a ticketed stream, the login page)
+                # shouldn't announce a recording every poll
+                log.debug(f"Recording OnlyFans livestream for {username} in a browser -> {out}")
+                capture_kwargs = dict(
+                    username=username,
+                    out=out,
+                    auth=auth,
+                    still_live=lambda: check_live(username),
+                    ffmpeg=ffmpeg,
+                    proxy=_session_proxy(c),
+                )
+                if live_capture.capture is _REAL_CAPTURE:
+                    capture_kwargs["account_id"] = str(stream["accountId"])
+                saved = await record_in_thread(live_capture.capture, stop_event, **capture_kwargs)
+                return [saved] if saved else None
+
+            async def to_mp4(stream: dict, saved: list) -> list:
+                if not ffmpeg:
+                    log.warning(f"{stream['username']}: ffmpeg wasn't found, so the livestream is kept as {saved[0].suffix}")
+                    return saved
+                out = []
+                for path in saved:
+                    emit(stream, "remuxing", part_path=path, part_num=len(out) + 1, reason="Converting to MP4 with ffmpeg...")
+                    out.append(await asyncio.to_thread(live_agora.to_mp4, ffmpeg, path) or path)
+                return out
+
             async def record(stream: dict, stop_event: asyncio.Event):
                 import ofscraper.utils.auth.file as auth_file
 
                 username = stream["username"]
-                account_id = str(stream["accountId"])
-                out = recording_path(save_location, username, model_id=stream["accountId"])
-                os.makedirs(os.path.dirname(out), exist_ok=True)
                 auth = auth_file.read_auth()
-                proxy = _session_proxy(c)
-                events.emit_sync(
-                    "live_stream",
-                    site="onlyfans",
-                    account_id=account_id,
-                    username=username,
-                    status="joining",
-                    part_path=out,
-                    part_num=1,
-                    reason="Launching headless Chromium...",
-                )
                 try:
-                    # capture says when it really starts recording: a page
-                    # with nothing to record (a ticketed stream, the login
-                    # page) shouldn't announce a recording every poll
-                    log.debug(f"Recording OnlyFans livestream for {username} -> {out}")
-                    capture_kwargs = dict(
-                        username=username,
-                        out=out,
-                        auth=auth,
-                        still_live=lambda: check_live(username),
-                        ffmpeg=ffmpeg,
-                        proxy=proxy,
-                    )
-                    if live_capture.capture is _REAL_CAPTURE:
-                        capture_kwargs["account_id"] = account_id
-                    saved = await record_in_thread(
-                        live_capture.capture,
-                        stop_event,
-                        **capture_kwargs,
-                    )
+                    try:
+                        saved = await record_directly(stream, stop_event, auth)
+                    except live_agora.NotJoined as e:
+                        log.info(f"{username}: couldn't join the livestream directly ({e}); trying a browser")
+                        if not await browser_ready():
+                            emit(stream, "failed", reason="Couldn't join; Playwright Chromium missing")
+                            return
+                        saved = await record_in_browser(stream, stop_event, auth)
+                    if saved:
+                        saved = await to_mp4(stream, saved)
                     (log.info if saved else log.debug)(f"Finished OnlyFans livestream recording for {username}")
-                    events.emit_sync(
-                        "live_stream",
-                        site="onlyfans",
-                        account_id=account_id,
-                        username=username,
-                        status="stopped" if stop_event.is_set() else "ended",
-                        part_path=saved or out,
-                        part_num=1,
+                    emit(
+                        stream,
+                        "stopped" if stop_event.is_set() else "ended",
+                        part_path=saved[-1] if saved else None,
+                        part_num=len(saved) if saved else 1,
                         reason=(
                             "Saved (stopped by user)"
                             if (saved and stop_event.is_set())
-                            else (out.name if saved else "Ended with no recorded data")
+                            else (", ".join(p.name for p in saved) if saved else "Ended with no recorded data")
                         ),
                     )
                 except live_capture.BrowserMissing as e:
                     if not warned:
                         warned.append(True)
                         log.warning(str(e))
-                    events.emit_sync(
-                        "live_stream",
-                        site="onlyfans",
-                        account_id=account_id,
-                        username=username,
-                        status="failed",
-                        reason="Playwright Chromium missing",
-                    )
+                    emit(stream, "failed", reason="Playwright Chromium missing")
                 except Exception as e:
                     log.warning(f"{username}: livestream recording failed: {e}")
                     log.debug("", exc_info=True)
-                    events.emit_sync(
-                        "live_stream",
-                        site="onlyfans",
-                        account_id=account_id,
-                        username=username,
-                        status="failed",
-                        reason=str(e),
-                    )
+                    emit(stream, "failed", reason=str(e))
 
             if watch:
                 log.info(

@@ -1,7 +1,9 @@
 """OnlyFans livestream recording: who is live, when to stop, and the app glue.
 
-No request goes to OnlyFans and no browser starts: the browser recording
-itself (``live_capture.capture``) is replaced where the glue is tested.
+No request goes to OnlyFans and no browser starts: the recordings
+themselves (``live_agora.capture`` and ``live_capture.capture``) are replaced
+where the glue is tested. Unless a test says otherwise, joining directly
+fails, so the browser recording is what the glue tests reach.
 """
 
 import asyncio
@@ -18,7 +20,7 @@ import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.settings as settings
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
 from ofscraper.utils.live import runtime as shared
-from ofscraper.sites.onlyfans import live, live_capture
+from ofscraper.sites.onlyfans import live, live_agora, live_capture
 
 AUTH = {"auth_id": "12345", "sess": "s" * 30, "auth_uid": "", "user_agent": "UA/1", "x-bc": "b" * 40}
 
@@ -340,6 +342,16 @@ def onlyfans_settings(monkeypatch, tmp_path):
     monkeypatch.setattr(ffmpeg_finder, "get_ffmpeg", lambda: "ffmpeg")
     return apply
 
+@pytest.fixture(autouse=True)
+def direct_join_fails(monkeypatch):
+    async def capture(c, **kwargs):
+        raise live_agora.NotJoined("not in tests")
+
+    monkeypatch.setattr(live_agora, "capture", capture)
+    # the MP4 conversion is tested in test_onlyfans_live_agora.py
+    monkeypatch.setattr(live_agora, "to_mp4", lambda ffmpeg, path: None)
+
+
 def install_session(monkeypatch, client, model_manager=None):
     @contextlib.asynccontextmanager
     async def aget_ofsession(*args, **kwargs):
@@ -394,6 +406,37 @@ def test_live_records_each_selected_live_creator_once(monkeypatch, onlyfans_sett
         ("creator_d", folder / ("4" if use_model_id else "creator_d") / "Livestreams", "s" * 30, "ffmpeg", False),
     ]
     assert len(reads) == 2  # auth.json is read for each recording
+
+
+def test_a_direct_recording_needs_no_browser(monkeypatch, onlyfans_settings, tmp_path):
+    onlyfans_settings(live=True)
+    install_session(monkeypatch, Client(Response(200, {})))
+    import ofscraper.utils.auth.file as auth_file
+
+    monkeypatch.setattr(auth_file, "read_auth", lambda: dict(AUTH))
+
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}]
+
+    joined = []
+
+    async def direct(c, **kwargs):
+        joined.append((kwargs["user_id"], kwargs["out"].suffix, kwargs["user_agent"]))
+        return [kwargs["out"]]
+
+    def no_browser(*args, **kwargs):
+        raise AssertionError("the browser isn't needed")
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live_agora, "capture", direct)
+    monkeypatch.setattr(live_capture, "playwright_ready", no_browser)
+    monkeypatch.setattr(live_capture, "capture", no_browser)
+    converted = []
+    monkeypatch.setattr(live_agora, "to_mp4",
+                        lambda ffmpeg, path: converted.append((ffmpeg, path.suffix)) or path.with_suffix(".mp4"))
+    asyncio.run(live.run(False, asyncio.Event()))
+    assert joined == [(1, ".mkv", AUTH.get("user_agent"))]
+    assert converted == [("ffmpeg", ".mkv")]
 
 
 def test_a_timed_out_live_check_is_cancelled(monkeypatch, onlyfans_settings):
@@ -469,6 +512,15 @@ def test_a_missing_chromium_says_how_to_install_it(monkeypatch, onlyfans_setting
     assert len(warnings) == 1
 
 
+def two_live_creators(monkeypatch):
+    install_session(monkeypatch, Client(Response(404)))
+
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}, {"accountId": 2, "username": "creator_b"}]
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+
+
 @pytest.mark.parametrize("dist", ["ofscraper-community", "ofscraper"])
 def test_without_playwright_it_says_how_to_install_and_records_nothing(monkeypatch, onlyfans_settings, caplog, dist):
     import builtins
@@ -486,7 +538,7 @@ def test_without_playwright_it_says_how_to_install_and_records_nothing(monkeypat
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", no_playwright)
-    monkeypatch.setattr(manager, "Manager", None)  # never reached
+    two_live_creators(monkeypatch)  # direct joins fail, so the browser is needed
     with caplog.at_level("WARNING", logger="shared"):
         asyncio.run(live.run(False, asyncio.Event()))
     assert f'pip install "{dist}[live]"' in caplog.text
@@ -555,7 +607,7 @@ def test_the_standalone_download_is_not_told_to_pip_install(monkeypatch, onlyfan
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", no_playwright)
-    monkeypatch.setattr(manager, "Manager", None)  # never reached
+    two_live_creators(monkeypatch)  # direct joins fail, so the browser is needed
     with caplog.at_level("WARNING", logger="shared"):
         asyncio.run(live.run(False, asyncio.Event()))
     assert "standalone download" in caplog.text
@@ -564,6 +616,7 @@ def test_the_standalone_download_is_not_told_to_pip_install(monkeypatch, onlyfan
 
 def test_live_chat_is_fansly_only(monkeypatch, onlyfans_settings, caplog):
     onlyfans_settings(live=True, live_chat=True)
+    two_live_creators(monkeypatch)
     monkeypatch.setattr(live_capture, "playwright_ready", lambda: False)
     with caplog.at_level("WARNING", logger="shared"):
         asyncio.run(live.run(False, asyncio.Event()))
@@ -578,8 +631,10 @@ def test_the_install_hint_is_logged_once(monkeypatch, onlyfans_settings, caplog)
         return False
 
     monkeypatch.setattr(live_capture, "playwright_ready", not_ready)
+    two_live_creators(monkeypatch)
     with caplog.at_level("WARNING", logger="shared"):
         asyncio.run(live.run(False, asyncio.Event()))
+    # both creators fall back to the browser; it's looked for once
     assert caplog.text.count("playwright install chromium") == 1
 
 

@@ -259,4 +259,13 @@ def load_api_endpoints_config():
         "https://onlyfans.com/api2/v2/users/{}/streams/active?view=full_with_check",
     )
 
+    # STREAM_JOIN_URL: Endpoint template that gives the viewer credentials for joining a creator's OnlyFans livestream directly.
+    # Default: https://onlyfans.com/api2/v2/users/{}/streams/active/url?extension=%7B%22streamtype%22:%22agora_direct%22,%22sbp%22:true,%22preferred_servers%22:%5B%5D%7D
+    config["STREAM_JOIN_URL"] = os.getenv(
+        "OFSC_STREAM_JOIN_URL",
+        # the query as aiohttp and httpx send it, so it's signed as sent
+        "https://onlyfans.com/api2/v2/users/{}/streams/active/url"
+        "?extension=%7B%22streamtype%22:%22agora_direct%22,%22sbp%22:true,%22preferred_servers%22:%5B%5D%7D",
+    )
+
     return config

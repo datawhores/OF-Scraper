@@ -42,6 +42,9 @@ dependencies = [
   "win32-setctime~=1.2.1",
   "xxhash~=4.1.0",
   "pyyaml>=6.0.2",
+  # joins OnlyFans livestreams (Agora WebRTC) to record them without a browser
+  "aiortc>=1.14,<2",
+  "av>=17",
   # PostgreSQL (OFSC_DATABASE_URL), where psycopg has prebuilt wheels. Elsewhere
   # (Windows on ARM, Android) the first run with the variable set installs it,
   # or it's the `postgres` extra
