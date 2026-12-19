@@ -16,6 +16,11 @@ import pytest
 
 from ofscraper.sites.onlyfans import live_agora
 
+# PyAV 19 warns that aiortc's VP8 encoder passes an option libvpx ignores
+# ("partitions"). Only these tests encode (as the broadcaster); the recorder
+# never does. The message, not the class: PyAV 18 has no UnusedOptionWarning.
+pytestmark = pytest.mark.filterwarnings("ignore:The libvpx encoder did not use these options")
+
 CRED = live_agora.Credentials("app-1", "channel_1", "token-value", 1234)
 
 
