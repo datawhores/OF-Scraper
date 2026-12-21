@@ -710,7 +710,8 @@ async def _choose_server(http, cred: Credentials, session_id: str, proxy):
     )
     code = 0
     for host in CHOOSE_SERVER_HOSTS:
-        form = aiohttp.FormData()
+        # multipart, as the web SDK sends it: Agora answers a url-encoded form with 502
+        form = aiohttp.FormData(default_to_multipart=True)
         form.add_field("request", request)
         try:
             async with http.post(f"https://{host}/api/v2/transpond/webrtc?v=2", data=form,

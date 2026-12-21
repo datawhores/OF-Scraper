@@ -6,6 +6,7 @@ join, the WebRTC connection and the Matroska file are all real.
 """
 
 import asyncio
+import contextlib
 import fractions
 import json
 import pathlib
@@ -89,6 +90,32 @@ def test_the_choose_server_response_gives_the_edges_and_their_ticket():
     assert gateway.ap_response["cid"] == 7
     assert gateway.ap_response["detail"] == {"8": "99", "502": "192.0.2.1"}
     assert live_agora.gateway_url(gateway.edges[0]) == "wss://192-0-2-10.edge.agora.io:4710"
+
+
+def test_the_choose_server_request_is_sent_as_multipart(monkeypatch):
+    # Agora answers a url-encoded form with 502 and no gateway; only multipart/form-data works,
+    # and aiohttp sends a form of plain text fields url-encoded unless told otherwise
+    import aiohttp
+
+    sent = []
+
+    class Reply:
+        status = 200
+
+        async def text(self):
+            return json.dumps({"response_body": [{"buffer": {
+                "cert": "ticket", "code": 0, "flag": 4096, "edges_services": [{"ip": "192.0.2.10", "port": 4710}]}}]})
+
+    class Http:
+        @contextlib.asynccontextmanager
+        async def post(self, url, data=None, **kwargs):
+            sent.append(data())
+            yield Reply()
+
+    gateway = asyncio.run(live_agora._choose_server(Http(), CRED, "SID", None))
+    assert gateway.edges == [live_agora.Edge("192.0.2.10", 4710, "ticket")]
+    assert isinstance(sent[0], aiohttp.MultipartWriter)
+    assert sent[0].headers["Content-Type"].startswith("multipart/form-data")
 
 
 def test_a_choose_server_error_gives_no_gateway():
