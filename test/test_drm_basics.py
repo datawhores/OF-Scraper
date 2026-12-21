@@ -108,6 +108,7 @@ def _media(post_data, responsetype=None):
     [
         ({"id": 5, "responseType": "post"}, None, "post"),
         ({"id": 5, "responseType": "message"}, None, "message"),
+        ({"id": 5, "responseType": "message", "isPinned": True}, None, "message"),
         ({"id": 5, "responseType": "post", "isArchived": True}, None, "post"),
         ({"id": 5}, "streams", "post"),
         # purchased tab: the raw responseType decides (#49)

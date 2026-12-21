@@ -265,6 +265,13 @@ class Post(base.base):
                 return "Messages"
             return res_type
 
+        # A message's own flags (such as isPinned in a chat) describe the chat
+        # item, not a timeline/archived/pinned post; reading them as post areas
+        # sends DRM license requests to /drm/post/ instead of /drm/message/.
+        raw_type = self.post.get("responseType")
+        if raw_type == "message":
+            return "Messages"
+
         # Check boolean flags; archived before pinned, as the folder
         # (modified_responsetype) does
         if self.archived:
@@ -275,11 +282,8 @@ class Post(base.base):
             return "Streams"
 
         # Fallback to raw API response type
-        raw_type = self.post.get("responseType")
         if raw_type == "post":
             return "Timeline"
-        elif raw_type == "message":
-            return "Messages"
 
         # Capitalize the raw type
         return str(raw_type).capitalize() if raw_type else "Unknown"
