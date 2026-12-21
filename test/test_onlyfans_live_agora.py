@@ -553,7 +553,7 @@ def test_no_credentials_in_the_answer_means_the_browser_should_try(tmp_path):
                                        stop=asyncio.Event()))
 
 
-def test_joining_that_keeps_failing_gives_up_quickly_when_nothing_was_recorded(monkeypatch, tmp_path):
+def test_joining_that_keeps_failing_gives_up_when_nothing_was_recorded(monkeypatch, tmp_path):
     calls = []
 
     async def failing(*args):
@@ -569,7 +569,7 @@ def test_joining_that_keeps_failing_gives_up_quickly_when_nothing_was_recorded(m
     with pytest.raises(live_agora.NotJoined, match="no edge"):
         asyncio.run(live_agora.capture(Client(Response(200, CRED_PAYLOAD)), username="creator_a", user_id=1,
                                        out=tmp_path / "live.mkv", stop=asyncio.Event()))
-    assert len(calls) == live_agora.MAX_FAILURES_BEFORE_MEDIA
+    assert len(calls) == live_agora.MAX_FAILURES
 
 
 def test_a_recording_rejoins_and_ends_when_the_stream_does(monkeypatch, tmp_path):

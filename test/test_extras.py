@@ -47,7 +47,6 @@ def runs(monkeypatch):
     monkeypatch.setattr("builtins.input", ask)
     monkeypatch.setattr(settings, "get_args", lambda *a, **k: SimpleNamespace(daemon=None))
     extras.install.cache_clear()
-    extras.install_chromium.cache_clear()
     calls = []
     kwargs_seen = []
     result = {"code": 0, "stderr": ""}
@@ -62,7 +61,6 @@ def runs(monkeypatch):
     monkeypatch.setattr(extras, "pip_command", lambda reqs: [sys.executable, "-m", "pip", "install", *reqs])
     yield SimpleNamespace(calls=calls, kwargs=kwargs_seen, result=result, answer=answer)
     extras.install.cache_clear()
-    extras.install_chromium.cache_clear()
 
 
 def test_the_extras_match_pyproject():
@@ -182,25 +180,19 @@ def test_the_install_runs_from_an_empty_directory(runs, monkeypatch, tmp_path):
 
     monkeypatch.setattr(extras.subprocess, "run", run)
     assert extras.install("postgres") is True
-    assert extras.install_chromium() is True
-    assert len(seen) == 2
+    assert len(seen) == 1
     for cwd, listing in seen:
         assert cwd and pathlib.Path(cwd) != tmp_path
         assert listing == []
 
 
-def test_the_chromium_download_does_not_read_the_working_directory(runs):
-    assert extras.install_chromium() is True
-    assert runs.calls[0][:2] == [sys.executable, "-P"]
-
-
 def test_asks_before_installing(runs):
     runs.answer["text"] = "n"
-    assert extras.install("live") is False
-    assert extras.install("live") is False
+    assert extras.install("postgres") is False
+    assert extras.install("postgres") is False
     assert runs.calls == []
     assert len(runs.answer["prompts"]) == 1  # asked once per run
-    assert "playwright" in runs.answer["prompts"][0]
+    assert "psycopg" in runs.answer["prompts"][0]
 
 
 def test_without_a_terminal_it_says_the_command_instead(runs, monkeypatch, caplog):
@@ -208,12 +200,10 @@ def test_without_a_terminal_it_says_the_command_instead(runs, monkeypatch, caplo
     monkeypatch.setattr(sys, "stdin", _Terminal(tty=False))
     with caplog.at_level("WARNING", logger="shared"):
         assert extras.install("postgres") is False
-        assert extras.install_chromium() is False
     assert runs.calls == [] and runs.answer["prompts"] == []
     assert "pip install 'psycopg[binary,pool]>=3.3.9'" in caplog.text or (
         'pip install "psycopg[binary,pool]>=3.3.9"' in caplog.text
     )
-    assert "playwright install chromium" in caplog.text
 
 
 def test_without_stdin_it_says_the_command_instead(runs, monkeypatch):
@@ -227,9 +217,9 @@ def test_the_daemon_does_not_install(runs, monkeypatch, caplog):
 
     monkeypatch.setattr(settings, "get_args", lambda *a, **k: SimpleNamespace(daemon=60))
     with caplog.at_level("WARNING", logger="shared"):
-        assert extras.install("live") is False
+        assert extras.install("postgres") is False
     assert runs.calls == [] and runs.answer["prompts"] == []
-    assert "playwright" in caplog.text
+    assert "psycopg" in caplog.text
 
 
 def test_root_under_sudo_does_not_install(runs, monkeypatch, caplog):
@@ -248,7 +238,6 @@ def test_the_install_uses_ofsc_proxy(runs, monkeypatch):
     proxy = "http://user:secret@proxy.example:3128"
     monkeypatch.setattr(of_env, "getattr", lambda key, *a, **k: proxy if key == "PROXY" else real(key, *a, **k))
     assert extras.install("postgres") is True
-    assert extras.install_chromium() is True
     for kwargs in runs.kwargs:
         env = kwargs["env"]
         assert env["HTTPS_PROXY"] == env["https_proxy"] == proxy
@@ -267,29 +256,28 @@ def test_without_ofsc_proxy_the_environment_is_left_alone(runs, monkeypatch):
 def test_without_pip_or_uv_nothing_runs(runs, monkeypatch, caplog):
     monkeypatch.setattr(extras, "pip_command", lambda reqs: None)
     with caplog.at_level("WARNING", logger="shared"):
-        assert extras.install("live") is False
+        assert extras.install("postgres") is False
     assert runs.calls == []
     assert "neither pip nor uv" in caplog.text
 
 
 def test_the_standalone_download_installs_nothing(runs, monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    assert extras.install("live") is False
+    assert extras.install("postgres") is False
     assert runs.calls == []
 
 
 def test_turned_off_installs_nothing(runs, monkeypatch):
     monkeypatch.setenv("INSTALL_EXTRAS", "False")
-    assert extras.install("live") is False
-    assert extras.install_chromium() is False
+    assert extras.install("postgres") is False
     assert runs.calls == []
 
 
 def test_a_failed_install_says_why_and_is_not_retried(runs, caplog):
     runs.result.update(code=1, stderr="line 1\nERROR: no matching distribution")
     with caplog.at_level("WARNING", logger="shared"):
-        assert extras.install("live") is False
-        assert extras.install("live") is False
+        assert extras.install("postgres") is False
+        assert extras.install("postgres") is False
     assert len(runs.calls) == 1  # --live-watch polls again; it shouldn't reinstall each time
     assert "no matching distribution" in caplog.text
 
@@ -299,13 +287,7 @@ def test_a_install_that_cannot_start_is_a_failure(runs, monkeypatch):
         raise subprocess.TimeoutExpired(cmd, 1)
 
     monkeypatch.setattr(extras.subprocess, "run", broken)
-    assert extras.install("live") is False
-
-
-def test_chromium_is_downloaded_with_this_pythons_playwright(runs):
-    assert extras.install_chromium() is True
-    assert extras.install_chromium() is True
-    assert runs.calls == [[sys.executable, "-P", "-m", "playwright", "install", "chromium"]]
+    assert extras.install("postgres") is False
 
 
 @pytest.mark.parametrize("value, on", [(" True ", True), ("1\n", True), (" false", False), ("0", False)])
@@ -331,13 +313,12 @@ def test_installs_at_the_same_time_run_pip_once(runs, monkeypatch):
     monkeypatch.setattr(extras.subprocess, "run", slow)
     results = []
     threads = [threading.Thread(target=lambda: results.append(extras.install("postgres"))) for _ in range(4)]
-    threads += [threading.Thread(target=lambda: results.append(extras.install_chromium())) for _ in range(4)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    assert results == [True] * 8
-    assert len(started) == 2  # one pip install, one Chromium download
+    assert results == [True] * 4
+    assert len(started) == 1
 
 
 def test_a_user_install_can_be_imported_straight_away(runs, monkeypatch, tmp_path):

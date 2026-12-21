@@ -4,18 +4,19 @@ Based on the Live Stream Monitor plugin by cjb900 (cjb900/OF-Scraper-GUI).
 
 OnlyFans livestreams are WebRTC (Agora), not an HLS playlist ffmpeg could
 read. A recording joins the stream's Agora channel directly and saves the
-broadcaster's video and sound as they arrive (see ``live_agora``). When that
-can't join, the stream page itself records it: a Chromium browser
-(Playwright) opens it with the auth.json login and records the player with
-the browser's MediaRecorder (see ``live_capture``). Either way, ffmpeg turns
-the finished recording into an MP4.
+broadcaster's video and sound as they arrive (see ``live_agora``), and ffmpeg
+turns the finished recording into an MP4.
+
+cjb900's plugin is where OnlyFans recording here started: who is live and the
+still-live check come from it, and its recorder, which captured the stream page
+in a browser, was the one used until ``live_agora`` replaced it.
 
 - **Who is live:** an active subscription with ``hasStream`` set, from the
   same subscriptions list the scraper reads. Creators chosen with ``-u`` and
   the individual search are asked one by one with the still-live check, up
   to ``LIVE_INDIVIDUAL_MAX`` of them, as are chosen creators who aren't
   active subscriptions.
-- **Still live:** ``users/{username}/streams/active``, asked while recording.
+- **Still live:** ``users/{username}/streams/active``.
 
 Recordings go to
 ``{save_location}/OnlyFans/{username}/Livestreams/{username}_{YYYYMMDD_HHMMSS}_live.mp4``.
@@ -27,9 +28,7 @@ import asyncio
 import contextvars
 import datetime
 import logging
-import os
 import pathlib
-import threading
 from urllib.parse import quote
 
 import ofscraper.managers.manager as manager
@@ -37,7 +36,7 @@ import ofscraper.utils.events as events
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
-from ofscraper.sites.onlyfans import live_agora, live_capture
+from ofscraper.sites.onlyfans import live_agora
 from ofscraper.utils import username_match
 from ofscraper.utils.live import runtime as shared
 
@@ -49,10 +48,6 @@ _TARGET_CACHE: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
 _WATCHER: contextvars.ContextVar[object | None] = contextvars.ContextVar(
     "_onlyfans_live_watcher", default=None
 )
-
-
-def _check_timeout() -> int:
-    return max(1, int(of_env.getattr("LIVE_CHECK_TIMEOUT")))
 
 
 def _check_concurrency() -> int:
@@ -569,7 +564,7 @@ async def get_online_streams(c, checks=None) -> list:
 
 
 def recording_path(
-    save_location, username: str, when: datetime.datetime | None = None, *, model_id=None, ext="webm"
+    save_location, username: str, when: datetime.datetime | None = None, *, model_id=None, ext="mkv"
 ) -> pathlib.Path:
     """``{save_location}/OnlyFans/{username}/Livestreams/{username}_{YYYYMMDD_HHMMSS}_live.{ext}``"""
     import ofscraper.classes.placeholder as placeholder
@@ -579,25 +574,6 @@ def recording_path(
         save_location, shared.folder_name(username), when,
         site_name="OnlyFans", ext=ext, model_id=model_id,
     )
-
-
-async def record_in_thread(fn, stop_event: asyncio.Event, *args, **kwargs):
-    halt = threading.Event()
-    if args:
-        job = asyncio.ensure_future(asyncio.to_thread(fn, halt, *args, **kwargs))
-    else:
-        job = asyncio.ensure_future(asyncio.to_thread(fn, halt=halt, **kwargs))
-    try:
-        while not job.done():
-            if stop_event.is_set():
-                halt.set()
-            await asyncio.wait({job}, timeout=1)
-    finally:
-        # also on Ctrl+C: the browser saves what it has before the thread ends
-        halt.set()
-        if not job.done():
-            await asyncio.wait({job}, timeout=60)
-    return job.result()
 
 
 def _session_proxy(c) -> str | None:
@@ -619,8 +595,6 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
         # per live status check so a transient failure doesn't stall polling.
         async with manager.Manager.session.aget_ofsession() as c, \
                 manager.Manager.session.aget_ofsession(retries=1) as checks:
-            loop = asyncio.get_running_loop()
-            warned = []
             log_poll_state = shared.PollStateLogger("OnlyFans", watch)
             streaks = {}
 
@@ -638,25 +612,6 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 log_poll_state(selected)
                 return selected
 
-            def check_live(username: str):
-                future = asyncio.run_coroutine_threadsafe(still_live(checks, username), loop)
-                try:
-                    return future.result(timeout=_check_timeout())
-                except Exception as e:
-                    log.debug(f"{username}: live check timed out/failed: {e}")
-                    future.cancel()
-                    return None
-
-            browser = {}
-
-            async def browser_ready() -> bool:
-                # once per run, shared by recordings that fall back together; a
-                # thread: it may start Playwright, whose sync API won't run in
-                # this loop
-                if "ready" not in browser:
-                    browser["ready"] = asyncio.ensure_future(asyncio.to_thread(live_capture.playwright_ready))
-                return await asyncio.shield(browser["ready"])
-
             def emit(stream, status, **kwargs):
                 events.emit_sync(
                     "live_stream",
@@ -667,9 +622,9 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     **kwargs,
                 )
 
-            async def record_directly(stream: dict, stop_event: asyncio.Event, auth: dict):
+            async def record_stream(stream: dict, stop_event: asyncio.Event, auth: dict):
                 username = stream["username"]
-                out = recording_path(save_location, username, model_id=stream["accountId"], ext="mkv")
+                out = recording_path(save_location, username, model_id=stream["accountId"])
                 emit(stream, "joining", part_path=out, part_num=1, reason="Joining the stream...")
                 log.debug(f"Recording OnlyFans livestream for {username} -> {out}")
                 return await live_agora.capture(
@@ -682,28 +637,6 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     proxy=_session_proxy(c),
                     account_id=str(stream["accountId"]),
                 )
-
-            async def record_in_browser(stream: dict, stop_event: asyncio.Event, auth: dict):
-                username = stream["username"]
-                out = recording_path(save_location, username, model_id=stream["accountId"])
-                os.makedirs(os.path.dirname(out), exist_ok=True)
-                emit(stream, "joining", part_path=out, part_num=1, reason="Launching headless Chromium...")
-                # capture says when it really starts recording: a page with
-                # nothing to record (a ticketed stream, the login page)
-                # shouldn't announce a recording every poll
-                log.debug(f"Recording OnlyFans livestream for {username} in a browser -> {out}")
-                capture_kwargs = dict(
-                    username=username,
-                    out=out,
-                    auth=auth,
-                    still_live=lambda: check_live(username),
-                    ffmpeg=ffmpeg,
-                    proxy=_session_proxy(c),
-                )
-                if live_capture.capture is _REAL_CAPTURE:
-                    capture_kwargs["account_id"] = str(stream["accountId"])
-                saved = await record_in_thread(live_capture.capture, stop_event, **capture_kwargs)
-                return [saved] if saved else None
 
             async def to_mp4(stream: dict, saved: list) -> list:
                 if not ffmpeg:
@@ -721,14 +654,8 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 username = stream["username"]
                 auth = auth_file.read_auth()
                 try:
-                    try:
-                        saved = await record_directly(stream, stop_event, auth)
-                    except live_agora.NotJoined as e:
-                        log.info(f"{username}: couldn't join the livestream directly ({e}); trying a browser")
-                        if not await browser_ready():
-                            emit(stream, "failed", reason="Couldn't join; Playwright Chromium missing")
-                            return
-                        saved = await record_in_browser(stream, stop_event, auth)
+                    saved = await record_stream(stream, stop_event, auth)
+                    shared.warn_streak(streaks, f"join {stream['accountId']}")
                     if saved:
                         saved = await to_mp4(stream, saved)
                     (log.info if saved else log.debug)(f"Finished OnlyFans livestream recording for {username}")
@@ -743,11 +670,11 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                             else (", ".join(p.name for p in saved) if saved else "Ended with no recorded data")
                         ),
                     )
-                except live_capture.BrowserMissing as e:
-                    if not warned:
-                        warned.append(True)
-                        log.warning(str(e))
-                    emit(stream, "failed", reason="Playwright Chromium missing")
+                except live_agora.NotJoined as e:
+                    # once per creator: --live-watch tries again at every check
+                    shared.warn_streak(streaks, f"join {stream['accountId']}",
+                                       f"{username}: couldn't join the livestream: {e}")
+                    emit(stream, "failed", reason=f"Couldn't join: {e}")
                 except Exception as e:
                     log.warning(f"{username}: livestream recording failed: {e}")
                     log.debug("", exc_info=True)
@@ -780,6 +707,3 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
         if watcher_token is not None:
             _WATCHER.reset(watcher_token)
         _TARGET_CACHE.reset(cache_token)
-
-
-_REAL_CAPTURE = live_capture.capture

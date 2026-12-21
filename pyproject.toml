@@ -42,7 +42,7 @@ dependencies = [
   "win32-setctime~=1.2.1",
   "xxhash~=4.1.0",
   "pyyaml>=6.0.2",
-  # joins OnlyFans livestreams (Agora WebRTC) to record them without a browser
+  # joins OnlyFans livestreams (Agora WebRTC) to record them
   "aiortc>=1.14,<2",
   "av>=17",
   # PostgreSQL (OFSC_DATABASE_URL), where psycopg has prebuilt wheels. Elsewhere
@@ -68,8 +68,6 @@ docs = ["sphinx-argparse>=0.5.2,<0.7.0"]
 ffmpeg = ["pyffmpeg>=2.5.2.3.1"]
 # the optional PostgreSQL database (OFSC_DATABASE_URL)
 postgres = ["psycopg[binary,pool]>=3.3.9"]
-# recording OnlyFans livestreams (a Chromium browser; then run: playwright install chromium)
-live = ["playwright>=1.40,<2"]
 
 [project.scripts]
 ofscraper = "ofscraper.__main__:main"

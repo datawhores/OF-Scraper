@@ -69,7 +69,7 @@ Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Th
 
 - With `--daemon`, it prompts for actions if none were given, then reruns on a schedule.
 - With `--action` or `--scrape-paid`, it runs those actions once. It repeats with prompts if the infinite-loop config is on.
-- With only `--live` or `--live-watch`, it records livestreams (Fansly, or OnlyFans with the optional `live` extra).
+- With only `--live` or `--live-watch`, it records livestreams (Fansly or OnlyFans).
 - Otherwise it opens the interactive menu: Action, Auth (edit `auth.json`), Config (edit `config.json`), Profile, Merge databases and Quit.
 
 The run reads `auth.json` and `config.json` from the profile. It writes media under `save_location` and rows to each creator's `user_data.db`.
@@ -880,7 +880,7 @@ Comma- or space-separated profiles to run one after another on each --daemon pas
 
 **Type:** flag · **Default:** off · **Commands:** main program
 
-Record the selected creators (all followed creators without -u) who are live now, then continue. OnlyFans recordings are saved as MP4 (needs ffmpeg), or kept as recorded when their VP8 video would have to be encoded again for MP4; a stream that can't be joined directly is recorded with the optional live install (Playwright's Chromium; not included in standalone binaries)
+Record the selected creators (all followed creators without -u) who are live now, then continue. OnlyFans recordings are saved as MP4 (needs ffmpeg), or kept as recorded when their VP8 video would have to be encoded again for MP4
 
 **Dest:** `live` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`, `ofscraper/utils/args/parse/group_bundles/live_tui.py`
 
