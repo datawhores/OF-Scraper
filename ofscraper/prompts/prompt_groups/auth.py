@@ -21,6 +21,7 @@ from InquirerPy.validator import EmptyInputValidator
 import ofscraper.prompts.prompt_strings as prompt_strings
 import ofscraper.prompts.prompt_validators as prompt_validators
 import ofscraper.prompts.promptConvert as promptClasses
+from ofscraper.utils.auth.utils import browser_login
 from ofscraper.utils.auth.utils.warning.print import print_auth_warning
 
 
@@ -140,6 +141,10 @@ def prompt_for_browser_auth(include_main_menu: bool = True) -> str:
         "Enter Each Field Manually",
         "Paste From M-rcus' OnlyFans-Cookie-Helper",
     ]
+
+    windows = [f"{browser_login.CHOICE}{found}" for found in browser_login.installed()]
+    if windows:
+        choices.extend([Separator("-----------\nOpen a Browser Window"), *windows])
 
     if sys.version_info >= (3, 9):
         print(extraction_enabled_note)

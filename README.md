@@ -73,7 +73,7 @@ pip install -U ofscraper
 
 ## 🚀 Getting started
 
-Run `ofscraper` and follow the prompts. The first run asks for your auth details and creates a config file in `~/.config/ofscraper/`.
+Run `ofscraper` and follow the prompts. The first run asks for your auth details and creates a config file in `~/.config/ofscraper/`. The quickest way to log in is **Log In With Chrome** (or Edge, Brave, Firefox and others you have installed): it opens a browser window, you log in to OnlyFans, and the details are saved for you.
 
 📖 **[Read the docs](https://cloakedkeys.gitbook.io/ofsc)** for setup, auth, config options and commands. Every command, option and setting is also listed in the [reference](reference/README.md). Docs for 3.14 and earlier are [here](https://of-scraper.gitbook.io/of-scraper).
 
