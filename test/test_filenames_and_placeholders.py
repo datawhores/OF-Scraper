@@ -21,6 +21,11 @@ from ofscraper.commands.scraper.actions.utils.general import extension_for
         ("video/mp4", "mp4"),
         ("image/jpeg", "jpeg"),  # unchanged: existing image names keep .jpeg
         ("audio/mp4", "mp4"),
+        ("audio/mpeg", "mp3"),
+        ("audio/mpeg3", "mp3"),
+        ("audio/x-mpeg-3", "mp3"),
+        ("audio/mp3", "mp3"),
+        ("video/mpeg", "mpeg"),
         ("video/quicktime", "mov"),
         ("video/x-ms-wmv", "wmv"),
         ("video/x-msvideo", "avi"),

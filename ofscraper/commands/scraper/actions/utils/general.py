@@ -47,6 +47,10 @@ _EXTENSIONS = {
     "video/3gpp": "3gp",
     "video/3gpp2": "3g2",
     "video/x-m4v": "m4v",
+    "audio/mpeg": "mp3",
+    "audio/x-mpeg": "mp3",
+    "audio/mpeg3": "mp3",
+    "audio/x-mpeg-3": "mp3",
     "audio/x-m4a": "m4a",
     "audio/x-wav": "wav",
 }
