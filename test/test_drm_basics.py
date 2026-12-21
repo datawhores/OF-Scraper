@@ -120,6 +120,41 @@ def test_license_endpoint(post_data, responsetype, kind):
     url = _media(post_data, responsetype).license
     assert f"/users/media/111/drm/{kind}/5?" in url
 
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        {"responseType": "message", "isPinned": True},
+        {"responseType": "post"},
+    ],
+    ids=["pinned in the chat", "responseType post"],
+)
+def test_scraped_message_asks_the_message_license(monkeypatch, flags):
+    # /drm/post/ refuses a message with a 403, which the license request
+    # retries while holding a download slot (#972)
+    import ofscraper.data.posts.post as post
+
+    async def fetch(*args, **kwargs):
+        return [{"id": 5, "fromUser": {"id": 1}, "media": [{"id": 111}], **flags}]
+
+    async def save(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(post.free, "check_free_size", lambda: True)
+    monkeypatch.setattr(post.sites, "is_fansly", lambda: False)
+    monkeypatch.setattr(
+        post.settings, "get_settings", lambda: SimpleNamespace(post_id=[])
+    )
+    monkeypatch.setattr(post, "set_after_checks", lambda *a: None)
+    monkeypatch.setattr(post.messages, "get_messages", fetch)
+    monkeypatch.setattr(post.operations, "make_messages_table_changes", save)
+
+    (message,), _ = asyncio.run(post.process_messages(1, "model", None))
+    media = message.all_media[0]
+    media.mpd = "https://cdn/manifest.mpd"
+    assert message.responsetype == "Messages"
+    assert "/users/media/111/drm/message/5?" in media.license
+
 # ----------------------------------------------------------------------
 # From test_ffmpeg_version.py
 # ----------------------------------------------------------------------

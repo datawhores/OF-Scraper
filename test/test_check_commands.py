@@ -750,6 +750,36 @@ def test_check_command_saves_purchases_with_their_type(check_env, runner):
         assert saved[table][1] == []
 
 
+@pytest.mark.parametrize(
+    "flags",
+    [{"isPinned": True}, {"responseType": "post"}],
+    ids=["pinned in the chat", "responseType post"],
+)
+def test_msg_check_lists_every_message_as_a_message(check_env, monkeypatch, flags):
+    # any other type asks the post DRM license, which refuses a message (#972)
+    async def messages(*args, **kwargs):
+        return [{**copy.deepcopy(BOUGHT_MESSAGE), **flags}]
+
+    async def no_purchases(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(check.messages_, "get_messages", messages)
+    monkeypatch.setattr(check.paid_, "get_paid_posts", no_purchases)
+
+    async def go():
+        return [
+            post
+            async for _, _, posts, _ in check.message_check_retriver()
+            for post in posts
+        ]
+
+    (message,) = asyncio.run(go())
+    media = message.all_media[0]
+    media.mpd = "https://cdn.example/manifest.mpd"
+    assert message.responsetype == "Messages"
+    assert "/users/media/6102/drm/message/6002?" in media.license
+
+
 # ----------------------------------------------------------------------
 # From test_check_timeline_strict.py
 # post_check applies timeline_strict to timeline posts, as a normal scrape does (#329).

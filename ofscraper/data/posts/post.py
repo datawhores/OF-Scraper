@@ -178,6 +178,9 @@ async def process_messages(model_id, username, c):
     return await _process_area(
         model_id, username, "Messages", messages.API, fetch,
         partial(operations.make_messages_table_changes, from_api=True),
+        # not left to the message's own fields: isPinned there means pinned in
+        # the chat, and read as a pinned post it asks the wrong DRM license
+        responsetype=messages.API,
         after_checks=True,
     )
 
