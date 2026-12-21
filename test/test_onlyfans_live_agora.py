@@ -360,6 +360,32 @@ def test_an_h264_recording_becomes_an_mp4_with_its_picture_copied(tmp_path, ffmp
         pictures(f.data, prefixed=False) for f in video]
 
 
+@pytest.mark.parametrize("silent", [(0, 100), (100, 200)], ids=["before the first sound", "while it rejoined"])
+def test_time_without_sound_is_silence_in_the_mp4(tmp_path, ffmpeg, silent):
+    # left as a gap, a player that only counts samples plays the rest of the sound early
+    clock = Clock()
+    writer = live_agora.MkvWriter(tmp_path / "live.mkv", clock=clock)
+    for i, (v, a) in enumerate(zip(encoded_frames("H264", 300), opus_frames(300))):
+        clock.now += 0.02
+        writer.add("video", live_agora.EncodedFrame(v.codec, v.data, i * 1800))
+        if not silent[0] <= i < silent[1]:
+            writer.add("audio", live_agora.EncodedFrame("opus", a.data, i * 960))
+    writer.close()
+    with av.open(str(live_agora.to_mp4(ffmpeg, tmp_path / "live.mkv"))) as container:
+        samples = sum(frame.samples for frame in container.decode(audio=0))
+    assert samples / 48000 == pytest.approx(6, abs=0.15)
+
+
+def test_a_recording_without_sound_becomes_an_mp4_too(tmp_path, ffmpeg):
+    clock = Clock()
+    writer = live_agora.MkvWriter(tmp_path / "live.mkv", clock=clock)
+    for frame in encoded_frames("H264", 30):
+        clock.now += 0.02
+        writer.add("video", frame)
+    writer.close()
+    assert live_agora.to_mp4(ffmpeg, tmp_path / "live.mkv") == tmp_path / "live.mp4"
+
+
 def test_a_vp8_recording_stays_matroska_as_it_was_recorded(tmp_path, ffmpeg):
     # An MP4 would mean encoding the whole picture again: the Matroska file is kept, untouched.
     _recording(tmp_path, "VP8")
@@ -786,3 +812,51 @@ def test_two_streams_joining_together_cant_mix_up_their_codecs():
 
     asyncio.run(main())
     assert peerconnection.CODECS == before
+
+
+@pytest.mark.slow
+def test_a_full_disk_stops_the_recording_and_says_so(monkeypatch, tmp_path, caplog):
+    write = live_agora.MkvWriter._mux
+    written = []
+
+    def fills_up(self, *args):
+        if len(written) == 20:
+            raise OSError(28, "No space left on device")
+        written.append(1)
+        write(self, *args)
+
+    async def main():
+        port, state, close = await fake_gateway("VP8")
+
+        async def choose(http, cred, session_id, proxy):
+            return live_agora.Gateway({"cid": 1}, [live_agora.Edge("127.0.0.1", port, "ticket")])
+
+        monkeypatch.setattr(live_agora, "_choose_server", choose)
+        monkeypatch.setattr(live_agora, "gateway_url", lambda edge: f"ws://127.0.0.1:{edge.port}/")
+        monkeypatch.setattr(live_agora, "FAST_START_LIMIT_MS", 500)
+        monkeypatch.setattr(live_agora.MkvWriter, "_mux", fills_up)
+        try:
+            return await asyncio.wait_for(
+                live_agora.capture(Client(Response(200, CRED_PAYLOAD)), username="creator_a", user_id=1,
+                                   out=tmp_path / "live.mkv", stop=asyncio.Event()), 20)
+        finally:
+            await close()
+
+    with caplog.at_level("WARNING", logger="shared"):
+        saved = asyncio.run(main())  # by itself, not when asked
+    assert saved == [tmp_path / "live.mkv"]  # what came before is kept
+    assert caplog.text.count("creator_a: the livestream recording stopped, it can't be saved: No space left on device") == 1
+
+
+def test_a_disk_that_was_full_from_the_start_is_a_failure(monkeypatch, tmp_path):
+    async def session(http, cred, writer, user_agent, stop, proxy):
+        writer.paths.append(writer.out)
+        writer.out.touch()
+        writer.problem = OSError(28, "No space left on device")
+        return True
+
+    monkeypatch.setattr(live_agora, "run_session", session)
+    with pytest.raises(OSError, match="No space left"):
+        asyncio.run(live_agora.capture(Client(Response(200, CRED_PAYLOAD)), username="creator_a", user_id=1,
+                                       out=tmp_path / "live.mkv", stop=asyncio.Event()))
+    assert not (tmp_path / "live.mkv").exists()  # --live-watch would leave an empty one at every check

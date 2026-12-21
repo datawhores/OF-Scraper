@@ -670,6 +670,7 @@ class MkvWriter:
         self.clock = clock
         self.origin = clock()
         self.paths = []
+        self.problem = None  # why nothing more can be saved, such as a full disk
         self.container = self.video = self.audio = None
         self.video_codec = None
         self.part_start_ms = 0
@@ -888,6 +889,9 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
             got_media = True
             try:
                 writer.add(kind, frame)
+            except OSError as e:  # the disk, not the frame: later ones won't be saved either
+                writer.problem = e
+                return
             except Exception as e:
                 log.debug(f"a {kind} frame couldn't be written: {e}")
 
@@ -925,6 +929,8 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
         while not stop.is_set():
             await asyncio.sleep(TICK_SECONDS)
             now = time.monotonic()
+            if writer.problem:
+                break
             if socket.closed.done():
                 log.debug(f"Agora gateway connection lost: {socket.closed.result()}")
                 break
@@ -993,6 +999,8 @@ def to_mp4(ffmpeg, src: pathlib.Path) -> pathlib.Path | None:
     tmp = src.with_name(f"{src.stem}.tmp.mp4")
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(src),
                "-map", "0:v?", "-map", "0:a?", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+               # silence where no sound came, so players that only count samples stay in time
+               "-af", "aresample=async=1:first_pts=0",
                "-movflags", "+faststart", str(tmp)]
     try:
         proc = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL)
@@ -1031,7 +1039,8 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
 
     Returns the saved files (more than one when the video had to start a new
     part), or None when the creator wasn't live. Raises ``NotJoined`` when
-    nothing could be recorded this way."""
+    nothing could be recorded this way, and ``OSError`` when nothing could be
+    saved. When saving fails later on, the recording stops with what it has."""
     import aiohttp
 
     def opened(path, part):
@@ -1048,7 +1057,7 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
     user_agent = user_agent or FALLBACK_USER_AGENT
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
-            while not stop.is_set():
+            while not stop.is_set() and not writer.problem:
                 try:
                     cred = await fetch_credentials(c, user_id)
                     if cred is None:
@@ -1076,12 +1085,21 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                     if not writer.started:
                         raise NotJoined("joining the stream brought no video or sound")
                     break
-                if not stop.is_set():
+                if not stop.is_set() and not writer.problem:
                     log.debug(f"{username}: rejoining the livestream")
     finally:
         writer.close()
     if not writer.started:
         return None
+    if writer.problem:
+        for path in list(writer.paths):
+            if not path.stat().st_size:
+                path.unlink()
+                writer.paths.remove(path)
+        if not writer.paths:
+            raise writer.problem
+        log.warning(f"{username}: the livestream recording stopped, it can't be saved: "
+                    f"{writer.problem.strerror or writer.problem}")
     for path in writer.paths:
         log.info(f"{username}: livestream saved to {path.name}")
     return writer.paths
