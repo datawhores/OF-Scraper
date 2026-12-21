@@ -225,3 +225,14 @@ def test_env_files_with_profile_placeholder_does_not_deadlock_settings_init(
         settings_mod.load_env_files(env_files)
 
     assert os.environ.get("OFSC_TEST_STARTUP_PROFILE_ENV") == "ok_no_deadlock"
+
+
+def test_save_location_prompt_validator_accepts_placeholders_and_tilde(
+    tmp_path, monkeypatch
+):
+    import ofscraper.prompts.prompt_groups.config as config_prompts
+
+    _setup_placeholder_dirs(tmp_path, monkeypatch)
+    assert config_prompts._is_valid_save_location("{home_directory}/Data/ofscraper") is True
+    assert config_prompts._is_valid_save_location("~/Data/ofscraper") is True
+    assert config_prompts._is_valid_save_location("{home_directory}/does_not_exist") is False

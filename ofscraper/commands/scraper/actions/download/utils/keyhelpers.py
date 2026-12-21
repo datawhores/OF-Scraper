@@ -62,14 +62,19 @@ def cdm_key_problems(
     config=None,
     config_path=None,
     profile=None,
+    expand=True,
 ):
     """missing_cdm_keys for the values given, not the settings."""
     if key_mode != "manual":
         return None
     problems = []
     for name, value in (("client-id", client_id), ("private-key", private_key)):
-        value = resolve_cdm_path(
-            value, config=config, config_path=config_path, profile=profile
+        value = (
+            resolve_cdm_path(
+                value, config=config, config_path=config_path, profile=profile
+            )
+            if expand
+            else str(value or "").strip()
         )
         if not value:
             problems.append(f"{name} is not set")
@@ -388,14 +393,16 @@ def load_device(
     config=None,
     config_path=None,
     profile=None,
+    expand=True,
 ):
     """The Widevine device the two key files make; raises if they can't."""
-    private_key = resolve_cdm_path(
-        private_key, config=config, config_path=config_path, profile=profile
-    )
-    client_id = resolve_cdm_path(
-        client_id, config=config, config_path=config_path, profile=profile
-    )
+    if expand:
+        private_key = resolve_cdm_path(
+            private_key, config=config, config_path=config_path, profile=profile
+        )
+        client_id = resolve_cdm_path(
+            client_id, config=config, config_path=config_path, profile=profile
+        )
     return Device(
         security_level=3,
         private_key=pathlib.Path(private_key).read_bytes(),

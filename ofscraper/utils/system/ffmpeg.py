@@ -153,7 +153,7 @@ def pyffmpeg_bin():
     return True, os.path.join(home, ".pyffmpeg", "bin", "ffmpeg.exe" if windows else "ffmpeg")
 
 
-def find_ffmpeg(configured: str | None):
+def find_ffmpeg(configured: str | None, *, expand: bool = True):
     """The ffmpeg get_ffmpeg() would use, without keeping it or unpacking
     pyffmpeg's: (path, where it was found, version text), or (None, None,
     None). Each place is tried in get_ffmpeg's order: the setting, PATH,
@@ -162,7 +162,7 @@ def find_ffmpeg(configured: str | None):
 
     def candidates():
         expanded = configured
-        if configured:
+        if configured and expand:
             import ofscraper.utils.paths.common as common_paths
 
             expanded = common_paths.expand_config_path(configured)

@@ -510,7 +510,7 @@ def check_ffmpeg(config, report, folder=None):
         if not is_ffmpeg:
             report.add(FAIL, "ffmpeg", f"the configured ffmpeg {configured} isn't there or isn't ffmpeg")
             return None
-    path, source, version = ffmpeg.find_ffmpeg(configured)
+    path, source, version = ffmpeg.find_ffmpeg(configured, expand=False)
     if not path:
         report.add(FAIL, "ffmpeg", "no ffmpeg 6 or newer found in the config, PATH or pyffmpeg")
         return None
@@ -632,7 +632,7 @@ def check_keys(config, site, report, folder=None):
         else None
     )
     if mode == "cdrm":
-        if keyhelpers.cdm_key_problems("manual", client_id, private_key):
+        if keyhelpers.cdm_key_problems("manual", client_id, private_key, expand=False):
             fix = "then set client-id and private-key to your key files"
         else:
             fix = "client-id and private-key are already set, so that switch is the whole fix"
@@ -663,7 +663,7 @@ def check_keys(config, site, report, folder=None):
         # put in auth.json instead are a setup gone wrong, a FAIL below)
         report.add(WARN, "key files", "no key files set up yet: protected (DRM) videos are skipped until client-id and private-key are set")
         return
-    problem = keyhelpers.cdm_key_problems(mode, client_id, private_key)
+    problem = keyhelpers.cdm_key_problems(mode, client_id, private_key, expand=False)
     if problem:
         hints = [_key_file_hint("client-id", client_id), _key_file_hint("private-key", private_key)]
         misplaced = _keys_in_auth_file(folder)
@@ -672,7 +672,7 @@ def check_keys(config, site, report, folder=None):
         report.add(FAIL, "key files", _with_hints(problem, hints))
         return
     try:
-        keyhelpers.load_device(private_key, client_id)
+        keyhelpers.load_device(private_key, client_id, expand=False)
     except Exception as error:
         hints = [_key_content_hint("client-id", client_id), _key_content_hint("private-key", private_key)]
         report.add(FAIL, "key files", _with_hints(f"the key files can't be loaded: {type(error).__name__}", hints))
