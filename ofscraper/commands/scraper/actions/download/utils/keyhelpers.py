@@ -1,4 +1,5 @@
 import asyncio
+import os
 import pathlib
 import re
 import struct
@@ -33,6 +34,67 @@ def setLog(input_):
     log = input_
 
 
+_CDM_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def resolve_cdm_path(value, *, config=None, config_path=None, profile=None):
+    """Expand path placeholders and a leading ``~`` in a CDM key path.
+
+    Supports ``{configpath}`` / ``{config_path}``, ``{profile}``,
+    ``{home_directory}`` / ``{homedirectory}`` / ``{home}``, and
+    ``{save_location}`` / ``{savelocation}`` / ``{root}``, plus a leading
+    ``~``. Unknown ``{...}`` tokens are left untouched so literal braces in
+    a path never raise.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if "{" in text:
+        import ofscraper.utils.paths.common as common_paths
+        import ofscraper.utils.profiles.data as profile_data
+
+        values = {}
+
+        def _get_var(key):
+            if key in values:
+                return values[key]
+            if key in ("config_path", "configpath"):
+                val = (
+                    config_path
+                    if config_path is not None
+                    else common_paths.get_config_home()
+                )
+            elif key == "profile":
+                val = (
+                    profile
+                    if profile is not None
+                    else profile_data.get_active_profile()
+                )
+            elif key in ("home_directory", "homedirectory", "home"):
+                val = pathlib.Path.home()
+            elif key in ("save_location", "savelocation", "root"):
+                val = common_paths.get_save_location(config=config)
+            else:
+                return None
+            values[key] = str(val)
+            return values[key]
+
+        def _replace(match):
+            resolved = _get_var(match.group(1))
+            return match.group(0) if resolved is None else resolved
+
+        text = _CDM_PLACEHOLDER_RE.sub(_replace, text)
+
+    if text == "~":
+        text = str(pathlib.Path.home())
+    elif text.startswith(("~/", "~\\")):
+        text = str(pathlib.Path.home()) + text[1:]
+    else:
+        text = os.path.expanduser(text)
+
+    return os.path.normpath(text)
+
+
 def missing_cdm_keys():
     """What manual key mode lacks to decrypt DRM videos, or None.
 
@@ -45,13 +107,23 @@ def missing_cdm_keys():
     return cdm_key_problems(s.key_mode, s.client_id, s.private_key)
 
 
-def cdm_key_problems(key_mode, client_id, private_key):
+def cdm_key_problems(
+    key_mode,
+    client_id,
+    private_key,
+    *,
+    config=None,
+    config_path=None,
+    profile=None,
+):
     """missing_cdm_keys for the values given, not the settings."""
     if key_mode != "manual":
         return None
     problems = []
     for name, value in (("client-id", client_id), ("private-key", private_key)):
-        value = str(value or "").strip()
+        value = resolve_cdm_path(
+            value, config=config, config_path=config_path, profile=profile
+        )
         if not value:
             problems.append(f"{name} is not set")
         elif not pathlib.Path(value).is_file():
@@ -362,8 +434,21 @@ async def key_helper_cdrm(c, pssh, licence_url, id, kid=None):
         raise E
 
 
-def load_device(private_key, client_id):
+def load_device(
+    private_key,
+    client_id,
+    *,
+    config=None,
+    config_path=None,
+    profile=None,
+):
     """The Widevine device the two key files make; raises if they can't."""
+    private_key = resolve_cdm_path(
+        private_key, config=config, config_path=config_path, profile=profile
+    )
+    client_id = resolve_cdm_path(
+        client_id, config=config, config_path=config_path, profile=profile
+    )
     return Device(
         security_level=3,
         private_key=pathlib.Path(private_key).read_bytes(),

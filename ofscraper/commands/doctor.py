@@ -534,8 +534,6 @@ def _key_file_hint(name, value):
     value = str(value or "").strip()
     if not value or pathlib.Path(value).is_file():
         return None
-    if value.startswith("~"):
-        return f"{name} starts with ~, which isn't expanded: use the full path"
     path = pathlib.Path(value)
     if path.is_dir():
         try:
@@ -610,8 +608,21 @@ def check_keys(config, site, report, folder=None):
         report.add(SKIP, "key files", "not used: Fansly videos aren't protected")
         return
     mode = _get(data.get_key_mode, config)
-    client_id = _get(data.get_client_id, config) if config else None
-    private_key = _get(data.get_private_key, config) if config else None
+    ctx = dict(
+        config=config,
+        config_path=folder.parent if folder is not None else None,
+        profile=folder.name if folder is not None else None,
+    )
+    client_id = (
+        keyhelpers.resolve_cdm_path(_get(data.get_client_id, config), **ctx)
+        if config
+        else None
+    )
+    private_key = (
+        keyhelpers.resolve_cdm_path(_get(data.get_private_key, config), **ctx)
+        if config
+        else None
+    )
     if mode == "cdrm":
         if keyhelpers.cdm_key_problems("manual", client_id, private_key):
             fix = "then set client-id and private-key to your key files"

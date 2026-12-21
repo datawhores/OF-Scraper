@@ -155,6 +155,57 @@ def test_scraped_message_asks_the_message_license(monkeypatch, flags):
     assert message.responsetype == "Messages"
     assert "/users/media/111/drm/message/5?" in media.license
 
+
+def test_cdm_key_paths_expand_placeholders_and_tilde(tmp_path, monkeypatch):
+    import os
+    import pathlib
+
+    import ofscraper.utils.paths.common as common_paths
+    import ofscraper.utils.profiles.data as profile_data
+
+    home = tmp_path / "home"
+    cfg = home / ".config" / "ofscraper"
+    prof = cfg / "main_profile"
+    save = tmp_path / "data"
+    for folder in (prof, home / "keys", save):
+        folder.mkdir(parents=True, exist_ok=True)
+    client = prof / "client_id.bin"
+    key = prof / "private_key.pem"
+    client.write_bytes(b"client")
+    key.write_bytes(b"key")
+    tilde_client = home / "keys" / "client_id.bin"
+    tilde_client.write_bytes(b"client")
+    save_key = save / "private_key.pem"
+    save_key.write_bytes(b"key")
+
+    monkeypatch.setattr(pathlib.Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(common_paths, "get_config_home", lambda: cfg)
+    monkeypatch.setattr(common_paths, "get_save_location", lambda config=None: str(save))
+    monkeypatch.setattr(profile_data, "get_active_profile", lambda: "main_profile")
+
+    assert keyhelpers.resolve_cdm_path("{configpath}/{profile}/client_id.bin") == os.path.normpath(str(client))
+    assert keyhelpers.resolve_cdm_path("{config_path}/{profile}/private_key.pem") == os.path.normpath(str(key))
+    assert keyhelpers.resolve_cdm_path("{home_directory}/.config/ofscraper/main_profile/private_key.pem") == os.path.normpath(str(key))
+    assert keyhelpers.resolve_cdm_path("{home}/keys/client_id.bin") == os.path.normpath(str(tilde_client))
+    assert keyhelpers.resolve_cdm_path("~/keys/client_id.bin") == os.path.normpath(str(tilde_client))
+    assert keyhelpers.resolve_cdm_path("{save_location}/private_key.pem") == os.path.normpath(str(save_key))
+    assert keyhelpers.resolve_cdm_path("{root}/private_key.pem") == os.path.normpath(str(save_key))
+
+    assert keyhelpers.cdm_key_problems(
+        "manual",
+        "{configpath}/{profile}/client_id.bin",
+        "{home_directory}/.config/ofscraper/main_profile/private_key.pem",
+    ) is None
+    assert keyhelpers.cdm_key_problems(
+        "manual", "~/keys/client_id.bin", "{save_location}/private_key.pem"
+    ) is None
+
+    # Unknown placeholders don't raise; they report as missing files.
+    problem = keyhelpers.cdm_key_problems(
+        "manual", "{unknown}/client_id.bin", "{configpath}/{profile}/private_key.pem"
+    )
+    assert problem is not None and "{unknown}" in problem and "file not found" in problem
+
 # ----------------------------------------------------------------------
 # From test_ffmpeg_version.py
 # ----------------------------------------------------------------------

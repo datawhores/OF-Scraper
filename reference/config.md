@@ -274,13 +274,13 @@ The path to the ffmpeg executable. It is needed for DRM decryption and merging a
 
 **Default:** `null` · **CLI override:** `--private-key` · **Read by:** `get_private_key()` in `ofscraper/utils/config/data.py`
 
-The path to the Widevine CDM private key file (`private_key.pem`). It is read when key-mode is `manual`. The `-pk`/`--private-key` option overrides it. Surrounding quotes are stripped.
+The path to the Widevine CDM private key file (`private_key.pem`). It is read when key-mode is `manual`. The `-pk`/`--private-key` option overrides it. Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ### `cdm_options.client-id`
 
 **Default:** `null` · **CLI override:** `--client-id` · **Read by:** `get_client_id()` in `ofscraper/utils/config/data.py`
 
-The path to the Widevine CDM client ID blob (`client_id.bin`). It is read when key-mode is `manual`. The `-ci`/`--client-id` option overrides it. Surrounding quotes are stripped.
+The path to the Widevine CDM client ID blob (`client_id.bin`). It is read when key-mode is `manual`. The `-ci`/`--client-id` option overrides it. Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ### `cdm_options.key-mode-default`
 
