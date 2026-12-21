@@ -187,7 +187,7 @@ def test_open_entry_folder_uses_live_recording_path(tui_env, tmp_path, monkeypat
     custom_dir.mkdir(parents=True)
     expected_file = custom_dir / "creator_a_20260101_000000_live.mp4"
 
-    monkeypatch.setattr(common_paths, "get_save_location", lambda config=None: str(tmp_path))
+    monkeypatch.setattr(common_paths, "get_save_location", lambda *a, **k: str(tmp_path))
     monkeypatch.setattr(
         placeholder,
         "live_recording_path",

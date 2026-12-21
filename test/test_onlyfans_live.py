@@ -159,7 +159,7 @@ def onlyfans_settings(monkeypatch, tmp_path):
     import ofscraper.utils.auth.file as auth_file
 
     monkeypatch.setattr(auth_file, "read_auth", lambda: dict(AUTH))
-    monkeypatch.setattr(common_paths, "get_save_location", lambda config=None: str(tmp_path))
+    monkeypatch.setattr(common_paths, "get_save_location", lambda *a, **k: str(tmp_path))
     monkeypatch.setattr(ffmpeg_finder, "get_ffmpeg", lambda: "ffmpeg")
     return apply
 

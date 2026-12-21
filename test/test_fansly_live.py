@@ -133,7 +133,7 @@ def fansly_settings(monkeypatch, tmp_path):
 
     monkeypatch.setattr(fansly_auth, "read_auth",
                         lambda path=None: {"authorization_token": TOKEN, "user_agent": UA})
-    monkeypatch.setattr(common_paths, "get_save_location", lambda config=None: str(tmp_path))
+    monkeypatch.setattr(common_paths, "get_save_location", lambda *a, **k: str(tmp_path))
     monkeypatch.setattr(ffmpeg_finder, "get_ffmpeg", lambda: "ffmpeg")
     return apply
 
