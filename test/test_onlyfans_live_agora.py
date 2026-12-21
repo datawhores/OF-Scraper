@@ -705,3 +705,84 @@ def test_a_stream_is_joined_and_recorded_end_to_end(monkeypatch, tmp_path, codec
         kinds = {s.type: s.codec_context.name for s in container.streams}
         assert kinds == {"video": codec.lower(), "audio": "opus"}
         assert sum(1 for _ in container.decode(video=0)) > 5
+
+
+def test_an_edge_that_fails_after_announcing_the_stream_doesnt_spoil_the_next(monkeypatch, tmp_path):
+    subscribed = []
+
+    async def main():
+        import aiohttp
+        import aiohttp.web
+
+        async def gateway(request):
+            ws = aiohttp.web.WebSocketResponse()
+            await ws.prepare(request)
+            edge = request.query["edge"]
+            async for msg in ws:
+                frame = json.loads(msg.data)
+                if frame["_type"] == "join_v3":
+                    # the stream is announced first; only edge 2 then lets the viewer in
+                    for event in ("on_add_audio_stream", "on_add_video_stream"):
+                        await ws.send_json({"_type": event, "_message": {"uid": 77, "ssrcId": 1}})
+                    await asyncio.sleep(0.05)
+                    body = {"ortc": {}} if edge == "2" else {}
+                    await ws.send_json({"_id": frame["_id"], "_result": "success", "_message": body})
+                elif frame["_type"] == "subscribe":
+                    subscribed.append((edge, frame["_message"]["stream_type"]))
+                    if edge == "2":
+                        await ws.send_json({"_id": frame["_id"], "_result": "success", "_message": {}})
+                elif frame["_type"] == "leave":
+                    await ws.close()
+            return ws
+
+        async def choose(http, cred, session_id, proxy):
+            return live_agora.Gateway({"cid": 1}, [live_agora.Edge("1", port, "a"), live_agora.Edge("2", port, "b")])
+
+        async def connected(self, description):
+            pass
+
+        from aiortc import RTCPeerConnection
+
+        app = aiohttp.web.Application()
+        app.router.add_get("/", gateway)
+        runner = aiohttp.web.AppRunner(app)
+        await runner.setup()
+        site = aiohttp.web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        monkeypatch.setattr(live_agora, "_choose_server", choose)
+        monkeypatch.setattr(live_agora, "gateway_url", lambda edge: f"ws://127.0.0.1:{edge.port}/?edge={edge.ip}")
+        monkeypatch.setattr(live_agora, "answer_sdp", lambda offer, ortc: "")
+        monkeypatch.setattr(RTCPeerConnection, "setRemoteDescription", connected)
+        monkeypatch.setattr(live_agora, "TICK_SECONDS", 0.05)
+        stop = asyncio.Event()
+        asyncio.get_running_loop().call_later(1, stop.set)
+        try:
+            async with aiohttp.ClientSession() as http:
+                await live_agora.run_session(http, CRED, live_agora.MkvWriter(tmp_path / "live.mkv"), "ua", stop)
+            return [t for t in asyncio.all_tasks() if "subscribe" in repr(t.get_coro())]
+        finally:
+            await runner.cleanup()
+
+    left = asyncio.run(main())
+    assert sorted(kind for edge, kind in subscribed if edge == "2") == ["audio", "video"]
+    assert left == []
+
+
+def test_two_streams_joining_together_cant_mix_up_their_codecs():
+    """The offer's codecs are swapped in for the whole app while it's made, which
+    is only safe because aiortc makes it without giving way to other tasks."""
+    import aiortc.rtcpeerconnection as peerconnection
+
+    before = dict(peerconnection.CODECS)
+
+    async def main():
+        pc = peerconnection.RTCPeerConnection()
+        pc.addTransceiver("video", direction="recvonly")
+        making = pc.createOffer()
+        with pytest.raises(StopIteration):
+            making.send(None)
+        await pc.close()
+
+    asyncio.run(main())
+    assert peerconnection.CODECS == before

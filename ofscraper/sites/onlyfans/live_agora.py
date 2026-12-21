@@ -451,6 +451,8 @@ async def _create_offer(pc):
 
     import aiortc.rtcpeerconnection as peerconnection
 
+    # safe with several streams joining at once: createOffer never gives way to
+    # other tasks (test_two_streams_joining_together_cant_mix_up_their_codecs)
     with unittest.mock.patch.dict(peerconnection.CODECS, _offer_codecs()):
         offer = await pc.createOffer()
     await pc.setLocalDescription(offer)
@@ -832,7 +834,9 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
     video = pc.addTransceiver("video", direction="recvonly")
     socket = None
     readers = []
-    state = {"broadcaster": None, "left_at": None, "lost": None, "subscribed": set()}
+    subscribing = set()
+    joining = {"broadcaster": None, "left_at": None, "lost": None}
+    state = {**joining, "subscribed": set()}
     writer.new_session()
     got_media = False
 
@@ -841,7 +845,10 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
         if kind in ("on_add_video_stream", "on_add_audio_stream"):
             state["broadcaster"] = uid
             state["left_at"] = None
-            asyncio.ensure_future(subscribe("video" if kind == "on_add_video_stream" else "audio", message))
+            task = asyncio.ensure_future(
+                subscribe(socket, "video" if kind == "on_add_video_stream" else "audio", message))
+            subscribing.add(task)
+            task.add_done_callback(subscribing.discard)
         elif kind == "on_user_online" and uid == state["broadcaster"]:
             state["left_at"] = None
         elif kind == "on_user_offline" and uid == state["broadcaster"]:
@@ -852,7 +859,7 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
         elif kind == "on_notification" and message.get("action") == "quit":
             state["lost"] = f"the gateway asked the viewer to quit (code {message.get('code')})"
 
-    async def subscribe(kind, message):
+    async def subscribe(socket, kind, message):
         key = (kind, message.get("uid"), message.get("ssrcId"))
         if None in key or key in state["subscribed"]:
             return
@@ -861,6 +868,17 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
             await socket.request("subscribe", subscribe_message(key[1], kind, key[2]), timeout=15)
         except Exception as e:
             state["lost"] = f"subscribing to the {kind} failed: {e}"
+
+    async def leave():
+        """Close the gateway connection, with whatever was still asked of it."""
+        nonlocal socket
+        if socket is not None:
+            await socket.close()
+            socket = None
+        tasks = list(subscribing)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def read(kind, track):
         nonlocal got_media
@@ -896,9 +914,9 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
             except Exception as e:
                 last_error = e
                 log.debug(f"couldn't join through Agora edge {edge.ip}: {e}")
-                if socket is not None:
-                    await socket.close()
-                    socket = None
+                await leave()
+                # what this edge said doesn't hold for the next one
+                state.update(joining, subscribed=set())
         if socket is None:
             raise ConnectionError(f"couldn't join the stream through any Agora edge: {last_error}")
 
@@ -932,8 +950,7 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
         for task in readers:
             task.cancel()
         await asyncio.gather(*readers, return_exceptions=True)
-        if socket is not None:
-            await socket.close()
+        await leave()
         await pc.close()
 
 
