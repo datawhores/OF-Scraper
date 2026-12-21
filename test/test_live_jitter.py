@@ -81,7 +81,6 @@ def test_invalid_ofsc_live_jitter_env_falls_back_to_default(monkeypatch, reset_o
     "env_var, key, default, minimum",
     [
         ("OFSC_LIVE_CHECK_CONCURRENCY", "LIVE_CHECK_CONCURRENCY", 5, 1),
-        ("OFSC_LIVE_CHECK_TIMEOUT", "LIVE_CHECK_TIMEOUT", 15, 1),
         ("OFSC_LIVE_INDIVIDUAL_MAX", "LIVE_INDIVIDUAL_MAX", 10, 0),
         ("OFSC_LIVE_MAX_FAILURES", "LIVE_MAX_FAILURES", 3, 1),
     ],

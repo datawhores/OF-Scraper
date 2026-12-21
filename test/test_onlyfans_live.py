@@ -1,9 +1,7 @@
 """OnlyFans livestream recording: who is live, when to stop, and the app glue.
 
-No request goes to OnlyFans and no browser starts: the recordings
-themselves (``live_agora.capture`` and ``live_capture.capture``) are replaced
-where the glue is tested. Unless a test says otherwise, joining directly
-fails, so the browser recording is what the glue tests reach.
+No request goes to OnlyFans: the recording itself (``live_agora.capture``) is
+replaced where the glue is tested. Unless a test says otherwise, joining fails.
 """
 
 import asyncio
@@ -20,7 +18,7 @@ import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.settings as settings
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
 from ofscraper.utils.live import runtime as shared
-from ofscraper.sites.onlyfans import live, live_agora, live_capture
+from ofscraper.sites.onlyfans import live, live_agora
 
 AUTH = {"auth_id": "12345", "sess": "s" * 30, "auth_uid": "", "user_agent": "UA/1", "x-bc": "b" * 40}
 
@@ -122,7 +120,7 @@ def test_still_live_asks_the_creators_active_stream(response, expected):
 def test_recording_path_mirrors_the_fansly_layout(tmp_path):
     when = datetime.datetime(2026, 11, 23, 8, 5, 9, tzinfo=datetime.timezone.utc)
     assert live.recording_path(tmp_path, "creator_a", when) == (
-        tmp_path / "OnlyFans" / "creator_a" / "Livestreams" / "creator_a_20261123_080509_live.webm"
+        tmp_path / "OnlyFans" / "creator_a" / "Livestreams" / "creator_a_20261123_080509_live.mkv"
     )
 
 
@@ -133,184 +131,7 @@ def test_recording_path_stays_in_the_save_folder(tmp_path):
     assert ".." not in out.parts
 
 
-# ------------------------------------------------------------------ the browser login
-
-def test_login_cookies_carry_the_auth_json_login():
-    cookies = {c["name"]: c["value"] for c in live_capture.login_cookies(AUTH)}
-    assert cookies == {"auth_id": "12345", "sess": "s" * 30, "auth_uid_": "12345"}
-    assert {c["domain"] for c in live_capture.login_cookies(AUTH)} == {".onlyfans.com"}
-
-
-def test_the_2fa_cookie_is_added_only_when_auth_uid_is_set():
-    cookies = {c["name"]: c["value"] for c in live_capture.login_cookies({**AUTH, "auth_uid": "999"})}
-    assert cookies["auth_uid_"] == "999" and cookies["auth_uid_12345"] == "999"
-
-
-def test_x_bc_is_put_where_the_web_app_reads_it():
-    script = live_capture.xbc_script(AUTH)
-    assert "localStorage.setItem('bcTokenSha', \"" + "b" * 40 + "\")" in script
-    assert live_capture.xbc_script({**AUTH, "x-bc": ""}) == ""
-
-
-@pytest.mark.parametrize("url, expected", [
-    ("https://onlyfans.com/creator_a/live", True),
-    ("https://onlyfans.com/Creator_A/live/", True),
-    ("https://onlyfans.com/?return_to=%2Fcreator_a%2Flive", False),
-    ("https://onlyfans.com/creator_a", False),
-    ("https://onlyfans.com/creator_b/live", False),
-    ("", False),
-])
-def test_is_live_page(url, expected):
-    assert live_capture.is_live_page(url, "creator_a") is expected
-
-
-@pytest.mark.parametrize("proxy, expected", [
-    ("http://proxy.example.invalid:8080", {"server": "http://proxy.example.invalid:8080"}),
-    ("http://user%40x:p%3Ass@proxy.example.invalid:8080",
-     {"server": "http://proxy.example.invalid:8080", "username": "user@x", "password": "p:ss"}),
-    ("http://user:pass@[::1]:8080", {"server": "http://[::1]:8080", "username": "user", "password": "pass"}),
-    ("http://[::1]:8080", {"server": "http://[::1]:8080"}),
-])
-def test_the_browser_uses_the_same_proxy(proxy, expected):
-    assert live_capture.browser_proxy(proxy) == expected
-
-
-# ------------------------------------------------------------------ when to stop
-
-class Clock:
-    def __init__(self):
-        self.now = 1000.0
-
-    def __call__(self):
-        return self.now
-
-
-def test_two_not_live_answers_in_a_row_stop_the_recording():
-    clock = Clock()
-    answers = iter([False, True, False, False])
-    watch = live_capture.EndWatch(lambda: next(answers), clock)
-    for expected in (None, None, None, "OnlyFans says the stream has ended"):
-        clock.now += live_capture.LIVE_CHECK_SECONDS
-        watch.got_data()
-        assert watch.reason() == expected
-
-
-def test_a_failed_check_starts_the_count_again():
-    clock = Clock()
-    answers = iter([False, None, False])
-    watch = live_capture.EndWatch(lambda: next(answers), clock)
-    results = []
-    for _ in range(3):
-        clock.now += live_capture.LIVE_CHECK_SECONDS
-        watch.got_data()
-        results.append(watch.reason())
-    assert results == [None, None, None]
-
-
-def test_the_end_message_stops_only_when_onlyfans_agrees():
-    clock = Clock()
-    answers = iter([True, False])
-    watch = live_capture.EndWatch(lambda: next(answers), clock)
-    watch.page_shows_ended(True)
-    assert watch.reason() is None  # still live: the words could be in chat
-    clock.now += live_capture.PAGE_ENDED_CHECK_SECONDS
-    assert watch.reason() == "the page says the live video has ended and OnlyFans agrees"
-
-
-def test_the_end_message_stops_after_a_while_when_onlyfans_cant_be_asked():
-    clock = Clock()
-    watch = live_capture.EndWatch(lambda: None, clock)
-    watch.page_shows_ended(True)
-    assert watch.reason() is None
-    clock.now += live_capture.PAGE_ENDED_STOP_SECONDS
-    watch.got_data()
-    assert "live video ended" in watch.reason()
-
-
-def test_the_end_message_check_also_counts_as_the_minute_check():
-    clock = Clock()
-    calls = []
-
-    def check():
-        calls.append(clock.now)
-        return False
-
-    watch = live_capture.EndWatch(check, clock)
-    clock.now += live_capture.LIVE_CHECK_SECONDS - 1
-    watch.page_shows_ended(True)
-    assert watch.reason() == "the page says the live video has ended and OnlyFans agrees"
-    assert len(calls) == 1
-    watch.page_shows_ended(False)
-    clock.now += 1
-    watch.got_data()
-    assert watch.reason() is None and len(calls) == 1  # no second check in the same minute
-
-
-def test_no_data_for_five_minutes_stops_the_recording():
-    clock = Clock()
-    watch = live_capture.EndWatch(lambda: True, clock)
-    clock.now += live_capture.NO_DATA_STOP_SECONDS - 1
-    assert watch.reason() is None
-    clock.now += 1
-    assert watch.reason() == "no new data for 5 minutes"
-
-
 # ------------------------------------------------------------------ app glue
-
-def test_stop_reaches_the_recording_thread():
-    started = threading.Event()
-
-    def capture(halt, name):
-        started.set()
-        assert halt.wait(10)
-        return name
-
-    async def main():
-        stop = asyncio.Event()
-        task = asyncio.ensure_future(live.record_in_thread(capture, stop, name="done"))
-        await asyncio.to_thread(started.wait, 10)
-        stop.set()
-        return await asyncio.wait_for(task, 10)
-
-    assert asyncio.run(main()) == "done"
-
-
-def test_cancelling_lets_the_recording_save_first():
-    saved = threading.Event()
-
-    def capture(halt):
-        halt.wait(10)
-        saved.set()
-
-    async def main():
-        task = asyncio.ensure_future(live.record_in_thread(capture, asyncio.Event()))
-        await asyncio.sleep(0.2)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-
-    asyncio.run(main())
-    assert saved.is_set()
-
-
-def test_cancelling_waits_for_the_recording_to_save():
-    saved = threading.Event()
-
-    def capture(halt):
-        halt.wait(10)
-        threading.Event().wait(0.5)  # the browser writing out the file
-        saved.set()
-
-    async def main():
-        task = asyncio.ensure_future(live.record_in_thread(capture, asyncio.Event()))
-        await asyncio.sleep(0.2)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        return saved.is_set()
-
-    assert asyncio.run(main())  # saved before record_in_thread gave up, not after
-
 
 @pytest.fixture
 def onlyfans_settings(monkeypatch, tmp_path):
@@ -343,7 +164,7 @@ def onlyfans_settings(monkeypatch, tmp_path):
     return apply
 
 @pytest.fixture(autouse=True)
-def direct_join_fails(monkeypatch):
+def joining_fails(monkeypatch):
     async def capture(c, **kwargs):
         raise live_agora.NotJoined("not in tests")
 
@@ -392,86 +213,22 @@ def test_live_records_each_selected_live_creator_once(monkeypatch, onlyfans_sett
 
     monkeypatch.setattr(auth_file, "read_auth", lambda: reads.append(1) or dict(AUTH))
 
-    def capture(halt, username, out, auth, still_live, ffmpeg, proxy):
-        recorded.append((username, out.parent, auth["sess"], ffmpeg, still_live()))
-        return out
+    async def capture(c, username, user_id, out, user_agent, **kwargs):
+        recorded.append((username, user_id, out.parent, out.suffix, user_agent))
+        return [out]
 
     monkeypatch.setattr(live, "get_online_streams", online)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
-    monkeypatch.setattr(live_capture, "capture", capture)
+    monkeypatch.setattr(live_agora, "capture", capture)
     asyncio.run(live.run(False, asyncio.Event()))
     folder = tmp_path / "OnlyFans"
     assert sorted(recorded) == [
-        ("creator_a", folder / ("1" if use_model_id else "creator_a") / "Livestreams", "s" * 30, "ffmpeg", False),
-        ("creator_d", folder / ("4" if use_model_id else "creator_d") / "Livestreams", "s" * 30, "ffmpeg", False),
+        ("creator_a", 1, folder / ("1" if use_model_id else "creator_a") / "Livestreams", ".mkv", "UA/1"),
+        ("creator_d", 4, folder / ("4" if use_model_id else "creator_d") / "Livestreams", ".mkv", "UA/1"),
     ]
     assert len(reads) == 2  # auth.json is read for each recording
 
 
-def test_a_direct_recording_needs_no_browser(monkeypatch, onlyfans_settings, tmp_path):
-    onlyfans_settings(live=True)
-    install_session(monkeypatch, Client(Response(200, {})))
-    import ofscraper.utils.auth.file as auth_file
-
-    monkeypatch.setattr(auth_file, "read_auth", lambda: dict(AUTH))
-
-    async def online(c, checks=None):
-        return [{"accountId": 1, "username": "creator_a"}]
-
-    joined = []
-
-    async def direct(c, **kwargs):
-        joined.append((kwargs["user_id"], kwargs["out"].suffix, kwargs["user_agent"]))
-        return [kwargs["out"]]
-
-    def no_browser(*args, **kwargs):
-        raise AssertionError("the browser isn't needed")
-
-    monkeypatch.setattr(live, "get_online_streams", online)
-    monkeypatch.setattr(live_agora, "capture", direct)
-    monkeypatch.setattr(live_capture, "playwright_ready", no_browser)
-    monkeypatch.setattr(live_capture, "capture", no_browser)
-    converted = []
-    monkeypatch.setattr(live_agora, "to_mp4",
-                        lambda ffmpeg, path: converted.append((ffmpeg, path.suffix)) or path.with_suffix(".mp4"))
-    asyncio.run(live.run(False, asyncio.Event()))
-    assert joined == [(1, ".mkv", AUTH.get("user_agent"))]
-    assert converted == [("ffmpeg", ".mkv")]
-
-
-def test_a_timed_out_live_check_is_cancelled(monkeypatch, onlyfans_settings):
-    onlyfans_settings(live=True)
-    install_session(monkeypatch, Client(Response(200, {})))
-    real_getattr = of_env.getattr
-    monkeypatch.setattr(of_env, "getattr",
-                        lambda key, default=None: 1 if key == "LIVE_CHECK_TIMEOUT" else real_getattr(key, default))
-    cancelled = threading.Event()
-
-    async def never_answers(c, username):
-        try:
-            await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            cancelled.set()
-            raise
-
-    async def online(c, checks=None):
-        return [{"accountId": 1, "username": "creator_a"}]
-
-    results = []
-
-    def capture(halt, username, out, auth, still_live, ffmpeg, proxy):
-        results.append(still_live())
-        results.append(cancelled.wait(5))  # the check doesn't keep running on the loop
-
-    monkeypatch.setattr(live, "still_live", never_answers)
-    monkeypatch.setattr(live, "get_online_streams", online)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
-    monkeypatch.setattr(live_capture, "capture", capture)
-    asyncio.run(live.run(False, asyncio.Event()))
-    assert results == [None, True]
-
-
-def test_the_browser_gets_the_sessions_proxy(monkeypatch, onlyfans_settings):
+def test_a_recording_is_converted_and_uses_the_sessions_proxy(monkeypatch, onlyfans_settings):
     from ofscraper.managers.sessionmanager.sessionmanager import sessionManager
 
     onlyfans_settings(live=True)
@@ -481,35 +238,19 @@ def test_the_browser_gets_the_sessions_proxy(monkeypatch, onlyfans_settings):
         return [{"accountId": 1, "username": "creator_a"}]
 
     proxies = []
+    converted = []
 
-    def capture(halt, username, out, auth, still_live, ffmpeg, proxy):
+    async def capture(c, out, proxy, **kwargs):
         proxies.append(proxy)
+        return [out]
 
     monkeypatch.setattr(live, "get_online_streams", online)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
-    monkeypatch.setattr(live_capture, "capture", capture)
+    monkeypatch.setattr(live_agora, "capture", capture)
+    monkeypatch.setattr(live_agora, "to_mp4",
+                        lambda ffmpeg, path: converted.append((ffmpeg, path.suffix)) or path.with_suffix(".mp4"))
     asyncio.run(live.run(False, asyncio.Event()))
     assert proxies == ["http://proxy.invalid:8080"]
-
-
-def test_a_missing_chromium_says_how_to_install_it(monkeypatch, onlyfans_settings, caplog):
-    onlyfans_settings(live=True)
-    install_session(monkeypatch, Client(Response(404)))
-
-    async def online(c, checks=None):
-        return [{"accountId": 1, "username": "creator_a"}, {"accountId": 2, "username": "creator_b"}]
-
-    def capture(**kwargs):
-        raise live_capture.BrowserMissing(live_capture.install_hint())
-
-    monkeypatch.setattr(live, "get_online_streams", online)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
-    monkeypatch.setattr(live_capture, "capture", capture)
-    with caplog.at_level("WARNING", logger="shared"):
-        asyncio.run(live.run(False, asyncio.Event()))
-    # two creators tried, one warning: --live-watch would otherwise repeat it every poll
-    warnings = [r for r in caplog.records if r.levelname == "WARNING" and "playwright install chromium" in r.getMessage()]
-    assert len(warnings) == 1
+    assert converted == [("ffmpeg", ".mkv")]
 
 
 def two_live_creators(monkeypatch):
@@ -521,121 +262,41 @@ def two_live_creators(monkeypatch):
     monkeypatch.setattr(live, "get_online_streams", online)
 
 
-@pytest.mark.parametrize("dist", ["ofscraper-community", "ofscraper"])
-def test_without_playwright_it_says_how_to_install_and_records_nothing(monkeypatch, onlyfans_settings, caplog, dist):
-    import builtins
-
-    import ofscraper.__version__ as version
-
-    # the hint names the package that is installed: datawhores publishes "ofscraper"
-    monkeypatch.setattr(version, "__dist_name__", dist)
-    onlyfans_settings(live=True)
-    real_import = builtins.__import__
-
-    def no_playwright(name, *args, **kwargs):
-        if name.startswith("playwright"):
-            raise ImportError(name)
-        return real_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", no_playwright)
-    two_live_creators(monkeypatch)  # direct joins fail, so the browser is needed
-    with caplog.at_level("WARNING", logger="shared"):
-        asyncio.run(live.run(False, asyncio.Event()))
-    assert f'pip install "{dist}[live]"' in caplog.text
-    assert "playwright install chromium" in caplog.text
-
-
-@pytest.fixture
-def first_use(monkeypatch):
-    """Playwright and Chromium missing; installing them makes them present."""
-    from ofscraper.utils.system import extras
-
-    state = SimpleNamespace(playwright=False, chromium=False, calls=[], works=True)
-
-    def install(extra):
-        state.calls.append(extra)
-        state.playwright = state.works
-        return state.works
-
-    def install_chromium():
-        state.calls.append("chromium")
-        state.chromium = state.works
-        return state.works
-
-    monkeypatch.setattr(live_capture, "has_playwright", lambda: state.playwright)
-    monkeypatch.setattr(live_capture, "chromium_installed", lambda: state.chromium)
-    monkeypatch.setattr(extras, "install", install)
-    monkeypatch.setattr(extras, "install_chromium", install_chromium)
-    return state
-
-
-def test_the_first_run_installs_playwright_and_chromium(first_use):
-    assert live_capture.playwright_ready() is True
-    assert first_use.calls == ["live", "chromium"]
-
-
-def test_nothing_is_installed_when_both_are_there(first_use):
-    first_use.playwright = first_use.chromium = True
-    assert live_capture.playwright_ready() is True
-    assert first_use.calls == []
-
-
-def test_only_chromium_is_downloaded_when_playwright_is_there(first_use):
-    first_use.playwright = True
-    assert live_capture.playwright_ready() is True
-    assert first_use.calls == ["chromium"]
-
-
-def test_a_failed_install_says_how_to_install_and_records_nothing(first_use, caplog):
-    first_use.works = False
-    with caplog.at_level("WARNING", logger="shared"):
-        assert live_capture.playwright_ready() is False
-    assert "playwright install chromium" in caplog.text
-
-
-def test_the_standalone_download_is_not_told_to_pip_install(monkeypatch, onlyfans_settings, caplog):
-    import builtins
-    import sys
-
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    onlyfans_settings(live=True)
-    real_import = builtins.__import__
-
-    def no_playwright(name, *args, **kwargs):
-        if name.startswith("playwright"):
-            raise ImportError(name)
-        return real_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", no_playwright)
-    two_live_creators(monkeypatch)  # direct joins fail, so the browser is needed
-    with caplog.at_level("WARNING", logger="shared"):
-        asyncio.run(live.run(False, asyncio.Event()))
-    assert "standalone download" in caplog.text
-    assert "pip install" not in caplog.text
-
-
 def test_live_chat_is_fansly_only(monkeypatch, onlyfans_settings, caplog):
     onlyfans_settings(live=True, live_chat=True)
     two_live_creators(monkeypatch)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: False)
     with caplog.at_level("WARNING", logger="shared"):
         asyncio.run(live.run(False, asyncio.Event()))
     assert "--live-chat only applies to Fansly" in caplog.text
 
 
-def test_the_install_hint_is_logged_once(monkeypatch, onlyfans_settings, caplog):
-    onlyfans_settings(live=True)
+def test_a_stream_that_cant_be_joined_warns_once_and_is_tried_again(monkeypatch, onlyfans_settings, caplog):
+    onlyfans_settings(live_watch=True, live_interval=10)
+    install_session(monkeypatch, Client(Response(404)))
+    stop = asyncio.Event()
+    tries = []
 
-    def not_ready():  # as playwright_ready: it logs the hint itself
-        live_capture.log.warning("install it with: playwright install chromium")
-        return False
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}]
 
-    monkeypatch.setattr(live_capture, "playwright_ready", not_ready)
-    two_live_creators(monkeypatch)
+    async def capture(c, **kwargs):
+        tries.append(1)
+        if len(tries) == 3:
+            stop.set()
+        raise live_agora.NotJoined("no edge")
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live_agora, "capture", capture)
+
+    class FastWatcher(shared.LiveWatcher):
+        def __init__(self, fetch_online, record, **kwargs):
+            super().__init__(fetch_online, record, **{**kwargs, "interval": 0.01, "jitter": 0})
+
+    monkeypatch.setattr(shared, "LiveWatcher", FastWatcher)
     with caplog.at_level("WARNING", logger="shared"):
-        asyncio.run(live.run(False, asyncio.Event()))
-    # both creators fall back to the browser; it's looked for once
-    assert caplog.text.count("playwright install chromium") == 1
+        asyncio.run(asyncio.wait_for(live.run(True, stop), timeout=10))
+    assert len(tries) >= 3
+    assert caplog.text.count("creator_a: couldn't join the livestream: no edge") == 1
 
 
 # ------------------------------------------------------------------ search, caching & logging
@@ -794,13 +455,12 @@ def test_a_renamed_creator_is_found_by_the_old_name(monkeypatch, onlyfans_settin
 
     recorded = []
 
-    def capture(halt, username, out, auth, still_live, ffmpeg, proxy):
+    async def capture(c, username, **kwargs):
         recorded.append(username)
 
     serve_models(monkeypatch, fake_get_models)
     install_session(monkeypatch, Client(Response(200, {"isActive": True})))
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
-    monkeypatch.setattr(live_capture, "capture", capture)
+    monkeypatch.setattr(live_agora, "capture", capture)
     asyncio.run(live.run(False, asyncio.Event()))
     assert recorded == ["creator_new"]
 
@@ -1516,13 +1176,12 @@ def test_a_recording_is_announced_only_when_something_was_captured(monkeypatch, 
     async def online(c, checks=None):
         return [{"accountId": 1, "username": "creator_a"}, {"accountId": 2, "username": "creator_b"}]
 
-    def capture(username, out, **kwargs):
-        # creator_b's page showed nothing to record (a ticketed stream, the login page)
-        return out if username == "creator_a" else None
+    async def capture(c, username, out, **kwargs):
+        # creator_b's stream ended before anything came
+        return [out] if username == "creator_a" else None
 
     monkeypatch.setattr(live, "get_online_streams", online)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
-    monkeypatch.setattr(live_capture, "capture", capture)
+    monkeypatch.setattr(live_agora, "capture", capture)
     with caplog.at_level("DEBUG", logger="shared"):
         asyncio.run(live.run(False, asyncio.Event()))
     info = [r.getMessage() for r in caplog.records if r.levelname == "INFO" and "OnlyFans livestream" in r.getMessage()]
@@ -1553,14 +1212,13 @@ def test_idle_and_live_status_logs_announce_transitions_once(monkeypatch, onlyfa
             stop.set()
             return []
 
-    def fake_capture(halt, username, out, auth, still_live, ffmpeg, proxy):
+    async def fake_capture(c, out, **kwargs):
         recording_started.set()
-        finish_recording.wait(5)
-        return out
+        await asyncio.to_thread(finish_recording.wait, 5)
+        return [out]
 
     monkeypatch.setattr(live, "get_online_streams", fake_online)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
-    monkeypatch.setattr(live_capture, "capture", fake_capture)
+    monkeypatch.setattr(live_agora, "capture", fake_capture)
 
     class FastWatcher(shared.LiveWatcher):
         def __init__(self, fetch_online, record, **kwargs):
@@ -1617,14 +1275,13 @@ def test_live_now_does_not_repeat_when_queued_or_capture_missing(
             stop.set()
             return []
 
-    def fake_capture(halt, username, out, auth, still_live, ffmpeg, proxy):
+    async def fake_capture(c, out, **kwargs):
         started.set()
-        finish.wait(5)
-        return out
+        await asyncio.to_thread(finish.wait, 5)
+        return [out]
 
     monkeypatch.setattr(live, "get_online_streams", fake_online)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
-    monkeypatch.setattr(live_capture, "capture", fake_capture)
+    monkeypatch.setattr(live_agora, "capture", fake_capture)
 
     class FastWatcher(shared.LiveWatcher):
         def __init__(self, fetch_online, record, **kwargs):
@@ -1681,7 +1338,6 @@ def test_failed_polls_warn_once_per_failure_streak(monkeypatch, onlyfans_setting
         return item
 
     monkeypatch.setattr(live, "get_online_streams", fake_online)
-    monkeypatch.setattr(live_capture, "playwright_ready", lambda: True)
 
     class FastWatcher(shared.LiveWatcher):
         def __init__(self, fetch_online, record, **kwargs):
@@ -1726,7 +1382,7 @@ def test_live_options_and_type_options_override_onlyfans_path(monkeypatch, tmp_p
     }
     monkeypatch.setattr(config_file, "open_config", lambda: cfg)
     assert live.recording_path(tmp_path, "creator_a", when) == (
-        tmp_path / "live_root" / "OnlyFans" / "streams" / "creator_a" / "rec_creator_a_20261123_080509.webm"
+        tmp_path / "live_root" / "OnlyFans" / "streams" / "creator_a" / "rec_creator_a_20261123_080509.mkv"
     )
 
     cfg["type_options"] = {
@@ -1736,7 +1392,7 @@ def test_live_options_and_type_options_override_onlyfans_path(monkeypatch, tmp_p
         }
     }
     assert live.recording_path(tmp_path, "creator_a", when) == (
-        tmp_path / "type_live" / "creator_a" / "VODs" / "rec_creator_a_20261123_080509.webm"
+        tmp_path / "type_live" / "creator_a" / "VODs" / "rec_creator_a_20261123_080509.mkv"
     )
 
 

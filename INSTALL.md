@@ -21,21 +21,12 @@ This fork's package is **`ofscraper`**. [datawhores/OF-Scraper](https://github.c
 |---|---|
 | `ffmpeg` | A bundled ffmpeg (pyffmpeg), used when no other ffmpeg is found. |
 | `postgres` | [PostgreSQL](POSTGRESQL.md) support. |
-| `live` | Recording OnlyFans livestreams in Playwright's managed Chromium, when a stream can't be joined directly. |
 
-OnlyFans livestreams use Agora WebRTC (there is no direct HLS URL like Fansly). OF-Scraper joins the stream directly, with no browser, and saves it as an MP4 (or as Matroska, `.mkv`, when the stream's video is VP8, which MP4 can't hold without encoding it again). Only when that fails does it open the stream page in **Playwright's managed Chromium** (`playwright install chromium`) and record the video and audio tracks in-page. It does not use a regular system browser (Chrome, Edge, Brave) or Firefox.
+OnlyFans livestreams use Agora WebRTC (there is no direct HLS URL like Fansly). OF-Scraper joins the stream directly, with no browser, and saves it as an MP4 (or as Matroska, `.mkv`, when the stream's video is VP8, which MP4 can't hold without encoding it again). There is nothing extra to install.
 
-At a terminal, the first `--live` run that needs the browser offers to install Playwright and its Chromium automatically, and the first run with `OFSC_DATABASE_URL` set offers to install the PostgreSQL driver where it's missing (the daemon, cron and `sudo` runs print the install command instead). The PostgreSQL driver also comes with the install on most systems, so the `live` and `postgres` extras are only needed where that offer is turned off (`OFSC_INSTALL_EXTRAS=False`), declined, not made, or fails.
+At a terminal, the first run with `OFSC_DATABASE_URL` set offers to install the PostgreSQL driver where it's missing (the daemon, cron and `sudo` runs print the install command instead). The PostgreSQL driver also comes with the install on most systems, so the `postgres` extra is only needed where that offer is turned off (`OFSC_INSTALL_EXTRAS=False`), declined, not made, or fails.
 
-To install the `live` extra by hand, uv and pipx need Playwright's `playwright` command exposed on your `PATH`:
-
-| Tool | Install | Then |
-|---|---|---|
-| uv | `uv tool install "ofscraper[live]" --with-executables-from playwright` | `playwright install chromium` |
-| pipx | `pipx install --include-deps "ofscraper[live]"` | `playwright install chromium` |
-| pip | `pip install "ofscraper[live]"` | `playwright install chromium` |
-
-Without Python, download a standalone build for Windows, macOS or Linux from the [releases](https://github.com/datawhores/OF-Scraper/releases), or use the Docker image (`ghcr.io/datawhores/of-scraper`). Standalone builds do not bundle Playwright, so the browser fallback for OnlyFans livestreams needs a Python install (`uv`, `pipx` or `pip`); installing Chrome or Chromium on your system won't enable it in the standalone binary.
+Without Python, download a standalone build for Windows, macOS or Linux from the [releases](https://github.com/datawhores/OF-Scraper/releases), or use the Docker image (`ghcr.io/datawhores/of-scraper`).
 
 The first run of `ofscraper` asks for your auth details and creates `config.json` in `~/.config/ofscraper/`. The settings below go in that file.
 

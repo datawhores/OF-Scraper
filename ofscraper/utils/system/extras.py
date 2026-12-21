@@ -1,7 +1,6 @@
 """Install an optional extra the first time a feature needs it.
 
-``--live`` on OnlyFans needs the ``live`` extra (Playwright) and a Chromium
-browser; ``OFSC_DATABASE_URL`` needs psycopg, which is a dependency wherever it
+``OFSC_DATABASE_URL`` needs psycopg, which is a dependency wherever it
 has prebuilt wheels and the ``postgres`` extra elsewhere. Instead of stopping
 with an install command, the first run asks to install them into the Python
 running OF-Scraper, with pip, or with uv when that Python has no pip
@@ -30,9 +29,8 @@ log = logging.getLogger("shared")
 # the same lists as [project.optional-dependencies] in pyproject.toml (test_extras checks it)
 EXTRAS = {
     "postgres": ["psycopg[binary,pool]>=3.3.9"],
-    "live": ["playwright>=1.40,<2"],
 }
-# a slow connection and Chromium's ~150 MB download
+# a slow connection
 INSTALL_TIMEOUT = 1800
 
 _lock = threading.Lock()
@@ -144,8 +142,8 @@ def _may_run(cmd, what) -> bool:
 
 
 def _env() -> dict:
-    """This environment, with ``OFSC_PROXY`` as the proxy for pip, uv and
-    Playwright. Passed in the environment, not as --proxy, so its password
+    """This environment, with ``OFSC_PROXY`` as the proxy for pip and uv.
+    Passed in the environment, not as --proxy, so its password
     isn't on a command line other users can list."""
     import ofscraper.utils.of_env.of_env as of_env
 
@@ -215,19 +213,4 @@ def install(extra: str) -> bool:
     importlib.invalidate_caches()
     if ok:
         log.info(f"Installed the optional {extra!r} packages")
-    return ok
-
-
-@_once
-def install_chromium() -> bool:
-    """Download Playwright's Chromium, once per run. True when it worked."""
-    if getattr(sys, "frozen", False) or not enabled():
-        return False
-    cmd = [*PYTHON, "-m", "playwright", "install", "chromium"]
-    if not _may_run(cmd, "the Chromium browser for livestream recording (about 150 MB)"):
-        return False
-    log.info("Downloading the Chromium browser for livestream recording (about 150 MB); this happens once")
-    ok = _run(cmd, "the Chromium browser")
-    if ok:
-        log.info("Chromium is installed")
     return ok

@@ -75,8 +75,6 @@ MAX_DRIFT_MS = 3000
 FAST_START_PACE = 1.1
 FAST_START_LIMIT_MS = 15_000
 MAX_FAILURES = 5
-# before anything is recorded: give up sooner, so the browser can try
-MAX_FAILURES_BEFORE_MEDIA = 2
 MAX_SESSIONS_WITHOUT_MEDIA = 3
 
 FALLBACK_USER_AGENT = (
@@ -1062,9 +1060,8 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                     raise
                 except Exception as e:
                     failures += 1
-                    limit = MAX_FAILURES if writer.started else MAX_FAILURES_BEFORE_MEDIA
-                    log.debug(f"{username}: livestream connection failed ({failures}/{limit}): {e}")
-                    if failures >= limit:
+                    log.debug(f"{username}: livestream connection failed ({failures}/{MAX_FAILURES}): {e}")
+                    if failures >= MAX_FAILURES:
                         if not writer.started:
                             raise NotJoined(str(e)) from e
                         break

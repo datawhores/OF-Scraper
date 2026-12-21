@@ -455,7 +455,6 @@ Defined in `ofscraper/utils/of_env/values/req/live.py`.
 | Variable / Key | Description |
 |---|---|
 | <a id="live_check_concurrency"></a>`OFSC_LIVE_CHECK_CONCURRENCY`<br>Key: `LIVE_CHECK_CONCURRENCY` | **Default:** `5`. Maximum simultaneous per-creator status checks during `--live` / `--live-watch` polling. |
-| <a id="live_check_timeout"></a>`OFSC_LIVE_CHECK_TIMEOUT`<br>Key: `LIVE_CHECK_TIMEOUT` | **Default:** `15`. Timeout in seconds for a single livestream status check during recording. |
 | <a id="live_individual_max"></a>`OFSC_LIVE_INDIVIDUAL_MAX`<br>Key: `LIVE_INDIVIDUAL_MAX` | **Default:** `10`. Most OnlyFans creators chosen with `-u` that each `--live` / `--live-watch` check asks one by one; with more, a check reads the subscription list instead and asks this many of the chosen creators missing from it, taking turns. |
 | <a id="live_jitter"></a>`OFSC_LIVE_JITTER`<br>Key: `LIVE_JITTER` | **Default:** `10.0`. Maximum random jitter in seconds added to the `--live-watch` polling interval. The `--live-jitter` option overrides it for one run. |
 | <a id="live_max_failures"></a>`OFSC_LIVE_MAX_FAILURES`<br>Key: `LIVE_MAX_FAILURES` | **Default:** `3`. Consecutive failed stream-recovery attempts before stopping a Fansly recording. |
@@ -559,7 +558,7 @@ Defined in `ofscraper/utils/of_env/values/system.py`.
 | <a id="ffmpeg_subprocess_level"></a>`OFSC_FFMPEG_SUBPROCESS_LEVEL`<br>Key: `FFMPEG_SUBPROCESS_LEVEL` | **Default:** `10`. Log level for the output of this subprocess (the user script, ffmpeg or ffprobe named in the key). 0 turns that output off. |
 | <a id="ffprobe_subprocess_level"></a>`OFSC_FFPROBE_SUBPROCESS_LEVEL`<br>Key: `FFPROBE_SUBPROCESS_LEVEL` | **Default:** `10`. Log level for the output of this subprocess (the user script, ffmpeg or ffprobe named in the key). 0 turns that output off. |
 | <a id="ofsc_database_url"></a>`OFSC_DATABASE_URL` | **Default:** `''`. A PostgreSQL connection URL, such as postgresql://user:password@host:5432/database. [Details](#ofsc_database_url-details). |
-| <a id="install_extras"></a>`OFSC_INSTALL_EXTRAS`<br>Key: `INSTALL_EXTRAS` | **Default:** `True`. Whether a feature that needs an optional extra installs it the first time it's used: the `live` packages and the Chromium browser for OnlyFans livestreams, and the PostgreSQL driver when `OFSC_DATABASE_URL` is set on a system it isn't installed with by default. [Details](#install_extras-details). |
+| <a id="install_extras"></a>`OFSC_INSTALL_EXTRAS`<br>Key: `INSTALL_EXTRAS` | **Default:** `True`. Whether a feature that needs an optional extra installs it the first time it's used: the PostgreSQL driver when `OFSC_DATABASE_URL` is set on a system it isn't installed with by default. [Details](#install_extras-details). |
 | <a id="disk_space_check_path"></a>`OFSC_DISK_SPACE_CHECK_PATH`<br>Key: `DISK_SPACE_CHECK_PATH` | **Default:** `''`. The path whose disk free space is compared with `download_options.system_free_min` (`ofscraper/utils/system/free.py`). [Details](#disk_space_check_path-details). |
 
 ##### `OFSC_DATABASE_URL` details
@@ -572,7 +571,7 @@ A PostgreSQL connection URL, such as postgresql://user:password@host:5432/databa
 
 **Environment variable:** `OFSC_INSTALL_EXTRAS` · **Default:** `True`
 
-Whether a feature that needs an optional extra installs it the first time it's used: the `live` packages and the Chromium browser for OnlyFans livestreams, and the PostgreSQL driver when `OFSC_DATABASE_URL` is set on a system it isn't installed with by default. It asks first, and only at a terminal: the daemon, runs without a terminal (cron, services) and root under sudo are given the install command instead. They go into the Python running OF-Scraper, with pip, or with uv when that Python has no pip, using `OFSC_PROXY` when set. When False, or when the install is declined or fails, the feature stops and says how to install the extra. The standalone download never installs anything.
+Whether a feature that needs an optional extra installs it the first time it's used: the PostgreSQL driver when `OFSC_DATABASE_URL` is set on a system it isn't installed with by default. It asks first, and only at a terminal: the daemon, runs without a terminal (cron, services) and root under sudo are given the install command instead. They go into the Python running OF-Scraper, with pip, or with uv when that Python has no pip, using `OFSC_PROXY` when set. When False, or when the install is declined or fails, the feature stops and says how to install the extra. The standalone download never installs anything.
 
 ##### `DISK_SPACE_CHECK_PATH` details
 

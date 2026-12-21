@@ -40,12 +40,6 @@ def load_req_live_config():
         os.getenv("OFSC_LIVE_CHECK_CONCURRENCY"), 5
     )
 
-    # LIVE_CHECK_TIMEOUT: Timeout in seconds for a single livestream status check during recording.
-    # Default: 15
-    config["LIVE_CHECK_TIMEOUT"] = _positive_int(
-        os.getenv("OFSC_LIVE_CHECK_TIMEOUT"), 15
-    )
-
     # LIVE_INDIVIDUAL_MAX: Most OnlyFans creators chosen with `-u` that each `--live` / `--live-watch` check asks one by one; with more, a check reads the subscription list instead and asks this many of the chosen creators missing from it, taking turns.
     # Default: 10
     config["LIVE_INDIVIDUAL_MAX"] = _positive_int(

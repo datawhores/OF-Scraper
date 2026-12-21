@@ -66,7 +66,7 @@ def _resolve_entry_target(entry: StreamRowState | None):
         if existing is not None:
             return open_folder.Target(open_folder.absolute(existing), select=True)
         site_dir = "Fansly" if entry.site == "Fansly" else "OnlyFans"
-        ext = "mp4" if entry.site == "Fansly" else "webm"
+        ext = "mp4" if entry.site == "Fansly" else "mkv"
         when = (
             datetime.datetime.fromtimestamp(entry.started_epoch, tz=datetime.timezone.utc)
             if entry.started_epoch
@@ -1044,14 +1044,6 @@ class LiveStreamApp(App):
 
 def run_live_tui(watch: bool, runner=None, menu: bool = False) -> bool:
     """Launch the interactive Live Stream TUI around LiveThread."""
-    import ofscraper.sites as sites
-
-    if runner is None and not sites.is_fansly():
-        from ofscraper.sites.onlyfans import live_capture
-
-        if not live_capture.playwright_ready():
-            return False
-
     import ofscraper.utils.console as console_
 
     shared_console = console_.get_shared_console()
