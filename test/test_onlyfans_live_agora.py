@@ -336,8 +336,7 @@ def ffmpeg():
     return path
 
 
-@pytest.mark.parametrize("codec, encoded", [("VP8", False), ("H264", True)])
-def test_a_recording_becomes_an_mp4(tmp_path, ffmpeg, codec, encoded):
+def _recording(tmp_path, codec):
     clock = Clock()
     writer = live_agora.MkvWriter(tmp_path / "live.mkv", clock=clock)
     video = encoded_frames(codec, 30)
@@ -346,15 +345,28 @@ def test_a_recording_becomes_an_mp4(tmp_path, ffmpeg, codec, encoded):
         writer.add("video", v)
         writer.add("audio", a)
     writer.close()
+    return video
+
+
+def test_an_h264_recording_becomes_an_mp4_with_its_picture_copied(tmp_path, ffmpeg):
+    video = _recording(tmp_path, "H264")
     mp4 = live_agora.to_mp4(ffmpeg, tmp_path / "live.mkv")
     assert mp4 == tmp_path / "live.mp4"
     assert not (tmp_path / "live.mkv").exists()
     with av.open(str(mp4)) as container:
         assert {s.type: s.codec_context.name for s in container.streams} == {"video": "h264", "audio": "aac"}
-    if encoded:
-        # H.264 is copied, not encoded again
-        assert [pictures(p, prefixed=True) for p in packets(mp4, "video")] == [
-            pictures(f.data, prefixed=False) for f in video]
+    # H.264 is copied, not encoded again
+    assert [pictures(p, prefixed=True) for p in packets(mp4, "video")] == [
+        pictures(f.data, prefixed=False) for f in video]
+
+
+def test_a_vp8_recording_stays_matroska_as_it_was_recorded(tmp_path, ffmpeg):
+    # An MP4 would mean encoding the whole picture again: the Matroska file is kept, untouched.
+    _recording(tmp_path, "VP8")
+    before = (tmp_path / "live.mkv").read_bytes()
+    assert live_agora.to_mp4(ffmpeg, tmp_path / "live.mkv") is None
+    assert (tmp_path / "live.mkv").read_bytes() == before
+    assert not list(tmp_path.glob("*.mp4"))
 
 
 def test_a_failed_conversion_keeps_the_recording(tmp_path, ffmpeg):

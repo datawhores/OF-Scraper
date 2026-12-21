@@ -857,15 +857,16 @@ async def _request_key_frame(receiver):
 
 # ------------------------------------------------------------------ MP4
 
-# video MP4 can hold as it is; anything else (VP8) is encoded to H.264
+# video MP4 can hold as it is; anything else (VP8) stays in its Matroska file
 MP4_VIDEO = {"h264", "hevc", "vp9", "av1"}
 
 
 def to_mp4(ffmpeg, src: pathlib.Path) -> pathlib.Path | None:
     """Convert a finished recording to MP4 beside it, then delete it.
 
-    H.264 video is copied; VP8 is encoded to H.264. The sound becomes AAC.
-    Returns the MP4, or None (keeping ``src``) when it couldn't be made."""
+    H.264 video is copied and the sound becomes AAC. A VP8 recording is kept as it is:
+    an MP4 would mean encoding the whole picture again, and Matroska plays everywhere
+    that matters. Returns the MP4, or None (keeping ``src``) when there isn't one."""
     import os
     import subprocess
 
@@ -879,12 +880,13 @@ def to_mp4(ffmpeg, src: pathlib.Path) -> pathlib.Path | None:
     except Exception as e:
         log.warning(f"couldn't read {src.name} to convert it to MP4: {e}")
         return None
+    if video is not None and video not in MP4_VIDEO:
+        log.info(f"{src.name} is kept as {src.suffix}: its {video} video would have to be encoded again for MP4")
+        return None
     dst = src.with_suffix(".mp4")
     tmp = src.with_name(f"{src.stem}.tmp.mp4")
-    video_args = (["-c:v", "copy"] if video in MP4_VIDEO
-                  else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"])
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(src),
-               "-map", "0:v?", "-map", "0:a?", *video_args, "-c:a", "aac", "-b:a", "192k",
+               "-map", "0:v?", "-map", "0:a?", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                "-movflags", "+faststart", str(tmp)]
     try:
         proc = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL)
