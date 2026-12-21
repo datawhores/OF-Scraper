@@ -28,8 +28,9 @@ def temp_cleanup():
     if not settings.get_settings().auto_resume:
         log.info("Cleaning up temp files\n\n")
         root = data.get_TempDir()
-        if root is None:
+        if not root:
             return
+        root = common_paths.expand_config_path(root)
         for folder in pathlib.Path(root).glob("**/.*.part.segments"):
             if folder.is_dir():
                 shutil.rmtree(folder, ignore_errors=True)

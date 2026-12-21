@@ -48,7 +48,12 @@ def load_env_files(values: list[str] | None):
         if not value:
             continue
 
-        file_path = os.path.abspath(value)
+        import ofscraper.utils.paths.common as common_paths
+
+        expanded = common_paths.expand_config_path(value)
+        if not expanded:
+            continue
+        file_path = os.path.abspath(expanded)
         file_extension = os.path.splitext(file_path)[1].lower()
 
         try:

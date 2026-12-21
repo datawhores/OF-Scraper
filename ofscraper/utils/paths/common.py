@@ -1,5 +1,6 @@
 import os
 import pathlib
+import re
 
 import ofscraper.utils.config.data as data
 import ofscraper.utils.config.file as config_file
@@ -99,17 +100,93 @@ def get_profile_path(name=None):
     return pathlib.Path(tools.profile_name_fixer(str(profile)))
 
 
-def get_save_location(config=None):
+_CONFIG_PATH_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def expand_config_path(
+    value,
+    *,
+    config=None,
+    config_path=None,
+    profile=None,
+    include_save_location=True,
+):
+    """Expand path placeholders and a leading ``~`` in a config file/folder path.
+
+    Supports ``{configpath}`` / ``{config_path}``, ``{profile}``,
+    ``{home_directory}`` / ``{homedirectory}`` / ``{home}``, and (when
+    ``include_save_location`` is True) ``{save_location}`` / ``{savelocation}``
+    / ``{root}``, plus a leading ``~``. Unknown ``{...}`` tokens are left
+    untouched so literal braces in a path never raise.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if "{" in text:
+        values = {}
+
+        def _get_var(key):
+            if key in values:
+                return values[key]
+            if key in ("config_path", "configpath"):
+                val = config_path if config_path is not None else get_config_home()
+            elif key == "profile":
+                val = (
+                    profile
+                    if profile is not None
+                    else profile_data.get_active_profile()
+                )
+            elif key in ("home_directory", "homedirectory", "home"):
+                val = pathlib.Path.home()
+            elif include_save_location and key in (
+                "save_location",
+                "savelocation",
+                "root",
+            ):
+                val = get_save_location(
+                    config=config, config_path=config_path, profile=profile
+                )
+            else:
+                return None
+            values[key] = str(val)
+            return values[key]
+
+        def _replace(match):
+            resolved = _get_var(match.group(1))
+            return match.group(0) if resolved is None else resolved
+
+        text = _CONFIG_PATH_PLACEHOLDER_RE.sub(_replace, text)
+
+    if text == "~":
+        text = str(pathlib.Path.home())
+    elif text.startswith(("~/", "~\\")):
+        text = str(pathlib.Path.home()) + text[1:]
+    else:
+        text = os.path.expanduser(text)
+
+    return os.path.normpath(text)
+
+
+def get_save_location(config=None, *, raw=False, config_path=None, profile=None):
     if config is False:
         return of_env.getattr("SAVE_PATH_DEFAULT")
     config = config or config_file.open_config()
-    return data.strip_path_quotes(
+    value = data.strip_path_quotes(
         data._first(config, "save_location", "file_options.save_location")
         or of_env.getattr("SAVE_PATH_DEFAULT")
     )
+    if raw:
+        return value
+    return expand_config_path(
+        value,
+        config=config,
+        config_path=config_path,
+        profile=profile,
+        include_save_location=False,
+    )
 
 
-def get_save_locations(config=None):
+def get_save_locations(config=None, *, config_path=None, profile=None):
     """{setting: folder} for every folder files are saved under: the save
     location, then each live_options and type_options save_location set
     (only the type_options entries downloads use)"""
@@ -117,13 +194,26 @@ def get_save_locations(config=None):
 
     if config is None:
         config = config_file.open_config()
-    out = {"file_options.save_location": get_save_location(config)}
+    out = {
+        "file_options.save_location": get_save_location(
+            config, config_path=config_path, profile=profile
+        )
+    }
     overrides = {"live_options.save_location": data.get_live_save_location(config=config)}
     overrides.update(
         (f"type_options.{name}.save_location", section.get("save_location"))
         for name, section in used_type_options(config=config).items()
     )
-    out.update((k, v) for k, v in overrides.items() if isinstance(v, str) and v.strip())
+    out.update(
+        (
+            k,
+            expand_config_path(
+                v, config=config, config_path=config_path, profile=profile
+            ),
+        )
+        for k, v in overrides.items()
+        if isinstance(v, str) and v.strip()
+    )
     return out
 
 

@@ -1,5 +1,4 @@
 import asyncio
-import os
 import pathlib
 import re
 import struct
@@ -34,65 +33,13 @@ def setLog(input_):
     log = input_
 
 
-_CDM_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
-
-
 def resolve_cdm_path(value, *, config=None, config_path=None, profile=None):
-    """Expand path placeholders and a leading ``~`` in a CDM key path.
+    """Expand path placeholders and a leading ``~`` in a CDM key path."""
+    import ofscraper.utils.paths.common as common_paths
 
-    Supports ``{configpath}`` / ``{config_path}``, ``{profile}``,
-    ``{home_directory}`` / ``{homedirectory}`` / ``{home}``, and
-    ``{save_location}`` / ``{savelocation}`` / ``{root}``, plus a leading
-    ``~``. Unknown ``{...}`` tokens are left untouched so literal braces in
-    a path never raise.
-    """
-    text = str(value or "").strip()
-    if not text:
-        return ""
-    if "{" in text:
-        import ofscraper.utils.paths.common as common_paths
-        import ofscraper.utils.profiles.data as profile_data
-
-        values = {}
-
-        def _get_var(key):
-            if key in values:
-                return values[key]
-            if key in ("config_path", "configpath"):
-                val = (
-                    config_path
-                    if config_path is not None
-                    else common_paths.get_config_home()
-                )
-            elif key == "profile":
-                val = (
-                    profile
-                    if profile is not None
-                    else profile_data.get_active_profile()
-                )
-            elif key in ("home_directory", "homedirectory", "home"):
-                val = pathlib.Path.home()
-            elif key in ("save_location", "savelocation", "root"):
-                val = common_paths.get_save_location(config=config)
-            else:
-                return None
-            values[key] = str(val)
-            return values[key]
-
-        def _replace(match):
-            resolved = _get_var(match.group(1))
-            return match.group(0) if resolved is None else resolved
-
-        text = _CDM_PLACEHOLDER_RE.sub(_replace, text)
-
-    if text == "~":
-        text = str(pathlib.Path.home())
-    elif text.startswith(("~/", "~\\")):
-        text = str(pathlib.Path.home()) + text[1:]
-    else:
-        text = os.path.expanduser(text)
-
-    return os.path.normpath(text)
+    return common_paths.expand_config_path(
+        value, config=config, config_path=config_path, profile=profile
+    )
 
 
 def missing_cdm_keys():

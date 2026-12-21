@@ -237,7 +237,7 @@ def file_config():
                 "name": "save_location",
                 "message": "save_location: ",
                 "option_instruction": "Where would you like to set as the root save downloaded directory?",
-                "default": common_paths.get_save_location(),
+                "default": common_paths.get_save_location(raw=True),
                 "filter": lambda x: prompt_validators.cleanTextInput(x),
                 "validate": PathValidator(is_dir=True),
             },

@@ -129,7 +129,8 @@ def _type_settings(type_keys):
 
 def type_save_location(type_keys):
     """The save_location a type_options entry sets for these types, or None"""
-    return _type_settings(type_keys).get("save_location")
+    raw = _type_settings(type_keys).get("save_location")
+    return common_paths.expand_config_path(raw) if raw else None
 
 
 def media_templates(type_keys, *, save_location=None, dir_format=None, file_format=None, site_name=None):
@@ -267,11 +268,12 @@ def fit_with_suffix(base, suffix, started_at):
 def live_save_location(save_location=None):
     """Where livestreams are saved: type_options.livestreams, then
     live_options, then ``save_location``"""
-    return (
+    chosen = (
         type_save_location(LIVE_TYPE_KEYS)
         or data.get_live_save_location()
         or save_location
     )
+    return common_paths.expand_config_path(chosen) if chosen else chosen
 
 
 def live_templates(save_location=None, site_name=None):
@@ -394,8 +396,9 @@ class tempFilePlaceholder(basePlaceholder):
 
     @basePlaceholder.async_wrapper
     async def gettempDir(self, ele, create=True):
+        temp_dir = data.get_TempDir()
         self._tempdir = await self._placeholder.getmediadir(
-            root=(data.get_TempDir()),
+            root=(common_paths.expand_config_path(temp_dir) if temp_dir else None),
             create=create,
         )
         self._tempdir.mkdir(parents=True, exist_ok=True)
@@ -447,7 +450,17 @@ class databasePlaceholder(basePlaceholder):
             f"modelid:{model_id}  database placeholders", self._variables
         )
         metadata_format = data.get_metadata()
-        formatStr = metadata_format.format(**self._variables)
+        variables = {
+            **self._variables,
+            "home_directory": pathlib.Path.home(),
+            "homedirectory": pathlib.Path.home(),
+            "home": pathlib.Path.home(),
+        }
+        formatStr = metadata_format.format(**variables)
+        if formatStr == "~":
+            formatStr = str(pathlib.Path.home())
+        elif formatStr.startswith(("~/", "~\\")):
+            formatStr = str(pathlib.Path.home()) + formatStr[1:]
         if sites.is_fansly() and not _is_site_specific(metadata_format):
             # e.g. {configpath}/{profile}/.data/{model_username} resolves to the
             # same folder on both sites; keep Fansly rows out of the OnlyFans db

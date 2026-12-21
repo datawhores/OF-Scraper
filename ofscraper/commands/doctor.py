@@ -486,11 +486,19 @@ def check_install(report):
                    " the ofscraper command doesn't run this one")
 
 
-def check_ffmpeg(config, report):
+def check_ffmpeg(config, report, folder=None):
     import ofscraper.utils.config.data as data
+    import ofscraper.utils.paths.common as common_paths
     import ofscraper.utils.system.ffmpeg as ffmpeg
 
     configured = _get(data.get_ffmpeg, config) or of_env.getattr("FFMPEG_DEFAULT")
+    if configured:
+        configured = common_paths.expand_config_path(
+            configured,
+            config=config,
+            config_path=folder.parent if folder is not None else None,
+            profile=folder.name if folder is not None else None,
+        )
     if configured:
         try:
             is_ffmpeg, version, major = ffmpeg.ffmpeg_version(configured) if shutil.which(configured) else (None, None, None)
@@ -718,22 +726,26 @@ def _unmounted(save):
     }
 
 
-def check_folders(config, report):
+def check_folders(config, report, folder=None):
     import ofscraper.utils.config.data as data
     import ofscraper.utils.paths.common as common_paths
 
+    ctx = dict(
+        config_path=folder.parent if folder is not None else None,
+        profile=folder.name if folder is not None else None,
+    )
     # the save location, then each live_options or type_options one, named
     # by its section: "save folder (type_options.videos)"
     saves = {
         "" if setting == "file_options.save_location" else f" ({setting.rsplit('.', 1)[0]})":
             pathlib.Path(os.path.expanduser(path))
-        for setting, path in common_paths.get_save_locations(_config(config)).items()
+        for setting, path in common_paths.get_save_locations(_config(config), **ctx).items()
     }
     for which, save in saves.items():
         _check_save(report, f"save folder{which}", save)
     temp = _get(data.get_TempDir, config)
     if temp:
-        temp = pathlib.Path(os.path.expanduser(temp))
+        temp = pathlib.Path(common_paths.expand_config_path(temp, config=config, **ctx))
         if temp.is_dir():
             report.add(PASS, "temp folder", f"{temp}, {_free(temp)}")
         else:
@@ -1012,10 +1024,10 @@ def run(config=None, profile=None, site=None, online=False):
     site = sites.normalize(site) or sites.read_profile_site(folder)
     report.add(PASS, "profile", f"{folder.name} ({sites.SITE_NAMES[site]})" + ("" if folder.is_dir() else ", folder isn't there yet"))
     check_auth(settings, folder, site, report)
-    ffmpeg_path = check_ffmpeg(settings, report)
+    ffmpeg_path = check_ffmpeg(settings, report, folder)
     check_ffprobe(ffmpeg_path, report)
     check_keys(settings, site, report, folder)
-    check_folders(settings, report)
+    check_folders(settings, report, folder)
     check_ssl(settings, report)
     check_database(report)
     if online:
