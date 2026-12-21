@@ -104,7 +104,7 @@ The name of the profile folder in the config directory. The folder holds `auth.j
 
 **Default:** `"{configpath}/{profile}/.data/{model_id}"` · **Env default:** [`METADATA_DEFAULT`](env.md#metadata_default) · **Read by:** `get_metadata()` in `ofscraper/utils/config/data.py`
 
-The folder pattern for each creator's `user_data.db`. It uses placeholders such as `{configpath}`, `{profile}`, `{model_id}` and `{model_username}`. On Fansly runs a site subfolder is appended unless the pattern already contains a site-specific placeholder, so the two sites never share a database.
+The folder pattern for each creator's `user_data.db`. It uses placeholders such as `{configpath}`, `{profile}`, `{home_directory}`/`{home}`, `{model_id}` and `{model_username}`, and expands a leading `~`. On Fansly runs a site subfolder is appended unless the pattern already contains a site-specific placeholder, so the two sites never share a database.
 
 ### `discord`
 
@@ -120,7 +120,7 @@ Per-type folder and file name overrides at the top level of `config.json`. Each 
 
 - **Keys:** A post area (`timeline`, `messages`, `archived`, `stories`, ...), a media type (`videos`, `images`, `audios`, `text`) or `livestreams`, matched without regard to case. `post` means `timeline` and `message` means `messages`; a folder name from `responsetype` matches every area saved under it (so `posts`, the timeline's default folder, also matches pinned posts, which `timeline` doesn't).
 - **Precedence:** Media files look up their area, then their `responsetype` folder name, then their media type — the first entry that sets a field wins. `--text` files look up their area, then `text`. Any omitted field falls back to `file_options` (for livestreams, `live_options`, then the built-in livestream pattern).
-- **Fansly & validation:** On Fansly a `Fansly` folder is added to an override `save_location` unless the templates use `{site_name}` (or `{sitename}`). Unknown placeholders, unrecognised keys, duplicate entries for the same type (last wins), and invalid entries/fields/values (removed) are logged at startup. `ofscraper doctor` checks each override save folder, and the free-space limit is checked on the disk each file is saved on.
+- **Fansly & validation:** On Fansly a `Fansly` folder is added to an override `save_location` unless the templates use `{site_name}` (or `{sitename}`). Override `save_location` values support a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. Unknown placeholders, unrecognised keys, duplicate entries for the same type (last wins), and invalid entries/fields/values (removed) are logged at startup. `ofscraper doctor` checks each override save folder, and the free-space limit is checked on the disk each file is saved on.
 
 Example: `{"videos": {"save_location": "E:/videos"}, "text": {"file_format": "{post_id}.{ext}"}}`.
 
@@ -130,7 +130,7 @@ Example: `{"videos": {"save_location": "E:/videos"}, "text": {"file_format": "{p
 
 **Default:** `"{home_directory}/Data/ofscraper"` · **Env default:** [`SAVE_PATH_DEFAULT`](env.md#save_path_default) · **Read by:** `get_save_location()` in `ofscraper/utils/paths/common.py`
 
-The root folder for downloads. `dir_format` is resolved under it. It is also the temp-file root when `temp_dir` is unset. Fansly runs save to a `Fansly` subfolder of it, unless `dir_format` or `file_format` uses `{site_name}` (or `{sitename}`): then each site's folder comes from the template, so `{site_name}/{model_username}/...` gives `<save location>/Onlyfans/...` and `<save location>/Fansly/...`. The database path and the `{save_location}` and `{root}` values keep the `Fansly` subfolder either way. Surrounding quotes from the Windows "Copy as path" command are stripped.
+The root folder for downloads. `dir_format` is resolved under it. It is also the temp-file root when `temp_dir` is unset. Fansly runs save to a `Fansly` subfolder of it, unless `dir_format` or `file_format` uses `{site_name}` (or `{sitename}`): then each site's folder comes from the template, so `{site_name}/{model_username}/...` gives `<save location>/Onlyfans/...` and `<save location>/Fansly/...`. The database path and the `{save_location}` and `{root}` values keep the `Fansly` subfolder either way. Surrounding quotes from the Windows "Copy as path" command are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}` and `{home_directory}`/`{home}` placeholders.
 
 ### `file_options.dir_format`
 
@@ -199,7 +199,7 @@ What happens when a download's target path already holds a different file.
 
 **Default:** `""` · **Read by:** `get_live_save_location()` in `ofscraper/utils/config/data.py`
 
-Optional root directory override for livestream recordings (`onlyfans/live.py` and `fansly/live.py`). When empty, livestreams use `file_options.save_location`. On Fansly, a `Fansly` subfolder is added automatically unless `dir_format` or `file_format` includes `{site_name}` (or `{sitename}`). Surrounding quotes are stripped.
+Optional root directory override for livestream recordings (`onlyfans/live.py` and `fansly/live.py`). When empty, livestreams use `file_options.save_location`. On Fansly, a `Fansly` subfolder is added automatically unless `dir_format` or `file_format` includes `{site_name}` (or `{sitename}`). Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ### `live_options.dir_format`
 
@@ -266,7 +266,7 @@ When true, every run writes the `.nfo` files that `--nfo` writes: after each cre
 
 **Default:** `""` · **Env default:** [`FFMPEG_DEFAULT`](env.md#ffmpeg_default) · **Read by:** `get_ffmpeg()` in `ofscraper/utils/config/data.py`
 
-The path to the ffmpeg executable. It is needed for DRM decryption and merging and for Fansly streams (version 6 or newer for DRM). If the path is empty or invalid, the app tries `OFSC_FFMPEG_DEFAULT`, then `PATH`, then the pyffmpeg bundle (unpacked only when no other ffmpeg works). An ffmpeg that crashes reading a small MPEG-TS test file (some static builds do on newer Linux systems) is skipped with a warning, and used only if no other is found. Surrounding quotes are stripped.
+The path to the ffmpeg executable. It is needed for DRM decryption and merging and for Fansly streams (version 6 or newer for DRM). If the path is empty or invalid, the app tries `OFSC_FFMPEG_DEFAULT`, then `PATH`, then the pyffmpeg bundle (unpacked only when no other ffmpeg works). An ffmpeg that crashes reading a small MPEG-TS test file (some static builds do on newer Linux systems) is skipped with a warning, and used only if no other is found. Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ## `cdm_options`
 
@@ -274,13 +274,13 @@ The path to the ffmpeg executable. It is needed for DRM decryption and merging a
 
 **Default:** `null` · **CLI override:** `--private-key` · **Read by:** `get_private_key()` in `ofscraper/utils/config/data.py`
 
-The path to the Widevine CDM private key file (`private_key.pem`). It is read when key-mode is `manual`. The `-pk`/`--private-key` option overrides it. Surrounding quotes are stripped.
+The path to the Widevine CDM private key file (`private_key.pem`). It is read when key-mode is `manual`. The `-pk`/`--private-key` option overrides it. Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ### `cdm_options.client-id`
 
 **Default:** `null` · **CLI override:** `--client-id` · **Read by:** `get_client_id()` in `ofscraper/utils/config/data.py`
 
-The path to the Widevine CDM client ID blob (`client_id.bin`). It is read when key-mode is `manual`. The `-ci`/`--client-id` option overrides it. Surrounding quotes are stripped.
+The path to the Widevine CDM client ID blob (`client_id.bin`). It is read when key-mode is `manual`. The `-ci`/`--client-id` option overrides it. Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ### `cdm_options.key-mode-default`
 
@@ -379,7 +379,7 @@ When true, post and message text is stored in the database with HTML tags remove
 
 **Default:** `null` · **Env default:** [`TEMP_FOLDER_DEFAULT`](env.md#temp_folder_default) · **Read by:** `get_TempDir()` in `ofscraper/utils/config/data.py`
 
-The root folder for in-progress (`.part`) downloads. It is laid out with `dir_format`, like the final location. When unset, temp files are written under `save_location`. Surrounding quotes are stripped.
+The root folder for in-progress (`.part`) downloads. It is laid out with `dir_format`, like the final location. When unset, temp files are written under `save_location`. Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ### `advanced_options.remove_hash_match`
 
@@ -429,7 +429,7 @@ The TLS mode for HTTP sessions. `false` (also `0`, `none` or empty) turns certif
 
 **Default:** `[]` · **Also reads:** `script_options`, `scripts` · **Read by:** `get_env_files()` in `ofscraper/utils/config/data.py`
 
-A list of `.env`, `.yaml`/`.yml` or `.json` files whose values are loaded as environment variables (`OFSC_*` overrides) before settings are built. Later files override earlier ones. Before them, the app loads a `.env` file found by python-dotenv. It searches upward from `ofscraper/utils/of_env/`, and from the working folder only in the standalone binaries, the REPL or a debugger. The `--env-files` option replaces this list for one run.
+A list of `.env`, `.yaml`/`.yml` or `.json` files whose values are loaded as environment variables (`OFSC_*` overrides) before settings are built. Later files override earlier ones. Paths support a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. Before them, the app loads a `.env` file found by python-dotenv. It searches upward from `ofscraper/utils/of_env/`, and from the working folder only in the standalone binaries, the REPL or a debugger. The `--env-files` option replaces this list for one run.
 
 ### `advanced_options.database_url`
 
@@ -443,37 +443,37 @@ Not a setting: a note for anyone who looks for the PostgreSQL address here. The 
 
 **Default:** `null` · **CLI override:** `--after-action-script` · **Env default:** [`AFTER_ACTION_SCRIPT_DEFAULT`](env.md#after_action_script_default) · **Also reads:** `advanced_options` · **Read by:** `get_after_action_script()` in `ofscraper/utils/config/data.py`
 
-An executable that runs after each user is processed by the like, unlike or download actions. It also runs after scrape-paid, check and manual downloads. It receives JSON with the username, media and posts on stdin. The `-aas`/`--after-action-script` option overrides it.
+An executable that runs after each user is processed by the like, unlike or download actions. It also runs after scrape-paid, check and manual downloads. It receives JSON with the username, media and posts on stdin. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. The `-aas`/`--after-action-script` option overrides it.
 
 ### `script_options.post_script`
 
 **Default:** `null` · **CLI override:** `--post-script` · **Env default:** [`POST_SCRIPT_DEFAULT`](env.md#post_script_default) · **Also reads:** `advanced_options`, `scripts` · **Read by:** `get_post_script()` in `ofscraper/utils/config/data.py`
 
-An executable that runs once when the program finishes. It receives JSON on stdin that lists processed and unprocessed users for the like, unlike, download and scrape-paid activities, plus a `summary` key: the run's record (site, profile, command, start and finish times, outcome, exit status (`status`, `status_label`), download/metadata/text totals, creators done and not finished, and each creator's new files, bytes and failures), or `null` when it couldn't be built. The `-ps`/`--post-script` option overrides it.
+An executable that runs once when the program finishes. It receives JSON on stdin that lists processed and unprocessed users for the like, unlike, download and scrape-paid activities, plus a `summary` key: the run's record (site, profile, command, start and finish times, outcome, exit status (`status`, `status_label`), download/metadata/text totals, creators done and not finished, and each creator's new files, bytes and failures), or `null` when it couldn't be built. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. The `-ps`/`--post-script` option overrides it.
 
 ### `script_options.alert_script`
 
 **Default:** `null` · **Env default:** [`ALERT_SCRIPT_DEFAULT`](env.md#alert_script_default) · **Read by:** `get_alert_script()` in `ofscraper/utils/config/data.py`
 
-An executable that runs when something needs a person: the login is rejected (at the start or partway through a run), the free-space limit is reached, or a daemon pass fails. It receives JSON on stdin with `kind` (`login`, `disk_full` or `daemon_pass`), `message`, `site` and `profile`. Each kind is sent when it starts failing and again when it recovers, not on every daemon pass; `disk_full` recovers once every disk downloads are saved on (`save_location`'s and each `type_options` one's) is above the limit. The same alerts go to Discord at any `-dc`/`--discord` level except `OFF`. The `--alert-script` option overrides it.
+An executable that runs when something needs a person: the login is rejected (at the start or partway through a run), the free-space limit is reached, or a daemon pass fails. It receives JSON on stdin with `kind` (`login`, `disk_full` or `daemon_pass`), `message`, `site` and `profile`. Each kind is sent when it starts failing and again when it recovers, not on every daemon pass; `disk_full` recovers once every disk downloads are saved on (`save_location`'s and each `type_options` one's) is above the limit. The same alerts go to Discord at any `-dc`/`--discord` level except `OFF`. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. The `--alert-script` option overrides it.
 
 ### `script_options.naming_script`
 
 **Default:** `null` · **CLI override:** `--naming-script` · **Env default:** [`NAMING_SCRIPT_DEFAULT`](env.md#naming_script_default) · **Also reads:** `advanced_options`, `scripts` · **Read by:** `get_naming_script()` in `ofscraper/utils/config/data.py`
 
-An executable that runs for each download to choose its path. It receives JSON about the media, post and current formats on stdin. Non-empty stdout is used as the full file path, in place of `dir_format` and `file_format`. Programs the script starts are stopped once it exits, times out or is cancelled, and when ofscraper exits (a warning is logged when the script exits and leaves any running). `nohup` and `&` don't keep a program running. On Linux and macOS, a program started in its own session (for example with `setsid`) is left running; on Windows, none is. The `-ns`/`--naming-script` option overrides it.
+An executable that runs for each download to choose its path. It receives JSON about the media, post and current formats on stdin. Non-empty stdout is used as the full file path, in place of `dir_format` and `file_format`. Programs the script starts are stopped once it exits, times out or is cancelled, and when ofscraper exits (a warning is logged when the script exits and leaves any running). `nohup` and `&` don't keep a program running. On Linux and macOS, a program started in its own session (for example with `setsid`) is left running; on Windows, none is. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. The `-ns`/`--naming-script` option overrides it.
 
 ### `script_options.after_download_script`
 
 **Default:** `null` · **CLI override:** `--after-download-script` · **Env default:** [`AFTER_DOWNLOAD_SCRIPT_DEFAULT`](env.md#after_download_script_default) · **Also reads:** `advanced_options`, `scripts` · **Read by:** `get_after_download_script()` in `ofscraper/utils/config/data.py`
 
-An executable that runs after each file is downloaded (text files included). It receives the final file path on stdin. Programs the script starts are stopped once it exits, times out or is cancelled, and when ofscraper exits (a warning is logged when the script exits and leaves any running). `nohup` and `&` don't keep a program running. On Linux and macOS, a program started in its own session (for example with `setsid`) is left running; on Windows, none is. The `-adl`/`--after-download-script` option overrides it.
+An executable that runs after each file is downloaded (text files included). It receives the final file path on stdin. Programs the script starts are stopped once it exits, times out or is cancelled, and when ofscraper exits (a warning is logged when the script exits and leaves any running). `nohup` and `&` don't keep a program running. On Linux and macOS, a program started in its own session (for example with `setsid`) is left running; on Windows, none is. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. The `-adl`/`--after-download-script` option overrides it.
 
 ### `script_options.skip_download_script`
 
 **Default:** `null` · **CLI override:** `--skip-download-script` · **Env default:** [`SKIP_DOWNLOAD_SCRIPT_DEFAULT`](env.md#skip_download_script_default) · **Also reads:** `advanced_options`, `scripts` · **Read by:** `get_skip_download_script()` in `ofscraper/utils/config/data.py`
 
-An executable that runs before each download. Receives JSON about the media, post and total size on stdin, and is called once per file (per track for DRM video) per run. The `-sdl`/`--skip-download-script` option overrides it.
+An executable that runs before each download. Receives JSON about the media, post and total size on stdin, and is called once per file (per track for DRM video) per run. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. The `-sdl`/`--skip-download-script` option overrides it.
 
 - **`false` or empty output:** Skips the file for this run only (counted as skipped, not saved as downloaded, and asked about again on the next run). Before #351, this also saved the file as downloaded; print `skip-permanent` to keep that behaviour.
 - **`skip-permanent` (any case):** Skips it for good (counted as skipped and saved as downloaded with no file, so it isn't asked about again). Undo with `--retry-permanent-skips` or `ofscraper db --unmark-permanent-skips`.

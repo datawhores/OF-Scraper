@@ -486,11 +486,19 @@ def check_install(report):
                    " the ofscraper command doesn't run this one")
 
 
-def check_ffmpeg(config, report):
+def check_ffmpeg(config, report, folder=None):
     import ofscraper.utils.config.data as data
+    import ofscraper.utils.paths.common as common_paths
     import ofscraper.utils.system.ffmpeg as ffmpeg
 
     configured = _get(data.get_ffmpeg, config) or of_env.getattr("FFMPEG_DEFAULT")
+    if configured:
+        configured = common_paths.expand_config_path(
+            configured,
+            config=config,
+            config_path=folder.parent if folder is not None else None,
+            profile=folder.name if folder is not None else None,
+        )
     if configured:
         try:
             is_ffmpeg, version, major = ffmpeg.ffmpeg_version(configured) if shutil.which(configured) else (None, None, None)
@@ -534,8 +542,6 @@ def _key_file_hint(name, value):
     value = str(value or "").strip()
     if not value or pathlib.Path(value).is_file():
         return None
-    if value.startswith("~"):
-        return f"{name} starts with ~, which isn't expanded: use the full path"
     path = pathlib.Path(value)
     if path.is_dir():
         try:
@@ -610,10 +616,23 @@ def check_keys(config, site, report, folder=None):
         report.add(SKIP, "key files", "not used: Fansly videos aren't protected")
         return
     mode = _get(data.get_key_mode, config)
-    client_id = _get(data.get_client_id, config) if config else None
-    private_key = _get(data.get_private_key, config) if config else None
+    ctx = dict(
+        config=config,
+        config_path=folder.parent if folder is not None else None,
+        profile=folder.name if folder is not None else None,
+    )
+    client_id = (
+        keyhelpers.resolve_cdm_path(_get(data.get_client_id, config), **ctx)
+        if config
+        else None
+    )
+    private_key = (
+        keyhelpers.resolve_cdm_path(_get(data.get_private_key, config), **ctx)
+        if config
+        else None
+    )
     if mode == "cdrm":
-        if keyhelpers.cdm_key_problems("manual", client_id, private_key):
+        if keyhelpers.cdm_key_problems("manual", client_id, private_key, expand=False):
             fix = "then set client-id and private-key to your key files"
         else:
             fix = "client-id and private-key are already set, so that switch is the whole fix"
@@ -644,7 +663,7 @@ def check_keys(config, site, report, folder=None):
         # put in auth.json instead are a setup gone wrong, a FAIL below)
         report.add(WARN, "key files", "no key files set up yet: protected (DRM) videos are skipped until client-id and private-key are set")
         return
-    problem = keyhelpers.cdm_key_problems(mode, client_id, private_key)
+    problem = keyhelpers.cdm_key_problems(mode, client_id, private_key, expand=False)
     if problem:
         hints = [_key_file_hint("client-id", client_id), _key_file_hint("private-key", private_key)]
         misplaced = _keys_in_auth_file(folder)
@@ -653,7 +672,7 @@ def check_keys(config, site, report, folder=None):
         report.add(FAIL, "key files", _with_hints(problem, hints))
         return
     try:
-        keyhelpers.load_device(private_key, client_id)
+        keyhelpers.load_device(private_key, client_id, expand=False)
     except Exception as error:
         hints = [_key_content_hint("client-id", client_id), _key_content_hint("private-key", private_key)]
         report.add(FAIL, "key files", _with_hints(f"the key files can't be loaded: {type(error).__name__}", hints))
@@ -707,22 +726,26 @@ def _unmounted(save):
     }
 
 
-def check_folders(config, report):
+def check_folders(config, report, folder=None):
     import ofscraper.utils.config.data as data
     import ofscraper.utils.paths.common as common_paths
 
+    ctx = dict(
+        config_path=folder.parent if folder is not None else None,
+        profile=folder.name if folder is not None else None,
+    )
     # the save location, then each live_options or type_options one, named
     # by its section: "save folder (type_options.videos)"
     saves = {
         "" if setting == "file_options.save_location" else f" ({setting.rsplit('.', 1)[0]})":
-            pathlib.Path(os.path.expanduser(path))
-        for setting, path in common_paths.get_save_locations(_config(config)).items()
+            pathlib.Path(path)
+        for setting, path in common_paths.get_save_locations(_config(config), **ctx).items()
     }
     for which, save in saves.items():
         _check_save(report, f"save folder{which}", save)
     temp = _get(data.get_TempDir, config)
     if temp:
-        temp = pathlib.Path(os.path.expanduser(temp))
+        temp = pathlib.Path(common_paths.expand_config_path(temp, config=config, **ctx))
         if temp.is_dir():
             report.add(PASS, "temp folder", f"{temp}, {_free(temp)}")
         else:
@@ -1001,10 +1024,10 @@ def run(config=None, profile=None, site=None, online=False):
     site = sites.normalize(site) or sites.read_profile_site(folder)
     report.add(PASS, "profile", f"{folder.name} ({sites.SITE_NAMES[site]})" + ("" if folder.is_dir() else ", folder isn't there yet"))
     check_auth(settings, folder, site, report)
-    ffmpeg_path = check_ffmpeg(settings, report)
+    ffmpeg_path = check_ffmpeg(settings, report, folder)
     check_ffprobe(ffmpeg_path, report)
     check_keys(settings, site, report, folder)
-    check_folders(settings, report)
+    check_folders(settings, report, folder)
     check_ssl(settings, report)
     check_database(report)
     if online:

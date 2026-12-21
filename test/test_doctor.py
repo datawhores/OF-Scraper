@@ -336,10 +336,24 @@ def manual_keys(home, client, key):
     return result(doctor.run(), "key files")
 
 
-def test_key_files_say_a_tilde_isnt_expanded(home, tmp_path):
-    status, detail = manual_keys(home, "~/keys/client_id.bin", tmp_path / "private_key.pem")
+def test_key_files_expand_tilde_and_placeholders(home):
+    # Missing ~/... expands ~ instead of rejecting it as unexpanded.
+    status, detail = manual_keys(home, "~/keys/client_id.bin", "~/keys/private_key.pem")
     assert status == "FAIL" and "file not found" in detail
-    assert "client-id starts with ~, which isn't expanded: use the full path" in detail
+    assert "starts with ~" not in detail
+
+    # {configpath}/{profile} and {home_directory} resolve to the actual files.
+    profile_dir = config_dir(home) / "main_profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    (profile_dir / "client_id.bin").write_bytes(b"not a client id")
+    (profile_dir / "private_key.pem").write_bytes(b"not a key")
+    status, detail = manual_keys(
+        home,
+        "{configpath}/{profile}/client_id.bin",
+        "{home_directory}/.config/ofscraper/main_profile/private_key.pem",
+    )
+    # Files are found (past the missing-file check) and fail only on Widevine parsing.
+    assert status == "FAIL" and detail.startswith("the key files can't be loaded")
 
 
 def test_key_files_name_a_dumped_file_beside_the_missing_one(home, tmp_path):

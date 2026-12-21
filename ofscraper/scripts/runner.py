@@ -17,11 +17,20 @@ from ofscraper.utils.system.subprocess import async_run, run
 log = logging.getLogger("shared")
 
 
+def _resolve_script_path(script_path):
+    if not script_path:
+        return script_path
+    import ofscraper.utils.paths.common as common_paths
+
+    return common_paths.expand_config_path(script_path)
+
+
 def script_ready(script_path, name, skip_in_dry_run=True, dry_run_level=logging.DEBUG):
     """True when the script is set, exists and, if skip_in_dry_run, this
     isn't a dry run. dry_run_level is the level of the line saying a dry run
     skipped it: a script that runs once can say so at INFO, one that runs
     for every media item stays at DEBUG."""
+    script_path = _resolve_script_path(script_path)
     if not script_path:
         log.debug(f"{name.capitalize()} is disabled; skipping execution")
         return False
@@ -52,6 +61,7 @@ def run_user_script(
 
     Returns the finished process, or None if the script failed.
     """
+    script_path = _resolve_script_path(script_path)
     about = f" for {subject}" if subject else ""
     try:
         stdin = _stdin(make_input, as_json)
@@ -76,6 +86,7 @@ async def async_run_user_script(
     timeout=600,
 ):
     """run_user_script, without blocking the event loop."""
+    script_path = _resolve_script_path(script_path)
     about = f" for {subject}" if subject else ""
     try:
         stdin = _stdin(make_input, as_json)

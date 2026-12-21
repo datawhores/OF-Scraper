@@ -161,7 +161,12 @@ def find_ffmpeg(configured: str | None):
     would use; it's given with no version, as only unpacking it could tell."""
 
     def candidates():
-        yield "config", configured
+        expanded = configured
+        if configured:
+            import ofscraper.utils.paths.common as common_paths
+
+            expanded = common_paths.expand_config_path(configured)
+        yield "config", expanded
         yield "PATH", shutil.which("ffmpeg")
         installed, bundled = pyffmpeg_bin()
         if installed and bundled and not os.path.exists(bundled):
@@ -300,6 +305,10 @@ def get_ffmpeg() -> str:
 
     # Step 1: Check the path from settings.
     path_from_settings = settings.get_settings().ffmpeg
+    if path_from_settings:
+        import ofscraper.utils.paths.common as common_paths
+
+        path_from_settings = common_paths.expand_config_path(path_from_settings)
     log.debug(f"Checking settings for ffmpeg path. Found: '{path_from_settings}'")
     if _is_valid_ffmpeg(path_from_settings):
         _ffmpeg_path = path_from_settings

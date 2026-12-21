@@ -33,6 +33,15 @@ def setLog(input_):
     log = input_
 
 
+def resolve_cdm_path(value, *, config=None, config_path=None, profile=None):
+    """Expand path placeholders and a leading ``~`` in a CDM key path."""
+    import ofscraper.utils.paths.common as common_paths
+
+    return common_paths.expand_config_path(
+        value, config=config, config_path=config_path, profile=profile
+    )
+
+
 def missing_cdm_keys():
     """What manual key mode lacks to decrypt DRM videos, or None.
 
@@ -45,13 +54,28 @@ def missing_cdm_keys():
     return cdm_key_problems(s.key_mode, s.client_id, s.private_key)
 
 
-def cdm_key_problems(key_mode, client_id, private_key):
+def cdm_key_problems(
+    key_mode,
+    client_id,
+    private_key,
+    *,
+    config=None,
+    config_path=None,
+    profile=None,
+    expand=True,
+):
     """missing_cdm_keys for the values given, not the settings."""
     if key_mode != "manual":
         return None
     problems = []
     for name, value in (("client-id", client_id), ("private-key", private_key)):
-        value = str(value or "").strip()
+        value = (
+            resolve_cdm_path(
+                value, config=config, config_path=config_path, profile=profile
+            )
+            if expand
+            else str(value or "").strip()
+        )
         if not value:
             problems.append(f"{name} is not set")
         elif not pathlib.Path(value).is_file():
@@ -362,8 +386,23 @@ async def key_helper_cdrm(c, pssh, licence_url, id, kid=None):
         raise E
 
 
-def load_device(private_key, client_id):
+def load_device(
+    private_key,
+    client_id,
+    *,
+    config=None,
+    config_path=None,
+    profile=None,
+    expand=True,
+):
     """The Widevine device the two key files make; raises if they can't."""
+    if expand:
+        private_key = resolve_cdm_path(
+            private_key, config=config, config_path=config_path, profile=profile
+        )
+        client_id = resolve_cdm_path(
+            client_id, config=config, config_path=config_path, profile=profile
+        )
     return Device(
         security_level=3,
         private_key=pathlib.Path(private_key).read_bytes(),

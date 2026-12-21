@@ -11,9 +11,11 @@ r"""
 
 """
 
+import os
+
 from InquirerPy.base import Choice
 from InquirerPy.separator import Separator
-from InquirerPy.validator import EmptyInputValidator, PathValidator
+from InquirerPy.validator import EmptyInputValidator
 
 import ofscraper.db.postgres as postgres
 import ofscraper.prompts.prompt_strings as prompt_strings
@@ -228,6 +230,12 @@ Enter 0 to disable
     return _apply_config_updates(out)
 
 
+def _is_valid_save_location(text):
+    cleaned = prompt_validators.cleanTextInput(text)
+    expanded = common_paths.expand_config_path(cleaned, include_save_location=False)
+    return bool(expanded) and os.path.isdir(expanded)
+
+
 def file_config():
     out = {}
     answer = promptClasses.batchConverter(
@@ -237,9 +245,10 @@ def file_config():
                 "name": "save_location",
                 "message": "save_location: ",
                 "option_instruction": "Where would you like to set as the root save downloaded directory?",
-                "default": common_paths.get_save_location(),
+                "default": common_paths.get_save_location(raw=True),
                 "filter": lambda x: prompt_validators.cleanTextInput(x),
-                "validate": PathValidator(is_dir=True),
+                "validate": _is_valid_save_location,
+                "invalid_message": "Input is not a valid directory",
             },
             {
                 "type": "input",

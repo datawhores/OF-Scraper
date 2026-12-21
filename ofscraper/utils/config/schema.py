@@ -13,7 +13,7 @@ def get_current_config_schema(config: dict = None) -> dict:
         "metadata": data.get_metadata(config=config),
         "discord": data.get_discord(config=config),
         "file_options": {
-            "save_location": common_paths.get_save_location(config=config),
+            "save_location": common_paths.get_save_location(config=config, raw=True),
             "dir_format": data.get_dirformat(config=config),
             "file_format": data.get_fileformat(config=config),
             "textlength": data.get_textlength(config=config),
