@@ -461,6 +461,8 @@ class databasePlaceholder(basePlaceholder):
             formatStr = str(pathlib.Path.home())
         elif formatStr.startswith(("~/", "~\\")):
             formatStr = str(pathlib.Path.home()) + formatStr[1:]
+        else:
+            formatStr = os.path.expanduser(formatStr)
         if sites.is_fansly() and not _is_site_specific(metadata_format):
             # e.g. {configpath}/{profile}/.data/{model_username} resolves to the
             # same folder on both sites; keep Fansly rows out of the OnlyFans db

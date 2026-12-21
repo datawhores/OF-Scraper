@@ -104,7 +104,7 @@ The name of the profile folder in the config directory. The folder holds `auth.j
 
 **Default:** `"{configpath}/{profile}/.data/{model_id}"` · **Env default:** [`METADATA_DEFAULT`](env.md#metadata_default) · **Read by:** `get_metadata()` in `ofscraper/utils/config/data.py`
 
-The folder pattern for each creator's `user_data.db`. It uses placeholders such as `{configpath}`, `{profile}`, `{model_id}` and `{model_username}`. On Fansly runs a site subfolder is appended unless the pattern already contains a site-specific placeholder, so the two sites never share a database.
+The folder pattern for each creator's `user_data.db`. It uses placeholders such as `{configpath}`, `{profile}`, `{home_directory}`/`{home}`, `{model_id}` and `{model_username}`, and expands a leading `~`. On Fansly runs a site subfolder is appended unless the pattern already contains a site-specific placeholder, so the two sites never share a database.
 
 ### `discord`
 
@@ -130,7 +130,7 @@ Example: `{"videos": {"save_location": "E:/videos"}, "text": {"file_format": "{p
 
 **Default:** `"{home_directory}/Data/ofscraper"` · **Env default:** [`SAVE_PATH_DEFAULT`](env.md#save_path_default) · **Read by:** `get_save_location()` in `ofscraper/utils/paths/common.py`
 
-The root folder for downloads. `dir_format` is resolved under it. It is also the temp-file root when `temp_dir` is unset. Fansly runs save to a `Fansly` subfolder of it, unless `dir_format` or `file_format` uses `{site_name}` (or `{sitename}`): then each site's folder comes from the template, so `{site_name}/{model_username}/...` gives `<save location>/Onlyfans/...` and `<save location>/Fansly/...`. The database path and the `{save_location}` and `{root}` values keep the `Fansly` subfolder either way. Surrounding quotes from the Windows "Copy as path" command are stripped.
+The root folder for downloads. `dir_format` is resolved under it. It is also the temp-file root when `temp_dir` is unset. Fansly runs save to a `Fansly` subfolder of it, unless `dir_format` or `file_format` uses `{site_name}` (or `{sitename}`): then each site's folder comes from the template, so `{site_name}/{model_username}/...` gives `<save location>/Onlyfans/...` and `<save location>/Fansly/...`. The database path and the `{save_location}` and `{root}` values keep the `Fansly` subfolder either way. Surrounding quotes from the Windows "Copy as path" command are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}` and `{home_directory}`/`{home}` placeholders.
 
 ### `file_options.dir_format`
 
@@ -199,7 +199,7 @@ What happens when a download's target path already holds a different file.
 
 **Default:** `""` · **Read by:** `get_live_save_location()` in `ofscraper/utils/config/data.py`
 
-Optional root directory override for livestream recordings (`onlyfans/live.py` and `fansly/live.py`). When empty, livestreams use `file_options.save_location`. On Fansly, a `Fansly` subfolder is added automatically unless `dir_format` or `file_format` includes `{site_name}` (or `{sitename}`). Surrounding quotes are stripped.
+Optional root directory override for livestream recordings (`onlyfans/live.py` and `fansly/live.py`). When empty, livestreams use `file_options.save_location`. On Fansly, a `Fansly` subfolder is added automatically unless `dir_format` or `file_format` includes `{site_name}` (or `{sitename}`). Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ### `live_options.dir_format`
 
@@ -266,7 +266,7 @@ When true, every run writes the `.nfo` files that `--nfo` writes: after each cre
 
 **Default:** `""` · **Env default:** [`FFMPEG_DEFAULT`](env.md#ffmpeg_default) · **Read by:** `get_ffmpeg()` in `ofscraper/utils/config/data.py`
 
-The path to the ffmpeg executable. It is needed for DRM decryption and merging and for Fansly streams (version 6 or newer for DRM). If the path is empty or invalid, the app tries `OFSC_FFMPEG_DEFAULT`, then `PATH`, then the pyffmpeg bundle (unpacked only when no other ffmpeg works). An ffmpeg that crashes reading a small MPEG-TS test file (some static builds do on newer Linux systems) is skipped with a warning, and used only if no other is found. Surrounding quotes are stripped.
+The path to the ffmpeg executable. It is needed for DRM decryption and merging and for Fansly streams (version 6 or newer for DRM). If the path is empty or invalid, the app tries `OFSC_FFMPEG_DEFAULT`, then `PATH`, then the pyffmpeg bundle (unpacked only when no other ffmpeg works). An ffmpeg that crashes reading a small MPEG-TS test file (some static builds do on newer Linux systems) is skipped with a warning, and used only if no other is found. Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ## `cdm_options`
 
@@ -379,7 +379,7 @@ When true, post and message text is stored in the database with HTML tags remove
 
 **Default:** `null` · **Env default:** [`TEMP_FOLDER_DEFAULT`](env.md#temp_folder_default) · **Read by:** `get_TempDir()` in `ofscraper/utils/config/data.py`
 
-The root folder for in-progress (`.part`) downloads. It is laid out with `dir_format`, like the final location. When unset, temp files are written under `save_location`. Surrounding quotes are stripped.
+The root folder for in-progress (`.part`) downloads. It is laid out with `dir_format`, like the final location. When unset, temp files are written under `save_location`. Surrounding quotes are stripped. Supports a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders.
 
 ### `advanced_options.remove_hash_match`
 
@@ -429,7 +429,7 @@ The TLS mode for HTTP sessions. `false` (also `0`, `none` or empty) turns certif
 
 **Default:** `[]` · **Also reads:** `script_options`, `scripts` · **Read by:** `get_env_files()` in `ofscraper/utils/config/data.py`
 
-A list of `.env`, `.yaml`/`.yml` or `.json` files whose values are loaded as environment variables (`OFSC_*` overrides) before settings are built. Later files override earlier ones. Before them, the app loads a `.env` file found by python-dotenv. It searches upward from `ofscraper/utils/of_env/`, and from the working folder only in the standalone binaries, the REPL or a debugger. The `--env-files` option replaces this list for one run.
+A list of `.env`, `.yaml`/`.yml` or `.json` files whose values are loaded as environment variables (`OFSC_*` overrides) before settings are built. Later files override earlier ones. Paths support a leading `~` and `{configpath}`/`{config_path}`, `{profile}`, `{home_directory}`/`{home}` and `{save_location}`/`{root}` placeholders. Before them, the app loads a `.env` file found by python-dotenv. It searches upward from `ofscraper/utils/of_env/`, and from the working folder only in the standalone binaries, the REPL or a debugger. The `--env-files` option replaces this list for one run.
 
 ### `advanced_options.database_url`
 

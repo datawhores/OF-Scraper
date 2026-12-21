@@ -738,7 +738,7 @@ def check_folders(config, report, folder=None):
     # by its section: "save folder (type_options.videos)"
     saves = {
         "" if setting == "file_options.save_location" else f" ({setting.rsplit('.', 1)[0]})":
-            pathlib.Path(os.path.expanduser(path))
+            pathlib.Path(path)
         for setting, path in common_paths.get_save_locations(_config(config), **ctx).items()
     }
     for which, save in saves.items():

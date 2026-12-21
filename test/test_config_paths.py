@@ -187,6 +187,41 @@ def test_doctor_expands_placeholders_in_save_and_temp_folders(tmp_path, monkeypa
     )
 
     report = doctor.run()
-    by_check = {item.check: (item.status, item.detail) for item in report.results}
+    by_check = {item["check"]: (item["status"], item["detail"]) for item in report.results}
     assert by_check["save folder"][0] == "PASS"
     assert by_check["temp folder"][0] == "PASS"
+
+
+def test_env_files_with_profile_placeholder_does_not_deadlock_settings_init(
+    tmp_path, monkeypatch
+):
+    import os
+    from types import SimpleNamespace
+
+    import ofscraper.utils.config.data as config_data
+    import ofscraper.utils.settings as settings_mod
+
+    home, cfg, prof, _ = _setup_placeholder_dirs(tmp_path, monkeypatch)
+    env_file = prof / "profile.env"
+    env_file.write_text("OFSC_TEST_STARTUP_PROFILE_ENV=ok_no_deadlock\n", encoding="utf-8")
+    monkeypatch.delenv("OFSC_TEST_STARTUP_PROFILE_ENV", raising=False)
+
+    monkeypatch.setattr(
+        settings_mod,
+        "get_args",
+        lambda: SimpleNamespace(
+            profile="main_profile",
+            env_files=["{configpath}/{profile}/profile.env"],
+            config=None,
+        ),
+    )
+    monkeypatch.setattr(config_data, "get_env_files", lambda config=None: [])
+    # Simulate cold startup where settings._settings is not yet initialized and
+    # setup_settings() holds _init_lock while calling load_env_files().
+    monkeypatch.setattr(settings_mod, "_settings", None)
+
+    with settings_mod._init_lock:
+        env_files = settings_mod.chosen_env_files(settings_mod.get_args())
+        settings_mod.load_env_files(env_files)
+
+    assert os.environ.get("OFSC_TEST_STARTUP_PROFILE_ENV") == "ok_no_deadlock"

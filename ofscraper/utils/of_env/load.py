@@ -26,6 +26,20 @@ def _env_text(key, value):
     return str(value)
 
 
+def _startup_profile():
+    """Active profile read from CLI args or config.json without acquiring
+    settings._init_lock (load_env_files runs inside setup_settings)."""
+    import ofscraper.utils.profiles.data as profile_data
+    import ofscraper.utils.profiles.tools as tools
+    import ofscraper.utils.settings as settings
+
+    raw = (
+        getattr(settings.get_args(), "profile", None)
+        or profile_data.get_current_config_profile()
+    )
+    return tools.profile_name_fixer(raw) if raw else ""
+
+
 def load_env_files(values: list[str] | None):
     """
     Loads environment variables from a list of file paths.
@@ -44,13 +58,16 @@ def load_env_files(values: list[str] | None):
     load_dotenv(override=True)
     if not values:  # If no paths were provided, do nothing
         return
+    import ofscraper.utils.paths.common as common_paths
+
+    profile = None
     for value in values:
         if not value:
             continue
 
-        import ofscraper.utils.paths.common as common_paths
-
-        expanded = common_paths.expand_config_path(value)
+        if "{" in value and profile is None:
+            profile = _startup_profile()
+        expanded = common_paths.expand_config_path(value, profile=profile)
         if not expanded:
             continue
         file_path = os.path.abspath(expanded)

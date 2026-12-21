@@ -143,9 +143,12 @@ def expand_config_path(
                 "savelocation",
                 "root",
             ):
-                val = get_save_location(
-                    config=config, config_path=config_path, profile=profile
-                )
+                if config_path is None and profile is None:
+                    val = get_save_location(config=config)
+                else:
+                    val = get_save_location(
+                        config=config, config_path=config_path, profile=profile
+                    )
             else:
                 return None
             values[key] = str(val)

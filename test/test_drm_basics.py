@@ -180,7 +180,7 @@ def test_cdm_key_paths_expand_placeholders_and_tilde(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pathlib.Path, "home", classmethod(lambda cls: home))
     monkeypatch.setattr(common_paths, "get_config_home", lambda: cfg)
-    monkeypatch.setattr(common_paths, "get_save_location", lambda config=None: str(save))
+    monkeypatch.setattr(common_paths, "get_save_location", lambda *a, **k: str(save))
     monkeypatch.setattr(profile_data, "get_active_profile", lambda: "main_profile")
 
     assert keyhelpers.resolve_cdm_path("{configpath}/{profile}/client_id.bin") == os.path.normpath(str(client))
@@ -205,6 +205,20 @@ def test_cdm_key_paths_expand_placeholders_and_tilde(tmp_path, monkeypatch):
         "manual", "{unknown}/client_id.bin", "{configpath}/{profile}/private_key.pem"
     )
     assert problem is not None and "{unknown}" in problem and "file not found" in problem
+
+    # load_device also resolves placeholders before reading key bytes.
+    captured = {}
+    monkeypatch.setattr(
+        keyhelpers, "Device", lambda **kw: captured.update(kw) or "ok-device"
+    )
+    assert (
+        keyhelpers.load_device(
+            "{configpath}/{profile}/private_key.pem", "~/keys/client_id.bin"
+        )
+        == "ok-device"
+    )
+    assert captured["private_key"] == b"key"
+    assert captured["client_id"] == b"client"
 
 # ----------------------------------------------------------------------
 # From test_ffmpeg_version.py
