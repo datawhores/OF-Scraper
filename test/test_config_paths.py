@@ -216,9 +216,9 @@ def test_env_files_with_profile_placeholder_does_not_deadlock_settings_init(
         ),
     )
     monkeypatch.setattr(config_data, "get_env_files", lambda config=None: [])
-    # Simulate cold startup where settings._settings is not yet initialized and
+    # Simulate cold startup where settings.settings is not yet initialized and
     # setup_settings() holds _init_lock while calling load_env_files().
-    monkeypatch.setattr(settings_mod, "_settings", None)
+    monkeypatch.setattr(settings_mod, "settings", {})
 
     with settings_mod._init_lock:
         env_files = settings_mod.chosen_env_files(settings_mod.get_args())
