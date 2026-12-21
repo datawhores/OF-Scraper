@@ -347,12 +347,26 @@ def get_ffmpeg() -> str:
     )
 
 
+def find_ffprobe(ffmpeg_path: str) -> str | None:
+    """Prefer the user's FFmpeg tools, then the Windows PyInstaller bundle."""
+    name = "ffprobe.exe" if ffmpeg_path.lower().endswith(".exe") else "ffprobe"
+    beside = os.path.join(os.path.dirname(ffmpeg_path), name)
+    if os.path.isfile(beside):
+        return beside
+    system = shutil.which("ffprobe")
+    if system:
+        return system
+    # pyffmpeg unpacks under the user's home, separate from the bundled exe.
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        probe = os.path.join(bundle, "ffprobe.exe")
+        if os.path.isfile(probe):
+            return probe
+    return None
+
+
 def get_ffprobe() -> str | None:
-    """
-    Finds the ffprobe binary by looking in the exact same folder as ffmpeg.
-    Returns None if it cannot be found, allowing for graceful fallbacks.
-    Results are cached to prevent redundant disk I/O on bulk downloads.
-    """
+    """Cache the ffprobe lookup across bulk downloads."""
     global _ffprobe_path
     global _ffprobe_checked
 
@@ -372,19 +386,8 @@ def get_ffprobe() -> str | None:
     except FileNotFoundError:
         return None
 
-    # 2. Look right next to the ffmpeg executable
-    ffprobe_dir = os.path.dirname(ffmpeg_path)
-    ffprobe_name = "ffprobe.exe" if ffmpeg_path.lower().endswith(".exe") else "ffprobe"
-    bundled_ffprobe = os.path.join(ffprobe_dir, ffprobe_name)
-
-    if os.path.exists(bundled_ffprobe):
-        _ffprobe_path = bundled_ffprobe
-        return _ffprobe_path
-
-    # 3. Fallback to global system path just in case
-    system_ffprobe = shutil.which("ffprobe")
-    if system_ffprobe:
-        _ffprobe_path = system_ffprobe
+    _ffprobe_path = find_ffprobe(ffmpeg_path)
+    if _ffprobe_path:
         return _ffprobe_path
 
     log.debug(

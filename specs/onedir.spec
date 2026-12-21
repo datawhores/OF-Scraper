@@ -21,7 +21,8 @@ a = Analysis(
     [os.path.join(project_root, 'ofscraper', '__main__.py')],
     pathex=[project_root],
     binaries=[ffmpeg_binary_tuple] if ffmpeg_binary_tuple else [],
-    datas=[],
+    # The Windows release job stages a verified, standalone ffprobe.
+    datas=[(os.environ["BUNDLE_FFPROBE"], ".")] if os.environ.get("BUNDLE_FFPROBE") else [],
     hiddenimports=['diskcache'],
     hookspath=[],
     hooksconfig={},
