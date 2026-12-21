@@ -33,6 +33,7 @@ import logging
 import pathlib
 import random
 import secrets
+import statistics
 import time
 import uuid
 from urllib.parse import quote
@@ -68,6 +69,11 @@ FIRST_MEDIA_SECONDS = 30
 KEY_FRAME_REQUEST_SECONDS = 1
 AUDIO_ONLY_AFTER_SECONDS = 10
 MAX_DRIFT_MS = 3000
+# someone who joins gets the picture from a little earlier, sped up by a tenth
+# (its RTP times too) until it has caught up with the sound: 0.9 s behind and
+# 9 s of catching up in the streams measured
+FAST_START_PACE = 1.1
+FAST_START_LIMIT_MS = 15_000
 MAX_FAILURES = 5
 # before anything is recorded: give up sooner, so the browser can try
 MAX_FAILURES_BEFORE_MEDIA = 2
@@ -594,6 +600,58 @@ class Timeline:
         return self.last_ms
 
 
+class FastStart:
+    """Finds where a session's sped-up start ends, and its pictures' own times.
+
+    The pictures come at one pace until they have caught up and a tenth slower
+    after that. Against a pace halfway between, their times fall back and then
+    gain, so the turn is the lowest point, however uneven the pictures are."""
+
+    WINDOW = 30
+
+    def __init__(self):
+        self.times = []
+        self.steps = []  # between pictures; a pause counts as no more than a few pictures
+        self.first_pace = None
+        self.gain = self.lowest = 0
+        self.end = 0  # the picture that had caught up
+        self.behind = 0
+
+    def add(self, ms: float) -> bool:
+        """Add the next picture's time; True once the start can be written."""
+        self.times.append(ms)
+        last = len(self.times) - 1
+        if last == 0:
+            return False
+        step = ms - self.times[-2]
+        if self.first_pace is not None:
+            self._look_for_turn(last, min(step, 3 * self.first_pace))
+        else:
+            self.steps.append(step)
+            if last == self.WINDOW:
+                middle = statistics.median(self.steps)
+                self.steps = [min(s, 3 * middle) for s in self.steps]
+                self.first_pace = max(statistics.fmean(self.steps), 1)
+                self.end = last
+        return bool(self.behind) or ms - self.times[0] >= FAST_START_LIMIT_MS
+
+    def _look_for_turn(self, last: int, step: float):
+        self.steps.append(step)
+        self.gain += step - self.first_pace * (1 + FAST_START_PACE) / 2
+        if self.gain <= self.lowest:
+            self.lowest, self.end = self.gain, last
+        elif last - self.end >= 2 * self.WINDOW:  # long enough that one pause doesn't look like it
+            slower = statistics.fmean(self.steps[self.end:]) / self.first_pace
+            if abs(slower - FAST_START_PACE) < 0.04:
+                self.behind = (self.times[self.end] - self.times[0]) * (FAST_START_PACE - 1)
+
+    def own_time(self, ms: float) -> int:
+        """When a picture belongs, against the sound."""
+        if not self.behind or ms >= self.times[self.end]:
+            return round(ms)
+        return round(self.times[self.end] - (self.times[self.end] - ms) * FAST_START_PACE)
+
+
 class MkvWriter:
     """Writes encoded frames to Matroska files as they arrive, unchanged.
 
@@ -601,7 +659,10 @@ class MkvWriter:
     with no video, ``AUDIO_ONLY_AFTER_SECONDS`` of sound), so each file plays
     from its start. When the video can't go in the open file (video after an
     audio-only start, or another codec after a rejoin), the file is closed and
-    the next part starts at the next key frame."""
+    the next part starts at the next key frame.
+
+    The start of each session is held until its picture has caught up with the
+    sound (see ``FastStart``), so it can be written at its own times."""
 
     def __init__(self, out: pathlib.Path, on_open=None, clock=time.monotonic):
         self.out = out
@@ -615,6 +676,9 @@ class MkvWriter:
         self.first_audio_ms = None
         self.timelines = {"video": Timeline(90000), "audio": Timeline(48000)}
         self.last_media = None
+        self.start = FastStart()
+        self.held = []
+        self.last_written = {}
 
     @property
     def started(self) -> bool:
@@ -625,6 +689,8 @@ class MkvWriter:
         return self.container is None or self.video is None
 
     def new_session(self):
+        self._release()
+        self.start = FastStart()
         for timeline in self.timelines.values():
             timeline.reset()
         self.first_audio_ms = None
@@ -647,16 +713,40 @@ class MkvWriter:
         self.audio.time_base = fractions.Fraction(1, 1000)
         self.video_codec = video_codec
         self.part_start_ms = None
+        self.last_written = {}
         self.paths.append(path)
         log.debug(f"recording to {path.name} ({video_codec or 'sound only'})")
         if self.on_open:
             self.on_open(path, part)
+
+    def _write(self, stream, data: bytes, ms: int, key: bool = False):
+        if self.start is None or stream is self.audio and not self.held:
+            self._mux(stream, data, ms, key)
+            return
+        self.held.append((stream, data, ms, key))
+        settled = stream is self.video and self.start.add(ms)
+        if settled or ms - self.held[0][2] >= FAST_START_LIMIT_MS:
+            self._release()
+
+    def _release(self):
+        """Write what was held, each picture at its own time."""
+        if not self.held:
+            return
+        start, held, self.start, self.held = self.start, self.held, None, []
+        if start.behind:
+            log.debug(f"the picture started {start.behind:.0f} ms behind the sound; put back in time")
+        moved = [(stream, data, start.own_time(ms) if stream is self.video else ms, key)
+                 for stream, data, ms, key in held]
+        for item in sorted(moved, key=lambda item: item[2]):
+            self._mux(*item)
 
     def _mux(self, stream, data: bytes, ms: int, key: bool = False):
         import av
 
         if self.part_start_ms is None:
             self.part_start_ms = ms
+        # after a rejoin, a picture's own time can be before the last one written
+        ms = self.last_written[stream.index] = max(ms, self.last_written.get(stream.index, ms - 1) + 1)
         packet = av.Packet(data)
         packet.stream = stream
         packet.time_base = stream.time_base
@@ -675,11 +765,11 @@ class MkvWriter:
                 if arrival - self.first_audio_ms < AUDIO_ONLY_AFTER_SECONDS * 1000:
                     return
                 self._open()
-            self._mux(self.audio, frame.data, ms)
+            self._write(self.audio, frame.data, ms)
             return
         key = _is_key_frame(frame.codec, frame.data)
         if self.container is not None and self.video_codec == frame.codec:
-            self._mux(self.video, frame.data, ms, key)
+            self._write(self.video, frame.data, ms, key)
             return
         if not key:
             return
@@ -687,11 +777,12 @@ class MkvWriter:
         if size is None:
             return
         self._open(frame.codec, size)
-        self._mux(self.video, frame.data, ms, True)
+        self._write(self.video, frame.data, ms, True)
 
     def close(self):
         if self.container is not None:
             try:
+                self._release()
                 self.container.close()
             except Exception as e:
                 log.warning(f"couldn't finish {self.paths[-1].name}: {e}")

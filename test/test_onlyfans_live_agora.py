@@ -377,6 +377,97 @@ def test_a_failed_conversion_keeps_the_recording(tmp_path, ffmpeg):
     assert not list(tmp_path.glob("*.mp4"))
 
 
+def shown_at(path: pathlib.Path, kind: str) -> list:
+    """Each packet's time in a file, in milliseconds."""
+    with av.open(str(path)) as container:
+        stream = next(s for s in container.streams if s.type == kind)
+        return [round(p.pts * p.time_base * 1000) for p in container.demux(stream) if p.size]
+
+
+def _join(writer, clock, fast: int, steady: int, key, delta):
+    """A stream as Agora sends it to someone who joins: ``fast`` pictures (30 a
+    second) sped up by a tenth until they catch up with the sound, then ``steady`` ones."""
+    began, rtp = clock.now, 0.0
+    sound, silence = 0, opus_frames(1)[0].data
+    for i in range(fast + steady):
+        clock.now = began + rtp / 90000
+        while sound * 0.02 <= rtp / 90000:
+            writer.add("audio", live_agora.EncodedFrame("opus", silence, sound * 960))
+            sound += 1
+        writer.add("video", live_agora.EncodedFrame("vp8", key if i == 0 else delta, round(rtp)))
+        rtp += 3000 / 1.1 if i < fast else 3000
+
+
+def test_the_sped_up_start_is_put_back_in_time_with_the_sound(tmp_path):
+    key, delta = (f.data for f in encoded_frames("VP8", 2))
+    clock = Clock()
+    writer = live_agora.MkvWriter(tmp_path / "live.mkv", clock=clock)
+    _join(writer, clock, 297, 120, key, delta)  # nine seconds, as measured: the picture joins 0.9 s behind
+    writer.close()
+
+    pictures_at = shown_at(tmp_path / "live.mkv", "video")
+    assert len(pictures_at) == 417
+    assert pictures_at[0] == 0
+    # every picture at its own pace, the first ones too
+    assert max(abs(at - i * 1000 / 30) for i, at in enumerate(pictures_at)) < 40
+    # and the sound, which was never behind, starts where the picture has caught up with it
+    sound_at = shown_at(tmp_path / "live.mkv", "audio")
+    assert sound_at[0] == pytest.approx(900, abs=40)
+    assert sound_at[-1] - sound_at[0] == pytest.approx((len(sound_at) - 1) * 20, abs=2)
+
+
+def test_a_rejoins_sped_up_start_is_put_back_too(tmp_path):
+    key, delta = (f.data for f in encoded_frames("VP8", 2))
+    clock = Clock()
+    writer = live_agora.MkvWriter(tmp_path / "live.mkv", clock=clock)
+    _join(writer, clock, 297, 90, key, delta)
+    writer.new_session()
+    clock.now += 5
+    _join(writer, clock, 297, 90, key, delta)
+    writer.close()
+    pictures_at = shown_at(tmp_path / "live.mkv", "video")
+    again = pictures_at[387:]
+    assert all(b > a for a, b in zip(pictures_at, pictures_at[1:]))
+    assert max(abs(at - again[0] - i * 1000 / 30) for i, at in enumerate(again)) < 40
+
+
+def test_a_start_that_isnt_sped_up_is_written_as_it_came(tmp_path):
+    key, delta = (f.data for f in encoded_frames("VP8", 2))
+    clock = Clock()
+    writer = live_agora.MkvWriter(tmp_path / "live.mkv", clock=clock)
+    _join(writer, clock, 0, 60, key, delta)
+    # held while its pace is judged, but not for long
+    assert writer.held
+    _join(writer, clock, 0, live_agora.FAST_START_LIMIT_MS * 30 // 1000 + 5, key, delta)
+    assert not writer.held
+    writer.close()
+    assert shown_at(tmp_path / "live.mkv", "audio")[0] < 40
+
+
+def test_the_sound_isnt_held_for_a_picture_that_stopped(tmp_path):
+    key, delta = (f.data for f in encoded_frames("VP8", 2))
+    clock = Clock()
+    writer = live_agora.MkvWriter(tmp_path / "live.mkv", clock=clock)
+    _join(writer, clock, 30, 0, key, delta)
+    clock.now += live_agora.FAST_START_LIMIT_MS / 1000
+    sound = live_agora.FAST_START_LIMIT_MS // 20 + 100
+    writer.add("audio", live_agora.EncodedFrame("opus", opus_frames(1)[0].data, sound * 960))
+    assert not writer.held
+    writer.close()
+
+
+def test_a_pause_in_a_sped_up_start_isnt_taken_for_its_end():
+    start = live_agora.FastStart()
+    ms, end = 0.0, None
+    for i in range(500):
+        if start.add(ms):
+            end = i
+            break
+        ms += 300 if i == 100 else 1000 / 33 if i < 297 else 1000 / 30
+    assert 297 < end < 370
+    assert start.behind == pytest.approx(927, abs=35)
+
+
 def test_the_timeline_follows_rtp_time_and_shows_a_rejoin_as_a_gap():
     timeline = live_agora.Timeline(90000)
     assert timeline.map(0, 500) == 500
@@ -583,6 +674,8 @@ def test_a_stream_is_joined_and_recorded_end_to_end(monkeypatch, tmp_path, codec
 
         monkeypatch.setattr(live_agora, "_choose_server", choose)
         monkeypatch.setattr(live_agora, "gateway_url", lambda edge: f"ws://127.0.0.1:{edge.port}/")
+        # the start is written after a second, not held for its full time
+        monkeypatch.setattr(live_agora, "FAST_START_LIMIT_MS", 1000)
         stop = asyncio.Event()
         out = tmp_path / "live.mkv"
 
