@@ -117,9 +117,10 @@ def expand_config_path(
     ``{home_directory}`` / ``{homedirectory}`` / ``{home}``, and (when
     ``include_save_location`` is True) ``{save_location}`` / ``{savelocation}``
     / ``{root}``, plus a leading ``~``. Unknown ``{...}`` tokens are left
-    untouched so literal braces in a path never raise.
+    untouched so literal braces in a path never raise, and a path with nothing
+    to expand comes back as it was written.
     """
-    text = str(value or "").strip()
+    text = written = str(value or "").strip()
     if not text:
         return ""
     if "{" in text:
@@ -167,7 +168,7 @@ def expand_config_path(
     else:
         text = os.path.expanduser(text)
 
-    return os.path.normpath(text)
+    return text if text == written else os.path.normpath(text)
 
 
 def get_save_location(config=None, *, raw=False, config_path=None, profile=None):

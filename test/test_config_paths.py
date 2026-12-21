@@ -236,3 +236,9 @@ def test_save_location_prompt_validator_accepts_placeholders_and_tilde(
     assert config_prompts._is_valid_save_location("{home_directory}/Data/ofscraper") is True
     assert config_prompts._is_valid_save_location("~/Data/ofscraper") is True
     assert config_prompts._is_valid_save_location("{home_directory}/does_not_exist") is False
+
+
+def test_a_path_with_nothing_to_expand_is_kept_as_written():
+    import ofscraper.utils.paths.common as common_paths
+
+    assert common_paths.expand_config_path("/static//ffmpeg") == "/static//ffmpeg"
