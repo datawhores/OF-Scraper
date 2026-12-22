@@ -12,6 +12,7 @@ from ofscraper.utils.args.parse.arguments.automatic import (
     live_max_option,
     live_option,
     live_watch_option,
+    mark_read_option,
     profiles_option,
     refresh_users_option,
 )
@@ -34,6 +35,7 @@ automatic_options_tuple = (
     live_jitter_option,
     live_max_option,
     live_chat_option,
+    mark_read_option,
     refresh_users_option,
 )
 automatic_options = click.option_group(

@@ -36,7 +36,7 @@ import ofscraper.utils.events as events
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
-from ofscraper.sites.onlyfans import live_agora
+from ofscraper.sites.onlyfans import live_agora, mark_read
 from ofscraper.utils import username_match
 from ofscraper.utils.live import runtime as shared
 
@@ -701,7 +701,19 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 excluded_usernames=opts["excluded"],
             )
             watcher_token = _WATCHER.set(watcher)
-            await watcher.run(stop)
+            reading = None
+            if watch and opts["mark_read"]:
+                import ofscraper.utils.auth.file as auth_file
+
+                reading = asyncio.create_task(
+                    mark_read.run(c, opts["mark_read"], auth_file.read_auth().get("user_agent"), _session_proxy(c))
+                )
+            try:
+                await watcher.run(stop)
+            finally:
+                if reading:
+                    reading.cancel()
+                    await asyncio.gather(reading, return_exceptions=True)
     finally:
         if watcher_token is not None:
             _WATCHER.reset(watcher_token)

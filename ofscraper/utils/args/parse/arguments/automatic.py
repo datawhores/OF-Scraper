@@ -119,6 +119,14 @@ live_chat_option = click.option(
     default=False,
 )
 
+mark_read_option = click.option(
+    "--mark-read",
+    help="OnlyFans only, with --live-watch: mark these creators' chats as read as their messages arrive, paid messages and tips included. Comma- or space-separated usernames; other chats aren't touched",
+    default=None,
+    multiple=True,
+    callback=StringSplitParse,
+)
+
 refresh_users_option = click.option(
     "--refresh-users",
     "--live-pull",

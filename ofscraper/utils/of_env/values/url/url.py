@@ -72,6 +72,22 @@ def load_api_endpoints_config():
         "https://onlyfans.com/api2/v2/lists/following/sort",
     )
 
+    # CHAT_URL: Endpoint template for one chat, read by `--mark-read` for its unread count.
+    # Default: https://onlyfans.com/api2/v2/chats/{}
+    config["CHAT_URL"] = os.getenv("OFSC_CHAT_URL", "https://onlyfans.com/api2/v2/chats/{}")
+
+    # CHAT_READ_URL: Endpoint template that marks one chat as read, used by `--mark-read`.
+    # Default: https://onlyfans.com/api2/v2/chats/{}/mark-as-read
+    config["CHAT_READ_URL"] = os.getenv(
+        "OFSC_CHAT_READ_URL", "https://onlyfans.com/api2/v2/chats/{}/mark-as-read"
+    )
+
+    # WS_AUTH_URL: Endpoint that gives the address and login of OnlyFans' own socket, used by `--mark-read`.
+    # Default: https://onlyfans.com/api2/v2/users/ws-auth
+    config["WS_AUTH_URL"] = os.getenv(
+        "OFSC_WS_AUTH_URL", "https://onlyfans.com/api2/v2/users/ws-auth"
+    )
+
     # profileEP: Endpoint for a specific user profile.
     # Default: "https://onlyfans.com/api2/v2/users/{}"
     config["profileEP"] = os.getenv(

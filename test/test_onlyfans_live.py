@@ -1534,6 +1534,28 @@ def test_without_a_name_looked_up_the_backoff_rows_are_cleared(monkeypatch, only
     assert backoffs[-1]["cleared_lookups"] == ["ghost"]
 
 
+@pytest.mark.parametrize("watch, started", [(True, True), (False, False)])
+def test_mark_read_runs_only_while_watching_and_stops_with_it(monkeypatch, onlyfans_settings, watch, started):
+    onlyfans_settings(live=not watch, live_watch=watch, mark_read=["creator_a"])
+    install_session(monkeypatch, Client(Response(200, {})))
+    seen = []
+
+    async def fake(c, names, user_agent=None, proxy=None):
+        seen.append((names, user_agent))
+        try:
+            await asyncio.sleep(60)
+        finally:
+            seen.append("stopped")
+
+    async def watching(self, stop=None):
+        await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(live.mark_read, "run", fake)
+    monkeypatch.setattr(shared.LiveWatcher, "run", watching)
+    asyncio.run(live.run(watch))
+    assert seen == ([(["creator_a"], "UA/1"), "stopped"] if started else [])
+
+
 def test_live_exclusions_need_every_list_and_compare_ids_as_text(monkeypatch, onlyfans_settings):
     onlyfans_settings(live=True, usernames=None, excluded_username=None, blacklist=["omit"])
     asked = []
