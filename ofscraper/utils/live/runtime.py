@@ -11,6 +11,7 @@ import math
 import random
 import threading
 import time
+from contextvars import ContextVar
 
 import ofscraper.utils.events as events
 from ofscraper.utils.username_match import matches_account, username_keys
@@ -172,10 +173,27 @@ def merge_targets(*target_groups, excluded=None) -> list[dict]:
     ]
 
 
+# Site lookups need their merged targets immediately, but a watcher must
+# validate the whole poll before showing what it found: the targets and the
+# lookup backoffs wait here until then. Concurrent watchers are isolated.
+_pending_poll_events = ContextVar("pending_poll_events", default=None)
+
+
+def _publish(show) -> None:
+    """Call show() now, or when the watcher accepts the poll in progress."""
+    pending = _pending_poll_events.get()
+    if pending is None:
+        show()
+    else:
+        pending.append(show)
+
+
 def emit_targets(site: str, *target_groups, excluded=None) -> list[dict]:
-    """Merge target groups, emit ``live_poll`` (``state='targets'``), and return them."""
+    """Merge targets and publish them when the watcher's poll is accepted."""
     targets = merge_targets(*target_groups, excluded=excluded)
-    events.emit_sync("live_poll", state="targets", site=site, targets=targets)
+    _publish(
+        lambda: events.emit_sync("live_poll", state="targets", site=site, targets=targets)
+    )
     return targets
 
 
@@ -232,6 +250,7 @@ class LiveWatcher:
         self._last_online = {}
         self._wake = None
         self._force_poll = False
+        self._scope_revision = 0
         # names added again: their lookup misses are forgotten on the next poll
         self.readded = set()
 
@@ -382,10 +401,12 @@ class LiveWatcher:
         self.request_poll()
 
     def set_include_following(self, enabled: bool):
+        self._scope_revision += 1
         self.include_following = bool(enabled)
         self.request_poll()
 
     def add_usernames(self, names):
+        self._scope_revision += 1
         if self.extra_usernames is None:
             self.extra_usernames = set()
         if self.excluded_usernames is None:
@@ -428,6 +449,7 @@ class LiveWatcher:
         return names
 
     def remove_username(self, username: str, account_id=None):
+        self._scope_revision += 1
         if self.extra_usernames is None:
             self.extra_usernames = set()
         if self.excluded_usernames is None:
@@ -520,14 +542,36 @@ class LiveWatcher:
             max_concurrent=self.max_concurrent,
         )
         queue = []
+        revision = self._scope_revision
         poll = True
         try:
             while not stop.is_set():
                 wake.clear()
+                if revision != self._scope_revision:
+                    revision = self._scope_revision
+                    if not poll and not self._force_poll:
+                        # Removal alone only narrows the queue. Keep the
+                        # remaining creators and respect a pause in either mode.
+                        queue = select_streams(queue, excluded=self.excluded_usernames)
+                    else:
+                        # Discard stale work even if the next lookup fails.
+                        queue.clear()
+                        self._force_poll = False
+                        poll = True
                 if poll:
                     events.emit_sync("live_poll", state="polling", site=self.site)
+                    pending = []
                     try:
-                        fetched = list(await self.fetch_online())
+                        token = _pending_poll_events.set(pending)
+                        try:
+                            fetched = list(await self.fetch_online())
+                        finally:
+                            _pending_poll_events.reset(token)
+                        if revision != self._scope_revision or stop.is_set():
+                            poll = not self.paused
+                            continue
+                        for show in pending:
+                            show()
                         events.emit_sync(
                             "live_poll",
                             state="ok",
@@ -553,8 +597,19 @@ class LiveWatcher:
                                 )
                         queue = [s for s in fetched if str(s["accountId"]) not in self.suppressed]
                     except Exception as e:
+                        if revision != self._scope_revision or stop.is_set():
+                            poll = not self.paused
+                            continue
+                        # what the lookup found before it failed is still current
+                        for show in pending:
+                            show()
                         log.debug(f"live check failed: {e}")
                         events.emit_sync("live_poll", state="error", site=self.site, error=str(e))
+                    # Done: a scope change made by a subscriber of these
+                    # events narrows the queue, it doesn't poll again
+                    poll = False
+                if revision != self._scope_revision or stop.is_set():
+                    continue
                 queue = [
                     s
                     for s in queue
@@ -777,18 +832,24 @@ def emit_lookup_backoffs(site: str, sources, shown: set, skip=()) -> None:
                     "backed_off": count >= 3,
                 }
             )
-    cleared = sorted(shown - keys)
-    shown.clear()
-    shown.update(keys)
-    if current or cleared:
-        events.emit_sync(
-            "live_poll",
-            state="backoff",
-            site=site,
-            poll=max(polls),
-            lookup_backoffs=current,
-            cleared_lookups=cleared,
-        )
+
+    def show():
+        # shown changes only when the backoffs are shown, so a poll that is
+        # dropped leaves the next one to clear what's on screen
+        cleared = sorted(shown - keys)
+        shown.clear()
+        shown.update(keys)
+        if current or cleared:
+            events.emit_sync(
+                "live_poll",
+                state="backoff",
+                site=site,
+                poll=max(polls),
+                lookup_backoffs=current,
+                cleared_lookups=cleared,
+            )
+
+    _publish(show)
 
 
 def _resolve_live_jitter(s) -> float:
