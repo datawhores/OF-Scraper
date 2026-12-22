@@ -37,7 +37,6 @@ from ofscraper.managers.sessionmanager.cert import (
     create_custom_ssl_context,
     load_certifi_if_no_ca_certs,
 )
-from ofscraper.utils.auth.utils.warning.print import print_auth_warning
 from ofscraper.utils.logs.utils.sensitive import hide_link, hide_links
 
 # Constants for request actions
@@ -553,7 +552,12 @@ class sessionManager:
         if (arrow.now() - self._last_auth_warn_date).total_seconds() > of_env.getattr(
             "AUTH_WARNING_TIMEOUT"
         ):
-            print_auth_warning(E)
+            status = getattr(E, "status", None) or E.response.status_code
+            # names what to check, never the login itself: this runs unattended
+            self._log.warning(
+                f"{sites.site_name()} refused a request (HTTP {status}). If this"
+                " keeps happening, check the login in auth.json and the dynamic rule"
+            )
             self._last_auth_warn_date = arrow.now()
 
     def _handle_error(self, E: Exception, exceptions: list, sent_at=None):
