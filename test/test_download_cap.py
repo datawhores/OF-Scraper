@@ -46,6 +46,22 @@ def run_with(monkeypatch):
     return build
 
 
+@pytest.mark.parametrize("option", ["--max-media-count", "--max-post-count"])
+def test_zero_overrides_a_nonzero_configured_cap(run_with, monkeypatch, option):
+    config = {"download_options": {"max_post_count": 2}}
+    monkeypatch.setattr("ofscraper.utils.config.file.open_config", lambda: config)
+    assert run_with().max_post_count == 2
+    assert run_with(option, "0").max_post_count == 0
+    assert len(collect().get_media_to_download()) == 5
+
+
+def test_zero_disables_a_configured_speed_limit(run_with, monkeypatch):
+    config = {"performance_options": {"download_limit": 8192}}
+    monkeypatch.setattr("ofscraper.utils.config.file.open_config", lambda: config)
+    assert run_with().download_limit == 8192
+    assert run_with("--download-limit", "0").download_limit == 0
+
+
 def collect(action="download"):
     # five posts a day apart, given newest first as the API lists them
     collection = PostCollection(model_id=MODEL_ID, username=USERNAME)

@@ -81,7 +81,7 @@ max_media_count_option = click.option(
     "--max-media-count",
     "max_count",
     help="Maximum number of media to process",
-    default=0,
+    default=None,
     type=int,
 )
 
