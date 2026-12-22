@@ -989,7 +989,7 @@ Select which usernames to exclude (name,name2). Has preference over --username. 
 
 **Also:** `-ul`, `--user-list`, `--userlist`, `--userlists`, `--user-lists` · **Type:** text; repeatable · **Default:** none · **Commands:** main program, `metadata`, `db`, `live_tui` · **Config fallback:** `advanced_options.default_user_list`
 
-Filter by userlist. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OF
+Filter by userlist. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OnlyFans or Fansly (on Fansly, a list is matched by its name, case ignored)
 
 **Dest:** `userlist` · **Defined in:** `ofscraper/utils/args/parse/arguments/user_select.py`
 
@@ -997,7 +997,7 @@ Filter by userlist. Note: the lists 'ofscraper.main', 'ofscraper.expired', and '
 
 **Also:** `-bl`, `--black-lists`, `--blacklist`, `--blacklists`, `--black-list` · **Type:** text; repeatable · **Default:** none · **Commands:** main program, `metadata`, `db`, `live_tui` · **Config fallback:** `advanced_options.default_black_list`
 
-Remove all users from selected list. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OF
+Remove all users from selected list. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OnlyFans or Fansly (on Fansly, a list is matched by its name, case ignored)
 
 **Dest:** `blacklist` · **Defined in:** `ofscraper/utils/args/parse/arguments/user_select.py`
 

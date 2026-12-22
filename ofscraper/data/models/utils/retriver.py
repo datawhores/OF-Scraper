@@ -23,7 +23,7 @@ async def get_models(all_main_models: bool = False) -> list:
     parsed_subscriptions = []
 
     if sites.is_fansly():
-        found = await fansly_scrape.get_models(settings.get_settings().usernames)
+        found = await fansly_scrape.get_models(settings.get_settings().usernames, lists=True)
         return list(map(lambda x: models.Model(x), found))
 
     # if the anon flag is on force individual

@@ -19,6 +19,7 @@ ACCOUNT_IDS_BATCH = 5
 ACCOUNT_MEDIA_BATCH = 100
 FOLLOWING_LIMIT = 50
 GROUPS_LIMIT = 20
+LIST_ITEMS_LIMIT = 50  # members per page, as the site asks
 MESSAGES_LIMIT = 25
 # safety stop for cursor paging that never runs dry
 MAX_PAGES = 10000
@@ -115,6 +116,30 @@ async def following_ids(c, my_account_id, limit=None):
         if len(page) < limit:
             break
         offset += limit
+    return out
+
+
+async def lists(c):
+    """The account's own lists (``id``, ``label``, ``itemCount``). An empty ``itemId`` asks for all of
+    them; with an account id it gives only the lists that account is on."""
+    return await get_json(c, "lists/account?itemId=") or []
+
+
+async def list_member_ids(c, list_id):
+    """Account ids on one list, paged as the site pages them: ``before`` the last id seen."""
+    out = []
+    before = ""
+    for _ in range(MAX_PAGES):
+        page = await get_json(
+            c, f"lists/itemsnew?listId={list_id}&limit={LIST_ITEMS_LIMIT}" + (f"&before={before}" if before else "")
+        )
+        ids = [str(x["id"]) for x in page or () if x.get("id")]
+        # a page with nothing new means the server ignored ``before``
+        new = [i for i in ids if i not in out]
+        out.extend(new)
+        if not new or len(ids) < LIST_ITEMS_LIMIT:
+            break
+        before = ids[-1]
     return out
 
 

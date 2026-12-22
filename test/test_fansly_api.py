@@ -689,3 +689,71 @@ def test_groups_stop_when_a_page_repeats(fansly):
     pages = asyncio.run(api.groups(c))
     assert len(pages) == 1
     assert len(c.urls) == 2
+
+LIST_A, LIST_B = "100000000000000700", "100000000000000701"
+FOLLOWED = [str(100000000000000300 + i) for i in range(3)]
+
+
+def _lists_route(members, followed=FOLLOWED, labels=(("Favourites", LIST_A), ("Skip", LIST_B)), page=None):
+    # Fansly's lists, their members (paged by before=<last id>), following and account lookups
+    def route(path, query):
+        if path == "lists/account":
+            assert query["itemId"] == ""
+            return envelope([{"id": i, "label": n, "itemCount": len(members.get(i, []))} for n, i in labels])
+        if path == "lists/itemsnew":
+            ids = members[query["listId"]]
+            limit = int(query.get("limit", 50))
+            start = ids.index(query["before"]) + 1 if query.get("before") else 0
+            return envelope([{"id": i, "listId": query["listId"], "type": 1} for i in ids[start:start + (page or limit)]])
+        if path.endswith("/following"):
+            return envelope([{"accountId": i} for i in followed] if query["offset"] == "0" else [])
+        if path == "account":
+            return envelope([{"id": i, "username": f"creator{i[-3:]}"} for i in query["ids"].split(",")])
+        raise AssertionError(path)
+
+    return route
+
+
+def _list_run(fansly, monkeypatch, route, userlist=("main",), blacklist=()):
+    import ofscraper.data.models.utils.retriver as retriver
+    import ofscraper.utils.me as me_util
+
+    c = FakeSession(route)
+    monkeypatch.setattr(scrape, "_session", lambda _c: _ctx(c))
+    monkeypatch.setattr(me_util, "get_id", lambda: "100000000000000147")
+    fansly.userlist, fansly.blacklist = list(userlist), list(blacklist)
+    return c, sorted(str(m.id) for m in asyncio.run(retriver.get_models()))
+
+
+def test_a_user_list_chooses_its_members(fansly, monkeypatch):
+    members = {LIST_A: ["100000000000000801", "100000000000000802"]}
+    c, ids = _list_run(fansly, monkeypatch, _lists_route(members), userlist=["favourites"])
+    assert ids == members[LIST_A]
+    assert not c.calls("account/100000000000000147/following")
+
+
+def test_the_built_in_list_still_means_every_followed_creator(fansly, monkeypatch):
+    c, ids = _list_run(fansly, monkeypatch, _lists_route({}), userlist=["main"])
+    assert ids == FOLLOWED
+    assert not c.calls("lists/account")
+
+
+def test_a_black_list_leaves_its_members_out(fansly, monkeypatch):
+    members = {LIST_B: [FOLLOWED[1]]}
+    _, ids = _list_run(fansly, monkeypatch, _lists_route(members), userlist=["main"], blacklist=["skip"])
+    assert ids == [FOLLOWED[0], FOLLOWED[2]]
+
+
+def test_list_members_are_paged(fansly, monkeypatch):
+    many = [str(100000000000000900 + i) for i in range(7)]
+    monkeypatch.setattr(api, "LIST_ITEMS_LIMIT", 3)
+    c, ids = _list_run(fansly, monkeypatch, _lists_route({LIST_A: many}), userlist=["favourites"])
+    assert ids == many
+    assert [q.get("before") for q in c.calls("lists/itemsnew")] == [None, many[2], many[5]]
+
+
+def test_a_list_the_account_doesnt_have_is_named(fansly, monkeypatch, caplog):
+    caplog.set_level("WARNING")
+    _, ids = _list_run(fansly, monkeypatch, _lists_route({}), userlist=["nosuchlist"])
+    assert ids == []
+    assert any("nosuchlist" in r.getMessage() for r in caplog.records)
