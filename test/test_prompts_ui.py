@@ -165,7 +165,7 @@ def test_validation_float_above_multiline_instruction(
 ):
     monkeypatch.setattr(
         shutil, "get_terminal_size",
-        lambda: os.terminal_size((80 if resize else 20, 24)),
+        lambda fallback=(80, 24): os.terminal_size((80 if resize else 20, 24)),
     )
     monkeypatch.setattr(prompt_convert.interactive, "require_console", lambda *a: None)
     monkeypatch.setattr(prompt_convert, "prompt_live", nullcontext)
