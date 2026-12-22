@@ -147,6 +147,19 @@ def dates(written):
     return [(int(r["media_id"]), r["posted_at"], r["created_at"]) for r in written]
 
 
+@pytest.mark.parametrize("sort", ["postid", "mediaid"])
+@pytest.mark.parametrize("asc", [True, False])
+def test_sort_mixed_profile_and_numeric_ids(run_db, sort, asc):
+    items = [
+        dict(ROWS[0], api_type="Profile", post_id="bc12", media_id="ea43"),
+        dict(ROWS[1], post_id=11, media_id=11),
+        dict(ROWS[2], post_id=2, media_id=2),
+    ]
+    written, _ = run_db(items, db_sort=sort, db_asc=asc)
+    expected = ["2", "11", "ea43"]
+    assert [row["media_id"] for row in written] == (expected if asc else expected[::-1])
+
+
 def test_empty_dates_show_empty(run_db):
     # Given a row with no posted_at and a row with no created_at
     # When ofscraper db runs
@@ -324,3 +337,13 @@ def test_table_columns_follow_the_export(run_db):
     header = next(line for line in table.splitlines() if "media_id" in line)
     columns = [cell.strip() for cell in re.split("[┃│]", header) if cell.strip()]
     assert columns == list(written[0])
+
+
+def test_blank_and_bool_ids_sort_as_missing_and_text():
+    from ofscraper.commands.db import _id_sort_key
+
+    # a blank ID is as missing as None; a bool isn't a numeric ID
+    assert _id_sort_key("") == _id_sort_key(None) == (2, "")
+    assert _id_sort_key("  ") == (2, "")
+    assert _id_sort_key(True)[0] == 1
+    assert sorted([None, "", "abc", 12, "3"], key=_id_sort_key) == ["3", 12, "abc", None, ""]
