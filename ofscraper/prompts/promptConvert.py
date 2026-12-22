@@ -162,13 +162,28 @@ def clear_on_resize(prompt_):
     app._on_resize = on_resize
 
 
+# what a Mac's Option key types for our Alt shortcuts (US and similar layouts);
+# most Mac terminals don't send it as Alt unless they're set to
+_OPTION_TYPES = {"alt-x": "≈", "alt-d": "∂", "alt-v": "√", "alt-b": "∫"}
+
+
+def _register_alt(prompt_, key):
+    def register(funct):
+        prompt_.register_kb(key)(funct)
+        if key in _OPTION_TYPES:
+            prompt_.register_kb(_OPTION_TYPES[key])(funct)
+        return funct
+
+    return register
+
+
 def register_keys(prompt_, altx_action, altd_action, additional_keys, action):
     for key in (additional_keys).keys():
         extra_key_helper(prompt_, key, action)
 
     if altx_action:
 
-        @prompt_.register_kb("alt-x")
+        @_register_alt(prompt_, "alt-x")
         def _handle_alt_x(event):
             action[0] = "altx"
             event.app.exit()
@@ -180,12 +195,12 @@ def register_keys(prompt_, altx_action, altd_action, additional_keys, action):
 
     if altd_action:
 
-        @prompt_.register_kb("alt-d")
+        @_register_alt(prompt_, "alt-d")
         def _handle_altd(event):
             action[0] = "altd"
             event.app.exit()
 
-    @prompt_.register_kb("alt-v")
+    @_register_alt(prompt_, "alt-v")
     def _handle_alt_v(event):
         action[0] = "altv"
         event.app.exit()
@@ -197,7 +212,7 @@ def register_keys(prompt_, altx_action, altd_action, additional_keys, action):
 
 
 def extra_key_helper(prompt_, key, action):
-    @prompt_.register_kb(key.lower())
+    @_register_alt(prompt_, key.lower())
     def _handle_alt(event):
         action[0] = key
         event.app.exit()

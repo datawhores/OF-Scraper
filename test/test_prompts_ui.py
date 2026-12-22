@@ -39,7 +39,7 @@ def test_help_is_bound_to_alt_v_and_ctrl_v():
 def test_help_text_says_where_ctrl_v_pastes_instead():
     for name in ("KEY_BOARD", "NUMBER", "SCRAPE_PAID"):
         text = getattr(prompt_strings, name)
-        assert "[ALT+V] or [CTRL+V]" in text
+        assert f"[{prompt_strings.ALT}+V] or [CTRL+V]" in text
         assert "in Windows Terminal, Ctrl+V pastes instead" in text
 
 # ----------------------------------------------------------------------
