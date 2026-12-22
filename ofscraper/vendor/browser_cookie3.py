@@ -8,6 +8,8 @@
 # - Firefox's session file is unpacked by mozlz4.py instead of lz4
 # - shadowcopy is loaded when it's needed, not at every start
 # - the "run as a script" part at the end is gone
+# - a file that holds no cookies, and a browser that this system doesn't have,
+#   give a BrowserCookieError with the reason
 
 import base64
 import configparser
@@ -136,6 +138,8 @@ def _expand_paths_impl(paths: list, os_name: str):
     os_name = os_name.lower()
     assert os_name in ['windows', 'osx', 'linux']
 
+    if paths is None:  # the browser has no version for this system
+        return
     if not isinstance(paths, list):
         paths = [paths]
 
@@ -538,7 +542,7 @@ class ChromiumBased:
                                 'FROM cookies WHERE host_key like ?;', ('%{}%'.format(self.domain_name),))
                 except sqlite3.OperationalError as e:
                     if e.args[0].startswith(('no such table: ', 'file is not a database')):
-                        raise BrowserCookieError('File {} is not a Chromium-based browser cookie file'.format(self.tmp_cookie_file))
+                        raise BrowserCookieError('File {} is not a Chromium-based browser cookie file'.format(self.cookie_file))
 
 
             for item in cur.fetchall():
@@ -1061,7 +1065,7 @@ class FirefoxBased:
                             'where host like ?', ('%{}%'.format(self.domain_name),))
             except sqlite3.DatabaseError as e:
                 if e.args[0].startswith(('no such table: ', 'file is not a database')):
-                    raise BrowserCookieError('File {} is not a Firefox cookie file'.format(self.tmp_cookie_file))
+                    raise BrowserCookieError('File {} is not a Firefox cookie file'.format(self.cookie_file))
                 raise
 
             for item in cur.fetchall():
