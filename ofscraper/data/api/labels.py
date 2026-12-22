@@ -80,6 +80,10 @@ def mark_label_finished(model_id, label_id):
     _finished_labels.setdefault(model_id, set()).add(label_id)
 
 
+def finished_labels(model_id):
+    return set(_finished_labels.get(model_id, ()))
+
+
 def commit_finished_labels(model_id):
     stop.check()
     for label_id in _finished_labels.pop(model_id, set()):

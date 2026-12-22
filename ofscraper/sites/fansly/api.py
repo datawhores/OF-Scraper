@@ -6,6 +6,8 @@ adds the Fansly headers for ``apiv3.fansly.com``. Responses come wrapped in
 """
 
 import logging
+import time
+import weakref
 
 from ofscraper.sites.fansly import address, constants, normalize
 from ofscraper.sites.fansly.me import unwrap
@@ -17,6 +19,8 @@ ADDRESS_ASKS = 5
 ACCOUNT_IDS_BATCH = 5
 # one account/media call answers at most 100 ids and says nothing about the rest
 ACCOUNT_MEDIA_BATCH = 100
+# seconds the links in the list of every purchase are used
+ORDERS_FRESH_FOR = 90
 FOLLOWING_LIMIT = 50
 GROUPS_LIMIT = 20
 LIST_ITEMS_LIMIT = 50  # members per page, as the site asks
@@ -74,6 +78,18 @@ async def get_json(c, path, asks=None):
     if not asks:
         address.forget_refused()
     return data
+
+
+# session -> {name: answer} for the lists that hold every creator. A session
+# lives for one pass over the creators, so each pass reads them once.
+_shared = weakref.WeakKeyDictionary()
+
+
+async def _once(c, name, read):
+    answers = _shared.setdefault(c, {})
+    if name not in answers:
+        answers[name] = await read(c)
+    return answers[name]
 
 
 # ------------------------------------------------------------------ accounts
@@ -290,6 +306,22 @@ async def groups(c, limit=None):
     return pages
 
 
+async def all_groups(c):
+    """``groups``, read once per pass."""
+    return await _once(c, "groups", groups)
+
+
+def last_message(pages, account_id):
+    """(id, epoch seconds) of the newest message with one creator, or None."""
+    group_id = group_id_for(pages, account_id)
+    for page in pages:
+        for group in (page.get("aggregationData") or {}).get("groups") or []:
+            last = group.get("lastMessage") or {}
+            if group_id and str(group.get("id")) == group_id and last.get("id"):
+                return int(last["id"]), normalize.to_seconds(last.get("createdAt"))
+    return None
+
+
 def group_id_for(pages, account_id):
     """The conversation with one creator, from ``messaging/groups`` pages."""
     account_id = str(account_id)
@@ -343,33 +375,34 @@ async def messages_pages(c, group_id, after=None, before=None):
 # ------------------------------------------------------------------ purchases
 
 
-async def _orders(c, account_id):
-    """The orders response, and one creator's purchase posts built from it."""
+async def _orders(c):
+    """Every creator's orders, the media the response left out, and when they were read."""
     response = await get_json(c, "account/media/orders/?limit=9999&offset=0") or {}
-    return response, normalize.purchases(
-        response, account_id, await missing_media(c, response)
-    )
+    return response, await missing_media(c, response), time.monotonic()
 
 
 async def purchases(c, account_id):
     """Purchased media of one creator (``account/media/orders/``), one post each."""
-    return (await _orders(c, account_id))[1]
+    response, extra, _ = await _orders(c)
+    return normalize.purchases(response, account_id, extra)
 
 
 async def purchase_pages(c, account_id):
     """One creator's purchase posts in chunks of ``ACCOUNT_MEDIA_BATCH``.
 
-    The orders endpoint answers every purchase at once, so its links are all
-    signed at that moment. The first chunk is given as answered; each later
-    chunk's accountMedia is fetched again just before the chunk is given, so
-    its links are as new as the chunk. A post the new answer leaves out
-    keeps what the orders response gave.
+    The orders endpoint answers every creator's purchases at once, so it's
+    read once per pass and its links are all signed at that moment. Just after
+    that the first chunk is given as answered; any other chunk's accountMedia
+    is fetched again just before the chunk is given, so its links are as new
+    as the chunk. A post the new answer leaves out keeps what the orders
+    response gave.
     """
-    response, found = await _orders(c, account_id)
+    response, extra, read_at = await _once(c, "orders", _orders)
+    found = normalize.purchases(response, account_id, extra)
     orders = response.get("accountMediaOrders") or []
     for start in range(0, len(found), ACCOUNT_MEDIA_BATCH):
         chunk = found[start : start + ACCOUNT_MEDIA_BATCH]
-        if start:
+        if start or time.monotonic() - read_at > ORDERS_FRESH_FOR:
             ids = [str(post["id"]) for post in chunk]
             wanted = set(ids)
             rebuilt = normalize.purchases(

@@ -233,6 +233,9 @@ class _Run:
         # downloaded area -> (newest post id, oldest post id, scanned to the last page)
         self.scanned = {}
         self.labels = {}  # label id -> label dict with its posts
+        self.first_page = None  # (timeline pages, the first of them, when it was read)
+        self.walls_newest = None  # the newest post when the walls' scan began
+        self.walls_scanned = False  # every wall was scanned to its end
         self.current = {}  # worker task -> the media it is downloading
         self.rows = set()  # media keys whose row is written this run
         self.locked_rows = {}  # media key -> a locked copy, row not yet written
@@ -280,12 +283,36 @@ async def _messages_pages(run):
             yield posts
 
 
+def _timeline_source(run):
+    return fansly_scrape.timeline_pages(
+        run.model_id, run.username, c=run.c, post_id=settings.get_settings().post_id
+    )
+
+
+async def _close_first_page(run):
+    if run.first_page:
+        await run.first_page[0].aclose()
+        run.first_page = None
+
+
+async def _timeline_from_first_page(run):
+    """The timeline, going on from the page read for the walls while its links are new."""
+    if run.first_page and _clock() - run.first_page[2] > FRESH_FOR:
+        await _close_first_page(run)
+    if not run.first_page:
+        run.first_page = _timeline_source(run), None, None
+    pages, first, _ = run.first_page
+    try:
+        if first is not None:
+            yield first
+        async for page in pages:
+            yield page
+    finally:
+        await _close_first_page(run)
+
+
 async def _timeline_pages(run):
-    async with contextlib.aclosing(
-        fansly_scrape.timeline_pages(
-            run.model_id, run.username, c=run.c, post_id=settings.get_settings().post_id
-        )
-    ) as pages:
+    async with contextlib.aclosing(_timeline_from_first_page(run)) as pages:
         async for page in pages:
             posts = timeline.filter_timeline_post(
                 [posts_.Post(x, run.model_id, run.username, timeline.API) for x in page]
@@ -319,6 +346,8 @@ async def _labels_pages(run):
                     [page], model_id=run.model_id, username=run.username, from_api=True
                 )
                 yield page.posts
+    if not settings.get_settings().label:
+        run.walls_scanned = {x["id"] for x in found} <= labels_api.finished_labels(run.model_id)
 
 
 PAGES = {
@@ -484,6 +513,24 @@ async def _scan_area(run, area, download, early_stop=None):
         run.scanned[area] = (newest, oldest, full)
 
 
+async def _nothing_new(run, area, areas, early_stops):
+    """Whether the area can be left out without asking for any of its pages."""
+    early_stop = early_stops.get(area)
+    if area == "Messages" and early_stop and not early_stop.pending:
+        last = await fansly_scrape.last_message(run.model_id, c=run.c)
+        # a new message can be listed before its video is ready
+        return bool(last) and last[0] <= early_stop.newest and time.time() - last[1] > incremental.DAY
+    timeline = early_stops.get("Timeline")
+    if area == "Labels" and timeline and "Timeline" in areas and not settings.get_settings().label:
+        # the timeline's first page, which its own scan then goes on from
+        pages = _timeline_source(run)
+        run.first_page = pages, await anext(pages, []), _clock()
+        ids = [post["id"] for post in run.first_page[1]]
+        run.walls_newest = incremental.newest_id(ids)
+        return incremental.walls_unchanged(run.ele, timeline, ids)
+    return False
+
+
 @stop.fetching
 async def _produce(run):
     """Page through the areas, queuing each page's media as it comes."""
@@ -500,6 +547,10 @@ async def _produce(run):
                 log.debug(f"{area}: could not read what is recorded, scanning fully: {E}")
         for area in areas:
             try:
+                if area in download_area and await _nothing_new(run, area, areas, early_stops):
+                    log.info(f"[{run.username}] {area}: nothing new since the last run")
+                    run.finished.append(area)
+                    continue
                 await _scan_area(run, area, area in download_area, early_stops.get(area))
             except WorkersEnded:
                 raise
@@ -513,6 +564,7 @@ async def _produce(run):
             [area for area in areas if area in download_area],
         )
     finally:
+        await _close_first_page(run)
         await _write_locked_rows(run)
 
 
@@ -751,6 +803,8 @@ async def _commit(run):
         # stop where this one began
         for area, (newest, oldest, full) in run.scanned.items():
             incremental.record(run.ele, area, newest, full, oldest=oldest)
+        if run.walls_scanned and run.walls_newest and "Labels" in run.scanned:
+            incremental.record_walls(run.ele, run.walls_newest)
         if run.labels:
             update_check(list(run.labels.values()), run.model_id, None, labels_api.API)
         await post_area.clean_stray_media(run.username, run.model_id, run.collection)

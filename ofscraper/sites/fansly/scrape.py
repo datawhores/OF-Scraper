@@ -108,7 +108,7 @@ async def message_pages(model_id, username, c=None, post_id=None):
     """The messages with the creator one page at a time, newest first. With
     ``--before`` the first page asked for is the one at that date."""
     async with _session(c) as c:
-        group_id = api.group_id_for(await api.groups(c), model_id)
+        group_id = api.group_id_for(await api.all_groups(c), model_id)
         if not group_id:
             log.info(f"No Fansly conversation with {username}")
             return
@@ -120,6 +120,12 @@ async def message_pages(model_id, username, c=None, post_id=None):
         ) as pages:
             async for page in pages:
                 yield _only(page, post_id)
+
+
+async def last_message(model_id, c=None):
+    """(id, epoch seconds) of the newest message with the creator, or None."""
+    async with _session(c) as c:
+        return api.last_message(await api.all_groups(c), model_id)
 
 
 async def get_messages(model_id, username, c=None, post_id=None):
