@@ -1712,8 +1712,8 @@ def test_mark_read_runs_only_while_watching_and_stops_with_it(monkeypatch, onlyf
     install_session(monkeypatch, Client(Response(200, {})))
     seen = []
 
-    async def fake(c, names, user_agent=None, proxy=None):
-        seen.append((names, user_agent))
+    async def fake(c, names, messages):
+        seen.append(names)
         try:
             await asyncio.sleep(60)
         finally:
@@ -1725,7 +1725,7 @@ def test_mark_read_runs_only_while_watching_and_stops_with_it(monkeypatch, onlyf
     monkeypatch.setattr(live.mark_read, "run", fake)
     monkeypatch.setattr(shared.LiveWatcher, "run", watching)
     asyncio.run(live.run(watch))
-    assert seen == ([(["creator_a"], "UA/1"), "stopped"] if started else [])
+    assert seen == ([["creator_a"], "stopped"] if started else [])
 
 
 def test_live_exclusions_need_every_list_and_compare_ids_as_text(monkeypatch, onlyfans_settings):

@@ -17,8 +17,9 @@ in a browser, was the one used until ``live_agora`` replaced it.
   to ``LIVE_INDIVIDUAL_MAX`` of them, as are chosen creators who aren't
   active subscriptions.
 - **Still live:** ``users/{username}/streams/active``.
-- **Sooner:** with ``--live-watch``, OnlyFans' own push notification makes the
-  watcher check straight away (see ``live_push``).
+- **Sooner:** with ``--live-watch``, OnlyFans' own socket says when a stream
+  starts, and that creator is checked straight away (see ``live_start``). Its
+  push notification makes the watcher check too (see ``live_push``).
 
 Recordings go to
 ``{save_location}/OnlyFans/{username}/Livestreams/{username}_{YYYYMMDD_HHMMSS}_live.mp4``.
@@ -38,7 +39,13 @@ import ofscraper.utils.events as events
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
-from ofscraper.sites.onlyfans import live_agora, live_push, mark_read
+from ofscraper.sites.onlyfans import (
+    live_agora,
+    live_push,
+    live_start,
+    mark_read,
+    site_socket,
+)
 from ofscraper.utils import username_match
 from ofscraper.utils.live import runtime as shared
 
@@ -853,6 +860,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 excluded_usernames=opts["excluded"],
             )
             watcher_token = _WATCHER.set(watcher)
+            starts = live_start.StreamStarts(watcher, lambda uid: still_live(checks, uid))
             tasks = []
             watched = {}
 
@@ -863,29 +871,33 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     watched.update({t["accountId"]: t["username"] for t in targets if t.get("accountId") is not None})
 
             if watch:
-                events.subscribe("live_poll", noted)
-                tasks = [
-                    asyncio.create_task(
-                        live_push.listen(c, common_paths.get_profile_path() / PUSH_FILE, pushed(watcher))
-                    ),
-                    asyncio.create_task(
-                        live_push.watch_muted(c, lambda: dict(watched), bool(watcher.include_following))
-                    ),
-                ]
-                if opts["mark_read"]:
-                    import ofscraper.utils.auth.file as auth_file
+                import ofscraper.utils.auth.file as auth_file
 
-                    tasks.append(asyncio.create_task(
-                        mark_read.run(c, opts["mark_read"], auth_file.read_auth().get("user_agent"), _session_proxy(c))
-                    ))
+                handlers = {live_start.EVENT: starts.on_start}
+                if opts["mark_read"]:
+                    messages = asyncio.Queue()
+                    handlers[mark_read.EVENT] = messages.put_nowait
+                    tasks.append(asyncio.create_task(mark_read.run(c, opts["mark_read"], messages)))
+                tasks.append(asyncio.create_task(
+                    site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
+                ))
+                events.subscribe("live_poll", starts.on_poll)
+                events.subscribe("live_poll", noted)
+                tasks.append(asyncio.create_task(
+                    live_push.listen(c, common_paths.get_profile_path() / PUSH_FILE, pushed(watcher))
+                ))
+                tasks.append(asyncio.create_task(
+                    live_push.watch_muted(c, lambda: dict(watched), bool(watcher.include_following))
+                ))
             try:
                 await watcher.run(stop)
             finally:
-                if watch:
-                    events.unsubscribe("live_poll", noted)
+                events.unsubscribe("live_poll", starts.on_poll)
+                events.unsubscribe("live_poll", noted)
                 for task in tasks:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
+                await starts.close()
     finally:
         if watcher_token is not None:
             _WATCHER.reset(watcher_token)

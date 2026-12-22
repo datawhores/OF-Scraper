@@ -890,7 +890,7 @@ Record the selected creators (all followed creators without -u) who are live now
 
 Keep checking who is live and record them; with --daemon it runs beside the scheduled scrapes. With -u or user filters, the creators to watch are chosen once, when watching starts
 
-On OnlyFans, the check also runs as soon as OnlyFans announces a stream by push notification, for which it gives the account a push address at Mozilla's push service. When `-u`, a user list or other subscription filters choose the creators, the choice is made once. New subscriptions, expired ones and changes that filters such as `--last-seen-after` depend on take effect on the next run. Without them, each OnlyFans check reads the active subscriptions again, and each Fansly check reads the followed creators who are live.
+On OnlyFans, a creator is also checked as soon as OnlyFans' own socket says their stream started, and every creator when OnlyFans announces a stream by push notification, for which it gives the account a push address at Mozilla's push service. The timed checks go on as a backup. When `-u`, a user list or other subscription filters choose the creators, the choice is made once. New subscriptions, expired ones and changes that filters such as `--last-seen-after` depend on take effect on the next run. Without them, each OnlyFans check reads the active subscriptions again, and each Fansly check reads the followed creators who are live.
 
 **Dest:** `live_watch` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
 

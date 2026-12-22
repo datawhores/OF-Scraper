@@ -82,7 +82,7 @@ def load_api_endpoints_config():
         "OFSC_CHAT_READ_URL", "https://onlyfans.com/api2/v2/chats/{}/mark-as-read"
     )
 
-    # WS_AUTH_URL: Endpoint that gives the address and login of OnlyFans' own socket, used by `--mark-read`.
+    # WS_AUTH_URL: Endpoint that gives the address and login of OnlyFans' own socket, used by `--live-watch` and `--mark-read`.
     # Default: https://onlyfans.com/api2/v2/users/ws-auth
     config["WS_AUTH_URL"] = os.getenv(
         "OFSC_WS_AUTH_URL", "https://onlyfans.com/api2/v2/users/ws-auth"
