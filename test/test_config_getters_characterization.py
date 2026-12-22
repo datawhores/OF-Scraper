@@ -417,7 +417,8 @@ def test_every_getter_is_pinned():
         for node in tree.body
         if isinstance(node, ast.FunctionDef)
         and not node.name.startswith("_")
-        and node.name != "strip_path_quotes"
+        # helpers, not getters
+        and node.name not in {"strip_path_quotes", "hash_is_off"}
     }
     assert public == set(GETTER_PATHS)
 
