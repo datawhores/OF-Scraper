@@ -108,7 +108,10 @@ def test_deleted_profile_name_with_brackets(monkeypatch):
     monkeypatch.setattr(
         profile_manage.manager,
         "Manager",
-        SimpleNamespace(profile_manager=SimpleNamespace(delete_profile=deleted.append)),
+        # the manager reports whether it deleted the profile
+        SimpleNamespace(
+            profile_manager=SimpleNamespace(delete_profile=lambda name: deleted.append(name) or True)
+        ),
     )
     profile_manage.delete_profile()
     assert deleted == ["x[red]_profile"]
