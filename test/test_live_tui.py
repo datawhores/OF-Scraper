@@ -607,7 +607,7 @@ def test_onlyfans_get_online_streams_all_users_with_filters_and_extra(monkeypatc
     )
     monkeypatch.setattr(onlyfans_live.shared, "has_custom_user_filters", lambda s=None: True)
 
-    async def fake_list_members(names):
+    async def fake_list_members(names, **kwargs):
         return []
 
     async def fake_active_helper(_a, _c, strict=True):
@@ -687,7 +687,7 @@ def test_onlyfans_get_online_streams_all_users_no_filters_caches_extra(monkeypat
     )
     monkeypatch.setattr(onlyfans_live.shared, "has_custom_user_filters", lambda s=None: False)
 
-    async def fake_list_members(names):
+    async def fake_list_members(names, **kwargs):
         return []
 
     async def fake_scrape_active(_c, strict=False):

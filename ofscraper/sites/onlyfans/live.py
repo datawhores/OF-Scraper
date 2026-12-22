@@ -136,32 +136,10 @@ async def _price_to_join(c, username) -> str | None:
         return None
 
 
-async def _list_members(names) -> list:
-    """Members of custom lists or built-in subscription lists, read strictly."""
-    import ofscraper.data.api.subscriptions.lists as lists
-    import ofscraper.data.api.subscriptions.subscriptions as subscriptions
-    from ofscraper.managers.model import ModelManager
+async def _list_members(names, *, require_all=False) -> list:
+    from ofscraper.data.api.subscriptions.lists import members_for_names
 
-    names = {str(n).strip().lower() for n in names or () if str(n).strip()}
-    if not names:
-        return []
-    reserved = ModelManager.built_in_lists("RESERVED")
-    active = bool(names & (reserved | ModelManager.built_in_lists("ACTIVE")))
-    expired = bool(names & (reserved | ModelManager.built_in_lists("EXPIRED")))
-    custom = names - ModelManager.built_in_lists("RESERVED", "ACTIVE", "EXPIRED")
-    chosen = [x for x in await lists.get_lists(strict=True) if str(x.get("name")).lower() in custom] if custom else []
-    members = await lists.get_list_users(chosen, strict=True) if chosen else []
-    if active or expired:
-        async with manager.Manager.session.aget_subscription_session(
-            sem_count=of_env.getattr("SUBSCRIPTION_SEMS"),
-        ) as c:
-            if active:
-                async for page in subscriptions.scrape_subscriptions_active(c, strict=True):
-                    members.extend(page)
-            if expired:
-                async for page in subscriptions.scrape_subscriptions_disabled(c, strict=True):
-                    members.extend(page)
-    return members
+    return await members_for_names(names, require_all=require_all)
 
 
 async def _fetch_models(c, cache: dict, names=None) -> list:
@@ -200,8 +178,12 @@ async def _resolve_target_creators(usernames, excluded, all_users: bool, has_fil
         _, unresolved = username_match.select_models(models or [], names)
     if "blacklist_ids" not in cache:
         black = getattr(settings.get_settings(), "blacklist", None)
-        cache["blacklist_ids"] = {u.get("id") for u in await _list_members(black)}
-    models = [m for m in models or () if m.id not in cache["blacklist_ids"]]
+        # as the scraper does: a missing exclusion list is an error, and IDs
+        # compare as text
+        cache["blacklist_ids"] = {
+            str(u.get("id")) for u in await _list_members(black, require_all=True)
+        }
+    models = [m for m in models or () if str(m.id) not in cache["blacklist_ids"]]
     if has_filters and models:
         mm = getattr(manager.Manager, "model_manager", None)
         if mm is None:

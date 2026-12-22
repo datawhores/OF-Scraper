@@ -26,6 +26,12 @@ excluded_username_option = click.option(
     callback=UsernameParse,
 )
 
+
+def _list_names(text):
+    """The names in a comma-separated option; a list's name can hold spaces."""
+    return re.split(r"\s*,[\s,]*", text.strip().lower())
+
+
 user_list_option = click.option(
     "-ul",
     "--user_list",
@@ -41,7 +47,7 @@ user_list_option = click.option(
         set(
             itertools.chain.from_iterable(
                 [
-                    (re.split(r"[,]+", item.lower()) if isinstance(item, str) else item)
+                    (_list_names(item) if isinstance(item, str) else item)
                     for item in value
                 ]
             )
@@ -66,11 +72,7 @@ black_list_option = click.option(
         set(
             itertools.chain.from_iterable(
                 [
-                    (
-                        re.split(r"[,\s]+", item.lower())
-                        if isinstance(item, str)
-                        else item
-                    )
+                    (_list_names(item) if isinstance(item, str) else item)
                     for item in value
                 ]
             )

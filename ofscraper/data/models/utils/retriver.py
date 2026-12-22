@@ -54,6 +54,8 @@ async def get_models(all_main_models: bool = False) -> list:
     )
 
     return parsed_subscriptions
+
+
 async def get_via_main_list(count):
     out = []
     active_subscriptions = await subscriptions.get_all_subscriptions(count[0])
@@ -62,8 +64,15 @@ async def get_via_main_list(count):
     )
     out.extend(active_subscriptions)
     out.extend(expired_subscriptions)
-    models_objects = list(map(lambda x: models.Model(x), out))
-    return models_objects
+    return await _exclude_list_members([models.Model(row) for row in out])
+
+
+async def _exclude_list_members(found):
+    # --anon has no login to read the lists with
+    if settings.get_settings().anon:
+        return found
+    excluded = {str(user_id) for user_id in await lists.get_blacklist()}
+    return [model for model in found if str(model.id) not in excluded]
 
 
 async def get_via_list(count):
@@ -80,7 +89,6 @@ async def get_via_list(count):
     out.extend(active_subscriptions)
     out.extend(expired_subscriptions)
     out.extend(other_subscriptions)
-    black_list = await lists.get_blacklist()
     models_objects = list(map(lambda x: models.Model(x), out))
     # -u names the list doesn't have, such as a creator's old name, are
     # looked up one by one (#662). One already listed gets the name instead.
@@ -94,7 +102,7 @@ async def get_via_list(count):
                     listed[ele["id"]]["looked_up_as"] = ele["looked_up_as"]
                 else:
                     models_objects.append(models.Model(ele))
-    return [m for m in models_objects if m.id not in black_list]
+    return await _exclude_list_members(models_objects)
 
 
 async def get_via_individual():
@@ -110,6 +118,7 @@ async def get_via_individual():
             "[bold red]No valid models found for the provided usernames. Skipping...[/bold red]"
         )
         return []
+    models_objects = await _exclude_list_members(models_objects)
     for model in models_objects:
         logging.getLogger("shared").info(f"Successfully resolved target: [bold]{model.name}[/bold] (ID: {model.id})")
     return models_objects

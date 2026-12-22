@@ -30,7 +30,8 @@ def _manager(monkeypatch, usernames, daemon, models):
     monkeypatch.setattr(
         model_manager.settings,
         "get_settings",
-        lambda: SimpleNamespace(usernames=usernames, daemon=daemon),
+        # signed in, so the exclusion lists are read
+        lambda: SimpleNamespace(usernames=usernames, daemon=daemon, anon=False),
     )
     monkeypatch.setattr(
         mm, "_filter_and_prompt_for_selection", lambda: {m.name: m for m in models}
@@ -278,7 +279,7 @@ def _subscription_list(monkeypatch, usernames, black_list=()):
     monkeypatch.setattr(
         retriver.settings,
         "get_settings",
-        lambda: SimpleNamespace(usernames=_parsed(usernames)),
+        lambda: SimpleNamespace(usernames=_parsed(usernames), anon=False),
     )
     return asyncio.run(retriver.get_via_list([1, 0]))
 
