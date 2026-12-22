@@ -263,7 +263,7 @@ def final_media_sort(media):
     if media_sort == "date" and is_reversed:
         media = list(reversed(media))
     if media_sort == "text":
-        media = sorted(media, key=lambda x: x.text, reverse=is_reversed)
+        media = sorted(media, key=lambda x: x.text or "", reverse=is_reversed)
     elif media_sort == "filename":
         media = sorted(media, key=lambda x: x.filename, reverse=is_reversed)
     return media

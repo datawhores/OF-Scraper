@@ -23,3 +23,11 @@ def test_random_shuffles_same_posts(monkeypatch):
     posts = list(range(20))
     result = filters.final_post_sort(list(posts))
     assert sorted(result) == posts
+
+
+def test_media_sorted_by_text_can_have_missing_captions(monkeypatch):
+    rows = [SimpleNamespace(text=t) for t in ("B", None, "A")]
+    for descending, expected in [(False, [None, "A", "B"]), (True, ["B", "A", None])]:
+        _settings(monkeypatch, mediasort="text", media_desc=descending)
+        ordered = filters.final_media_sort(rows)
+        assert [row.text for row in ordered] == expected
