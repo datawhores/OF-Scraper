@@ -74,6 +74,12 @@ def stopped_early(model_id, api):
     return _state_key(model_id, api) in _stopped_early
 
 
+def forget_stopped(model_id, areas):
+    """A new scan of these areas begins."""
+    for area in areas:
+        _stopped_early.discard(_state_key(model_id, area))
+
+
 def save_scan(model_id, api, after, username=None):
     """Finish a scan that started at ``after``. Returns True if it stopped early.
 

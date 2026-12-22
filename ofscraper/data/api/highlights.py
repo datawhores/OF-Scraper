@@ -16,6 +16,7 @@ import traceback
 
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
+import ofscraper.data.api.common.unchanged as unchanged
 import ofscraper.utils.live.updater as progress_utils
 import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.commands.scraper.actions.download import stop
@@ -89,6 +90,7 @@ async def process_stories_tasks(generators):
 @stop.fetching
 async def get_highlight_post(model_id, c=None):
     highlightLists = await get_highlight_list(model_id, c)
+    highlightLists = [x for x in highlightLists if unchanged.wanted(model_id, API_H, x)]
     return await get_highlights_via_list(highlightLists, c)
 
 
@@ -139,6 +141,11 @@ async def process_task_highlights(generators):
 def scrape_highlight_list(c, user_id, offset=0):
     """A model's highlight ids, page by page."""
 
+    def on_page(data, _):
+        rows = [x for value in data.values() if isinstance(value, list) for x in value]
+        rows = [x for x in rows if isinstance(x, dict) and x.get("id") is not None]
+        unchanged.note(user_id, API_H, rows, "storiesCount")
+
     def on_end(end):
         # a response that isn't a JSON object reads as no highlights, as before
         if end.status is not None:
@@ -153,6 +160,7 @@ def scrape_highlight_list(c, user_id, offset=0):
         lambda offset: f"[Highlights] offset-> {offset}",
         offset,
         items=get_highlightList,
+        on_page=on_page,
         on_end=on_end,
     )
 

@@ -19,6 +19,7 @@ from functools import partial
 import ofscraper.classes.labels as labels
 import ofscraper.classes.of.posts as posts_
 import ofscraper.data.api.archive as archive
+import ofscraper.data.api.common.unchanged as unchanged
 import ofscraper.data.api.highlights as highlights
 import ofscraper.data.api.labels as labels_api
 import ofscraper.data.api.messages as messages
@@ -447,6 +448,7 @@ async def process_areas(ele, model_id, username, c=None):
         )
         # label and media rows are saved: finished label scans can be trusted
         labels_api.commit_finished_labels(model_id)
+        await unchanged.commit(model_id, username, site_post_areas())
         return postcollection
     except Exception as E:
         log_area_failure(username, "scrape", E)
@@ -454,6 +456,7 @@ async def process_areas(ele, model_id, username, c=None):
         # anything not committed above (an error, or a cancelled pass) is
         # dropped, so a later pass in the same process can't trust it
         labels_api.discard_finished_labels(model_id)
+        unchanged.discard(model_id)
 
 
 def process_single_task(func, username=None, area=None):
@@ -538,6 +541,9 @@ async def process_tasks(model_id, username, ele, c=None):
     like_area = get_like_area()
     download_area = get_download_area()
     final_post_areas = site_post_areas()
+    if ele.active:
+        skipped = await unchanged.begin(model_id, username, c, final_post_areas)
+        final_post_areas = [a for a in final_post_areas if a not in skipped]
 
     max_count = max(
         min(
@@ -601,6 +607,7 @@ async def process_tasks(model_id, username, ele, c=None):
                     continue  # the area failed and has already said so
                 posts, area = data
                 area_title = area.capitalize()
+                unchanged.area_done(model_id, area_title)
                 actions_for_this_batch = []
                 command = settings.get_settings().command
 
