@@ -109,6 +109,9 @@ class InputApp(App):
         self.post_sort = SortState("number")
         self.run()
 
+    def on_resize(self, event: events.Resize) -> None:
+        self.screen.set_class(event.size.width < 112 or event.size.height < 34, "-compact")
+
     def compose(self):
         # composer() is a generator, so errors come while it's iterated, not
         # when it's called
