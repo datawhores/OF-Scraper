@@ -59,7 +59,8 @@ def _resolve_entry_target(entry: StreamRowState | None):
     from ofscraper.sites.fansly.live import folder_name
 
     save_root = pathlib.Path(common_paths.get_save_location()).expanduser()
-    live_root = pathlib.Path(placeholder.live_save_location(save_root)).expanduser()
+    creator = () if entry is None else (entry.account_id, folder_name(entry.username))
+    live_root = pathlib.Path(placeholder.live_save_location(save_root, creator)).expanduser()
 
     if entry is not None:
         existing = entry.latest_existing_file()

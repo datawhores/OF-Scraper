@@ -129,6 +129,8 @@ SECTION_KEYS = {
     # overrides for livestream recordings and for each media type
     "live_options": ["dir_format", "file_format", "save_location"],
     "type_options": [],
+    # creator_options was added on purpose: the same for one creator
+    "creator_options": [],
 }
 
 
@@ -150,5 +152,5 @@ def test_existing_config_is_written_back_unchanged():
         "main_profile", "metadata", "discord", "file_options", "download_options",
         "binary_options", "cdm_options", "performance_options",
         "content_filter_options", "advanced_options", "script_options", "responsetype",
-        "live_options", "type_options",
+        "live_options", "type_options", "creator_options",
     }

@@ -9,7 +9,8 @@ import ofscraper.utils.settings as settings
 
 async def naming_script(dir, file, ele, formats=None):
     """formats: the (dir_format, file_format) the file was named with, which
-    a type_options entry can set; file_options' when not given"""
+    a type_options or creator_options entry can set; file_options' when
+    not given"""
     # imported here: posts and media import this module through
     # filters -> db -> placeholder
     import ofscraper.classes.of.media as media_

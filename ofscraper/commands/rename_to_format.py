@@ -461,6 +461,8 @@ def plan(conn, settings, username=None, path_root=None):
         "file_format": config_data.get_fileformat(), "dir_format": config_data.get_dirformat(),
         # the per-type formats and folders, which win over the two above
         "type_options": config_data.get_type_options(),
+        # this creator's own, which win over those
+        "creator_options": placeholder.creator_settings((model_id, name)),
         "save_location": roots[0], "files": 0, "unchanged": 0, "to_rename": 0, "already_there": 0,
         "left": [], "renames": [], "renamed": 0, "rows_changed": 0, "folders_removed": [],
         "undo_file": None,
@@ -715,7 +717,7 @@ def _is_there(path):
 
 def _remove_emptied(moved, *roots):
     """Remove the old folders the renames left empty, up to the root they
-    are in: the save location or a type_options one. A root is never
+    are in: the save location, or a type_options or creator_options one. A root is never
     removed, also when it's inside another one."""
     removed = []
     for old in sorted({os.path.dirname(old) for old in moved}, key=len, reverse=True):

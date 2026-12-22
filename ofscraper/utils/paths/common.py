@@ -192,8 +192,8 @@ def get_save_location(config=None, *, raw=False, config_path=None, profile=None)
 
 def get_save_locations(config=None, *, config_path=None, profile=None):
     """{setting: folder} for every folder files are saved under: the save
-    location, then each live_options and type_options save_location set
-    (only the type_options entries downloads use)"""
+    location, then each live_options, type_options and creator_options
+    save_location set (only the type_options entries downloads use)"""
     from ofscraper.utils.config.naming_check import used_type_options
 
     if config is None:
@@ -207,6 +207,10 @@ def get_save_locations(config=None, *, config_path=None, profile=None):
     overrides.update(
         (f"type_options.{name}.save_location", section.get("save_location"))
         for name, section in used_type_options(config=config).items()
+    )
+    overrides.update(
+        (f"creator_options.{name}.save_location", section.get("save_location"))
+        for name, section in data.get_creator_options(config=config).items()
     )
     out.update(
         (

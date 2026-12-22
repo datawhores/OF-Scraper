@@ -43,15 +43,11 @@ def save_path_str(username=None, model_id=None):
     and escaped after, so brackets in it or in the filled-in names show as
     they are."""
     # the site's media root: <save location>/Fansly on Fansly runs, unless the
-    # templates name the site with {site_name}
+    # templates name the site with {site_name}; the creator's own templates
+    # when a creator_options entry sets them
+    creator = (model_id, username)
     path = format_safe(
-        str(
-            pathlib.Path(
-                placeholder.default_media_root(),
-                config_data.get_dirformat(),
-                config_data.get_fileformat(),
-            )
-        ),
+        str(pathlib.Path(*placeholder.media_templates((), creator=creator))),
         username=username,
         model_id=model_id,
         model_username=username,
@@ -64,9 +60,10 @@ def save_path_str(username=None, model_id=None):
     # instead of listing each template
     from ofscraper.utils.config.naming_check import LIVE_TYPE_KEYS, type_name
 
+    own = placeholder.creator_settings(creator)
     others = ", ".join(sorted(
         name for name, entry in config_data.get_type_options().items()
-        if entry and type_name(name) not in LIVE_TYPE_KEYS
+        if entry.keys() - own.keys() and type_name(name) not in LIVE_TYPE_KEYS
     ))
     also = f" ({escape_text(others)}: as type_options sets)" if others else ""
     return f"\nSaving files to [deep_sky_blue2]{escape_text(path)}[/deep_sky_blue2]{also}"

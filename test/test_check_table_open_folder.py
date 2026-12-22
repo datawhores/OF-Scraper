@@ -648,7 +648,7 @@ def test_a_row_not_on_disk_opens_the_folder_its_type_options_entry_sets(tmp_path
 
     seen = []
 
-    def media_templates(type_keys):
+    def media_templates(type_keys, creator=()):
         seen.append(type_keys)
         return tmp_path / "videos", "{model_username}/clips", "x.{ext}"
 
