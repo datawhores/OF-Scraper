@@ -36,7 +36,7 @@ import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 import ofscraper.utils.system.network as network
 import ofscraper.utils.system.system as system
-from ofscraper.classes.placeholder import media_type_keys
+from ofscraper.classes.placeholder import creator_keys, media_type_keys
 from ofscraper.classes.table.utils.post_metrics import build_post_centric_rows
 from ofscraper.commands.scraper.actions.download import stop
 from ofscraper.commands.scraper.actions.download.download import process_dicts
@@ -1279,8 +1279,10 @@ async def row_gather(username, model_id):
                 # not columns; where the file went, if it was downloaded
                 "directory": directory,
                 "filename": filename,
-                # what its type_options entry is looked up by, as a download does
+                # what its type_options and creator_options entries are looked
+                # up by, as a download does
                 "type_keys": media_type_keys(ele),
+                "creator_keys": creator_keys(ele),
             }
         )
 

@@ -489,12 +489,15 @@ class DownloadManager:
 
     def _downloadspace(self, ele=None):
         """Stop when the disk ele is saved on (save_location's, or the one a
-        type_options entry sets for it) is below the free-space limit"""
+        type_options or creator_options entry sets for it) is below the
+        free-space limit"""
         import ofscraper.classes.placeholder as placeholder
 
         if settings.get_settings().system_free_min <= 0:
             return  # no limit: nothing to measure
-        folder = None if ele is None else system.save_folder(placeholder.media_type_keys(ele))
+        folder = None if ele is None else system.save_folder(
+            placeholder.media_type_keys(ele), placeholder.creator_keys(ele)
+        )
         if not system.check_free_size(folder):
             system.alert_full(folder)
             raise Exception(of_env.getattr("SPACE_DOWNLOAD_MESSAGE"))

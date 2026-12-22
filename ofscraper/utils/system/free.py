@@ -31,9 +31,10 @@ def _get_save_location():
 _save_folders = (None, {})
 
 
-def save_folder(type_keys):
-    """The type_options save folder files of these types (a media file's
-    placeholder.media_type_keys) go to, or None for save_location's own"""
+def save_folder(type_keys, creator=()):
+    """The creator_options or type_options save folder this creator's files
+    of these types (a media file's placeholder.creator_keys and
+    media_type_keys) go to, or None for save_location's own"""
     import ofscraper.classes.placeholder as placeholder
     import ofscraper.sites as sites
 
@@ -47,16 +48,17 @@ def save_folder(type_keys):
     if cached[0] != key:
         cached = (key, {})
         _save_folders = cached
-    if type_keys not in cached[1]:
+    which = (type_keys, creator)
+    if which not in cached[1]:
         # only an entry's own save_location moves files to another disk; a
         # dir_format that names the site changes the root on Fansly, not the disk
         root = (
-            placeholder.media_templates(type_keys)[0]
-            if placeholder.type_save_location(type_keys)
+            placeholder.media_templates(type_keys, creator=creator)[0]
+            if placeholder.type_save_location(type_keys, creator)
             else None
         )
-        cached[1][type_keys] = None if root == placeholder.default_media_root() else root
-    return cached[1][type_keys]
+        cached[1][which] = None if root == placeholder.default_media_root() else root
+    return cached[1][which]
 
 
 def measured_at(folder):
@@ -72,8 +74,9 @@ def measured_at(folder):
 
 def get_check_path(folder=None):
     """OFSC_DISK_SPACE_CHECK_PATH when set, else where the free space of
-    folder (the folder a file is saved under, which a type_options entry can
-    move to another disk) or of save_location is measured"""
+    folder (the folder a file is saved under, which a type_options or
+    creator_options entry can move to another disk) or of save_location is
+    measured"""
     return of_env.getattr("DISK_SPACE_CHECK_PATH") or measured_at(folder or _get_save_location())
 
 
@@ -92,14 +95,14 @@ def space_checker(func):
 
 
 def alert_full(folder=None):
-    """folder: a type_options save folder whose disk is full, when only the
-    files saved there stop"""
+    """folder: a type_options or creator_options save folder whose disk is
+    full, when only the files saved there stop"""
     import ofscraper.main.close.alerts as alerts
 
     if folder is None:
         message = "The free-space limit was reached; downloads stopped"
     else:
-        message = "The free-space limit was reached on a type_options save disk; downloads saved there stopped"
+        message = "The free-space limit was reached on a type_options or creator_options save disk; downloads saved there stopped"
     alerts.failing(alerts.DISK_FULL, message)
 
 
@@ -112,7 +115,7 @@ def check_free_size(folder=None):
 
 def check_every_disk():
     """True when every disk downloads are saved on is above the limit:
-    save_location's and each type_options one's (the livestream ones aren't
+    save_location's and each type_options and creator_options one's (the livestream ones aren't
     checked: recordings don't stop at the limit). What a disk-full alert
     waits for before it's announced as over."""
     import ofscraper.classes.placeholder as placeholder

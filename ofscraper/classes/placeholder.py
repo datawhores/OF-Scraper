@@ -114,12 +114,38 @@ def default_media_root(save_location=None, dir_format=None, file_format=None, *,
     return pathlib.Path(base)
 
 
-def _type_settings(type_keys):
-    """The type_options values for these types (names matched as
-    naming_check.type_name compares them); when two types set a value, the
-    first type's wins."""
-    by_name = {type_name(name): section for name, section in data.get_type_options().items()}
+def creator_keys(ele):
+    """What a post's or media file's creator_options entry is looked up by:
+    the creator's id, which stays when they rename, then their username"""
+    return (getattr(ele, "model_id", None), getattr(ele, "username", None))
+
+
+def creator_settings(creator):
+    """The creator_options values for this creator (creator_keys), names
+    matched without regard to case; an entry under the id wins over one
+    under the username."""
+    sections = data.get_creator_options()
     found = {}
+    for key in creator:
+        key = str(key or "").strip().lower()
+        for name, section in sections.items():
+            if key and name.strip().lower() == key:
+                for field, value in section.items():
+                    if value.strip():
+                        found.setdefault(field, value)
+    return found
+
+
+def _type_settings(type_keys, creator=()):
+    """The creator_options values for this creator, then the type_options
+    ones for these types (names matched as naming_check.type_name compares
+    them); when two types set a value, the first type's wins."""
+    found = creator_settings(creator)
+    if type_keys == LIVE_TYPE_KEYS:
+        # as file_options' formats, a creator's are for posts: a recording has
+        # no post, so {media_id} and the like can't be filled in
+        found = {k: v for k, v in found.items() if k == "save_location"}
+    by_name = {type_name(name): section for name, section in data.get_type_options().items()}
     for key in type_keys:
         for field, value in by_name.get(type_name(key), {}).items():
             if isinstance(value, str) and value.strip():
@@ -127,16 +153,20 @@ def _type_settings(type_keys):
     return found
 
 
-def type_save_location(type_keys):
-    """The save_location a type_options entry sets for these types, or None"""
-    raw = _type_settings(type_keys).get("save_location")
+def type_save_location(type_keys, creator=()):
+    """The save_location a creator_options or type_options entry sets for
+    this creator and these types, or None"""
+    raw = _type_settings(type_keys, creator).get("save_location")
     return common_paths.expand_config_path(raw) if raw else None
 
 
-def media_templates(type_keys, *, save_location=None, dir_format=None, file_format=None, site_name=None):
-    """(root, dir_format, file_format) for these types: type_options first,
-    then the values given, then file_options."""
-    found = _type_settings(type_keys)
+def media_templates(
+    type_keys, *, creator=(), save_location=None, dir_format=None, file_format=None, site_name=None
+):
+    """(root, dir_format, file_format) for this creator and these types:
+    creator_options first, then type_options, then the values given, then
+    file_options."""
+    found = _type_settings(type_keys, creator)
     dir_fmt = found.get("dir_format") or dir_format or data.get_dirformat()
     file_fmt = found.get("file_format") or file_format or data.get_fileformat()
     root = default_media_root(
@@ -152,14 +182,16 @@ def media_type_keys(ele):
 
 
 def media_roots():
-    """Every folder downloads are saved under: the save location's and each
-    type_options entry's but the livestream one."""
-    roots = [default_media_root()]
-    roots.extend(
-        media_templates((name,))[0] for name in used_type_options()
-        if type_name(name) not in LIVE_TYPE_KEYS
-    )
-    return list(dict.fromkeys(roots))
+    """Every folder downloads are saved under: the save location's, each
+    type_options entry's but the livestream one, and each creator_options
+    entry's (with each type's, which sets what the creator's leaves out)."""
+    types = [(), *(
+        (name,) for name in used_type_options() if type_name(name) not in LIVE_TYPE_KEYS
+    )]
+    creators = [(), *((name,) for name in data.get_creator_options())]
+    return list(dict.fromkeys(
+        media_templates(keys, creator=creator)[0] for creator in creators for keys in types
+    ))
 
 
 def _base_path_variables(save_location, site_name, *, include_account=True):
@@ -213,15 +245,17 @@ def live_recording_path(
     model_id=None,
     reserve_suffix="",
 ) -> pathlib.Path:
-    """A livestream's file: type_options.livestreams, then live_options, then
+    """A livestream's file, under the creator's creator_options save_location
+    if set: type_options.livestreams, then live_options, then
     ``{sitename}/{model_username}/Livestreams/{model_username}_{date}_live``
     under the save location. A template that can't be filled in (an unknown
     placeholder) falls back to the default names, in the same save
     location, with a warning, so the stream is still recorded."""
     context = dict(username=username, started_at=started_at, site_name=site_name,
                    model_id=model_id, ext=ext)
+    creator = (model_id, username)
     try:
-        path = _live_path(*live_templates(save_location, site_name), **context)
+        path = _live_path(*live_templates(save_location, site_name, creator), **context)
     except (KeyError, AttributeError, IndexError, TypeError, ValueError) as E:
         log.warning(
             f"The livestream folder or file name template can't be filled in ({E!r}),"
@@ -229,7 +263,7 @@ def live_recording_path(
         )
         # the default names, but still the save location the settings choose
         default = media_templates(
-            (), save_location=live_save_location(save_location), dir_format=DEFAULT_LIVE_DIR_FORMAT,
+            (), save_location=live_save_location(save_location, creator), dir_format=DEFAULT_LIVE_DIR_FORMAT,
             file_format=DEFAULT_LIVE_FILE_FORMAT, site_name=site_name,
         )
         path = _live_path(*default, **context)
@@ -265,22 +299,23 @@ def fit_with_suffix(base, suffix, started_at):
     return fitted.with_name(fitted.name.removesuffix(suffix))
 
 
-def live_save_location(save_location=None):
-    """Where livestreams are saved: type_options.livestreams, then
-    live_options, then ``save_location``"""
+def live_save_location(save_location=None, creator=()):
+    """Where livestreams are saved: the creator's creator_options entry, then
+    type_options.livestreams, then live_options, then ``save_location``"""
     chosen = (
-        type_save_location(LIVE_TYPE_KEYS)
+        type_save_location(LIVE_TYPE_KEYS, creator)
         or data.get_live_save_location()
         or save_location
     )
     return common_paths.expand_config_path(chosen) if chosen else chosen
 
 
-def live_templates(save_location=None, site_name=None):
+def live_templates(save_location=None, site_name=None, creator=()):
     """(root, dir_format, file_format) livestreams are saved with"""
     return media_templates(
         LIVE_TYPE_KEYS,
-        save_location=live_save_location(save_location),
+        creator=creator,
+        save_location=live_save_location(save_location, creator),
         dir_format=data.get_live_dirformat() or DEFAULT_LIVE_DIR_FORMAT,
         file_format=data.get_live_fileformat() or DEFAULT_LIVE_FILE_FORMAT,
         site_name=site_name,
@@ -373,7 +408,7 @@ class basePlaceholder:
     def templates(self):
         """(root, dir_format, file_format) for this item, worked out once"""
         if getattr(self, "_templates", None) is None:
-            self._templates = media_templates(self.type_keys())
+            self._templates = media_templates(self.type_keys(), creator=creator_keys(self._ele))
         return self._templates
 
 

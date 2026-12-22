@@ -168,13 +168,13 @@ def row_target(row, root=None, dir_format=None) -> Target:
 
 
 def type_templates(row):
-    """(root, dir_format) a type_options entry sets for the row, looked up by
-    the keys its download uses (placeholder.media_type_keys, which the check
-    command stores on the row: an archived post's folder is the archived
-    one), or (None, None) when none is set"""
+    """(root, dir_format) a type_options or creator_options entry sets for the
+    row, looked up by the keys its download uses (placeholder.media_type_keys
+    and creator_keys, which the check command stores on the row: an archived
+    post's folder is the archived one), or (None, None) when none is set"""
     import ofscraper.utils.config.data as data
 
-    if not data.get_type_options():
+    if not data.get_type_options() and not data.get_creator_options():
         return None, None
     from ofscraper.classes.placeholder import media_templates
 
@@ -185,7 +185,8 @@ def type_templates(row):
 
         area = row.get("responsetype")
         keys = (area, responsetype_folder(area) if area else None, row.get("mediatype"))
-    root, dir_format, _ = media_templates(tuple(keys))
+    creator = row.get("creator_keys") or (row.get("username"),)
+    root, dir_format, _ = media_templates(tuple(keys), creator=tuple(creator))
     return root, dir_format
 
 

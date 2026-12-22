@@ -146,7 +146,8 @@ def template_problem(template, known, effect=DOWNLOAD_EFFECT):
 def templates():
     """(setting, template, placeholders it can use, what happens when it
     can't be filled in) for every folder and file name template: the
-    file_options ones, the live_options ones and each type_options one set"""
+    file_options ones, the live_options ones and each type_options and
+    creator_options one set"""
     import ofscraper.utils.config.data as data
 
     out = [
@@ -163,6 +164,10 @@ def templates():
                     f"type_options.{name}.{key}", section[key],
                     LIVE_PLACEHOLDERS if live else known, LIVE_EFFECT if live else DOWNLOAD_EFFECT,
                 ))
+    for name, section in data.get_creator_options().items():
+        for key, known in (("dir_format", DIR_PLACEHOLDERS), ("file_format", FILE_PLACEHOLDERS)):
+            if section.get(key):
+                out.append((f"creator_options.{name}.{key}", section[key], known, DOWNLOAD_EFFECT))
     return out
 
 

@@ -30,6 +30,7 @@ def get_current_config_schema(config: dict = None) -> dict:
             "file_format": data.get_live_fileformat(config=config),
         },
         "type_options": data.get_type_options(config=config),
+        "creator_options": data.get_creator_options(config=config),
         "download_options": {
             "filter": data.get_filter(config=config),
             "auto_resume": data.get_part_file_clean(config=config),

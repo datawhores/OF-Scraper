@@ -202,14 +202,18 @@ def log_notes():
         log.warning(_notes.pop(0))
 
 
+# sections whose settings are in named entries: a type, or a creator
+ENTRY_SECTIONS = ("type_options.", "creator_options.")
+
+
 def _leaves(config, prefix=""):
     """{"key", "section.key" or "type_options.type.key": value} for a
-    config's settings. Only sections and type_options entries are opened: a
-    setting that holds an object by mistake stays one value."""
+    config's settings. Only sections and the entries of ENTRY_SECTIONS are
+    opened: a setting that holds an object by mistake stays one value."""
     out = {}
     for key, value in config.items():
         # an empty section is kept, so one nothing reads is named too
-        if isinstance(value, dict) and value and prefix in ("", "type_options."):
+        if isinstance(value, dict) and value and prefix in ("", *ENTRY_SECTIONS):
             out.update(_leaves(value, f"{prefix}{key}."))
         else:
             out[f"{prefix}{key}"] = value
@@ -224,6 +228,11 @@ def rewrite_notes(old, new, defaults, reads):
     """
     notes = []
     new_leaves, default_leaves = _leaves(new), _leaves(defaults)
+    # not told by its dots: a username can have some
+    entries = {
+        f"{section}{name}" for section in ENTRY_SECTIONS
+        if isinstance(old.get(section[:-1]), dict) for name in old[section[:-1]]
+    }
     for path, value in _leaves(old).items():
         # has its own warning, without the address (it holds a password)
         if path in DATABASE_URL_PATHS:
@@ -235,12 +244,12 @@ def rewrite_notes(old, new, defaults, reads):
                 f'config.json: "{path}" should hold settings but holds'
                 f" {_json_type(value)}, so its settings were reset to the defaults"
             )
-        elif path not in new_leaves and path.startswith("type_options.") and path.count(".") == 1:
+        elif path not in new_leaves and path in entries:
             notes.append(
                 f'config.json: "{path}" should hold settings (save_location, dir_format,'
                 f" file_format) but holds {_json_type(value)}, so it was removed"
             )
-        elif path not in new_leaves and path.startswith("type_options.") and path in reads:
+        elif path not in new_leaves and path.startswith(ENTRY_SECTIONS) and path in reads:
             notes.append(
                 f'config.json: "{path}" should be text but holds {_json_type(value)},'
                 " so it was removed"

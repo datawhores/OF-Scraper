@@ -249,7 +249,7 @@ def setDirectoriesDate(log=None):
     # resolved the same way as dirSet so is_relative_to compares like with like
     # (resolve() can turn a mapped drive letter into a UNC path)
     # every save location: save_location and the live_options and
-    # type_options ones; a folder is dated up to the one it's under
+    # type_options and creator_options ones; a folder is dated up to the one it's under
     roots = [_resolve(root) for root in common_paths.get_save_locations().values()]
     log.debug(f"Original DirSet {list(common_globals.dirSet)}")
     log.debug(f"roots {roots}")

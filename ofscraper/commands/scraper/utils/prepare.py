@@ -31,7 +31,7 @@ def prepare(menu=False):
 def check_uniquename():
     """True when every file name template in use (file_options and each
     type_options entry but the livestream one, whose names hold the start
-    time) makes names that tell files apart"""
+    time, and each creator_options one) makes names that tell files apart"""
     from ofscraper.utils.config import naming_check
 
     unique = re.compile("text|filename|post_id|postid|media_id|mediaid|custom")

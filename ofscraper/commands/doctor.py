@@ -734,13 +734,19 @@ def check_folders(config, report, folder=None):
         config_path=folder.parent if folder is not None else None,
         profile=folder.name if folder is not None else None,
     )
-    # the save location, then each live_options or type_options one, named
-    # by its section: "save folder (type_options.videos)"
-    saves = {
-        "" if setting == "file_options.save_location" else f" ({setting.rsplit('.', 1)[0]})":
-            pathlib.Path(path)
-        for setting, path in common_paths.get_save_locations(_config(config), **ctx).items()
-    }
+    # the save location, then each live_options, type_options or
+    # creator_options one, named by its section: "save folder
+    # (type_options.videos)". A creator's is numbered: people post this report
+    saves = {}
+    creators = 0
+    for setting, path in common_paths.get_save_locations(_config(config), **ctx).items():
+        which = f" ({setting.rsplit('.', 1)[0]})"
+        if setting == "file_options.save_location":
+            which = ""
+        elif setting.startswith("creator_options."):
+            creators += 1
+            which = f" (creator_options #{creators})"
+        saves[which] = pathlib.Path(path)
     for which, save in saves.items():
         _check_save(report, f"save folder{which}", save)
     temp = _get(data.get_TempDir, config)
