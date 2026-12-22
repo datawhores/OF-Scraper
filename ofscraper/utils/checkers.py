@@ -4,6 +4,7 @@ import ofscraper.data.api.init as init
 import ofscraper.sites as sites
 import ofscraper.utils.auth.file as auth_file
 import ofscraper.utils.auth.make as make
+import ofscraper.utils.console as console
 import ofscraper.utils.interactive as interactive
 import ofscraper.utils.settings as settings
 
@@ -125,6 +126,11 @@ def check_auth(include_main_menu=False):
                 if sites.is_fansly():
                     fansly_auth.make_auth()
                     continue
+                console.get_other_console().print(
+                    "\n[bold red]OnlyFans didn't accept the saved login[/bold red]\n"
+                    "It may have expired, or part of it may be wrong. Log in again below.\n",
+                    style="yellow",
+                )
                 _, choice = make.make_auth(
                     auth=auth_file.read_auth(), include_main_menu=include_main_menu
                 )

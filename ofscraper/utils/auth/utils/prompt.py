@@ -76,16 +76,18 @@ def browser_window_login(name):
     path = browser_login.installed().get(name)
     out = console.get_other_console()
     out.print(
-        f"Log in to OnlyFans in the {name} window that opens. "
-        "Finish any age or ID check it asks for too. Once you see your feed, close the window"
-        + (" (on a Mac, quit the browser)." if name in browser_login.FIREFOX else "."),
+        f"\n[bold]Log in with {name}[/bold]\n"
+        "  1. Log in to OnlyFans in the window that opens.\n"
+        "  2. Finish any age or ID check it asks for.\n"
+        "  3. Once you see your feed, close the window. Then wait here: it can take up to 10 seconds.\n",
         style="yellow",
     )
     try:
         return browser_login.log_in(name, path)
     except (browser_login.LoginError, OSError) as e:
         out.print(
-            f"No login was read from {name}: {escape_text(e)}. Try again, or choose another auth method.",
+            f"\n[bold red]You're not logged in yet[/bold red]\n{escape_text(e)}\n"
+            "To try again, choose how to log in below.",
             style="yellow",
         )
         return None
