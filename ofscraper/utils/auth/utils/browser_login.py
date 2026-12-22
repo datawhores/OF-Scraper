@@ -299,10 +299,64 @@ def _doorway(seen: list):
             thread.join()
 
 
+# Whether any of the given processes has a window, or asks them to quit. The strips
+# and the 500x500 square that Firefox keeps after its last window aren't one
+WINDOWS = """
+ObjC.import("AppKit");
+function run([action, ...pids]) {
+  if (action === "quit") {
+    for (const pid of pids) $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid)).terminate;
+    return "";
+  }
+  const all = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionAll, 0)));
+  return String(all.some((w) => {
+    const { Width, Height } = w.kCGWindowBounds;
+    return pids.includes(String(w.kCGWindowOwnerPID)) && w.kCGWindowLayer === 0
+      && Height >= 100 && !(Width === 500 && Height === 500);
+  }));
+}
+"""
+
+
+def _windows(action, profile) -> str:
+    pids = [str(p.pid) for p in _using(profile)]
+    return subprocess.Popen(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", WINDOWS, action, *pids],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8",
+    ).communicate()[0].strip()
+
+
+@contextlib.contextmanager
+def _quit_when_closed(profile):
+    """On a Mac a browser keeps running after its last window is closed, so
+    ask this one to quit then. Its cookies are saved as it quits."""
+    done = threading.Event()
+
+    def watch():
+        opened, gone = False, 0
+        while gone < 2:
+            if done.wait(1):
+                return
+            now = _windows("look", profile)
+            opened = opened or now == "true"
+            gone = gone + 1 if opened and now == "false" else 0
+        _windows("quit", profile)
+
+    thread = threading.Thread(target=watch, daemon=True)
+    if sys.platform == "darwin":
+        thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        if thread.is_alive():
+            thread.join()
+
+
 def _firefox(path, profile: pathlib.Path):
     (profile / "user.js").write_text(FIREFOX_PREFS, encoding="utf-8")
     seen = []
-    with _doorway(seen) as address:
+    with _doorway(seen) as address, _quit_when_closed(profile):
         subprocess.run(
             [path, "-new-instance", "-profile", str(profile), address],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,

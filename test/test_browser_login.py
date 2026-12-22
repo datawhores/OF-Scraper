@@ -14,6 +14,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 from types import SimpleNamespace
 
@@ -234,6 +235,50 @@ def test_a_firefox_that_restarts_itself_is_read_when_the_new_one_closes(monkeypa
             browser_login.log_in("Firefox", "firefox")
     finally:
         children[0].wait()
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(
+    sys.platform != "darwin" or "Firefox" not in browser_login.installed(),
+    reason="opens a real Firefox, on a Mac",
+)
+def test_firefox_quits_on_a_mac_once_its_window_is_closed(monkeypatch):
+    """There, closing the last window leaves the program running."""
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<h1>made-up feed</h1><script>setTimeout(() => window.close(), 6000)</script>")
+
+        def log_message(self, *args):
+            pass
+
+    prefs = browser_login.FIREFOX_PREFS + 'user_pref("dom.allow_scripts_to_close_windows", true);\n'
+    monkeypatch.setattr(browser_login, "FIREFOX_PREFS", prefs)
+    monkeypatch.setattr(browser_login, "_firefox_cookies", lambda profile: COOKIES)
+    monkeypatch.setattr(browser_login, "_firefox_token", lambda profile: TOKEN)
+    # so that a Firefox that stays open fails the test and doesn't hang it
+    profiles, make_profile = [], browser_login.tempfile.mkdtemp
+    monkeypatch.setattr(
+        browser_login.tempfile, "mkdtemp", lambda **kw: profiles.append(make_profile(**kw)) or profiles[0]
+    )
+    left_open = threading.Event()
+    end = threading.Timer(25, lambda: (left_open.set(), [p.terminate() for p in browser_login._using(profiles[0])]))
+    end.start()
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setattr(browser_login, "SITE", f"http://127.0.0.1:{server.server_port}/")
+        started = time.monotonic()
+        try:
+            login = browser_login.log_in("Firefox", browser_login.installed()["Firefox"])
+        finally:
+            end.cancel()
+            server.shutdown()
+    assert not left_open.is_set(), "Firefox was still running"
+    assert time.monotonic() - started > 6, "it quit before its window was closed"
+    assert "Firefox/" in login["user_agent"]
 
 
 @pytest.mark.parametrize("holds", [2, None])
