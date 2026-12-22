@@ -264,13 +264,9 @@ class DBManager:
         return changed
 
     def get_max_post(self):
-        medias = self.media
-        medias = (
-            medias[: settings.get_settings().max_post_count]
-            if settings.get_settings().max_post_count
-            else medias
-        )
-        self.media = medias
+        cap = settings.get_settings().max_post_count
+        if cap is not None and cap > 0:
+            self.media = self.media[:cap]
 
     def sort_media(self):
         medias = self.media
