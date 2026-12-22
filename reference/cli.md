@@ -49,6 +49,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | [`creator_names`](#creator_names-separate-entry-point) (argparse) | List and record the usernames each creator account has had. |
 | [`doctor`](#doctor-separate-entry-point) (argparse) | Check the setup without running a scrape. |
 | [`health`](#health-separate-entry-point) (argparse) | Check whether an unattended daemon is healthy from its status file. |
+| [`import_ofdl`](#import_ofdl-separate-entry-point) (argparse) | Copy OF-DL's download history into the scraper's databases, offline. |
 | [`move_creator_files`](#move_creator_files-separate-entry-point) (argparse) | Move a creator's downloaded files to match new path settings and update recorded paths. |
 | [`postgres_export`](#postgres_export-separate-entry-point) (argparse) | Export creators from PostgreSQL back to per-creator `user_data.db` files. |
 | [`postgres_import`](#postgres_import-separate-entry-point) (argparse) | Import per-creator `user_data.db` files into PostgreSQL. |
@@ -171,6 +172,24 @@ Run `ofscraper health [STATUS_FILE] [--max-quiet MINUTES]` (or `python -m ofscra
 
 - `STATUS_FILE`: Path to the status JSON file (default: OFSC_STATUS_FILE, or of status.json in the config folder and in the main profile's folder, a running daemon's, then the newer one).
 - `--max-quiet`: Minutes, above 0, before a quiet running daemon or overdue idle daemon counts as unhealthy (default: 60).
+
+### `import_ofdl` (separate entry point)
+
+`ofscraper import_ofdl FOLDER [--apply] [--data-dir DIR] [--id USERNAME ID] [--path-map RECORDED=HERE]` (or `python -m ofscraper.commands.import_ofdl`). Offline tool using argparse (see `IMPORTING_OFDL.md`). Reads every `<username>/Metadata/user_data.db` in OF-DL's folder and adds its rows (`medias`, `posts`, `messages`, `stories`, `others`, `products`, and `profiles` for a new creator) to the scraper's `<data-dir>/<model_id>/user_data.db`, making that file if the creator has none. OF-DL's files are only read. Without `--apply`, prints a JSON report and changes nothing.
+
+- **Creators:** matched by account ID, from OF-DL's `users.db` and the database's own `profiles`, or `--id`. One with no ID, or with two that disagree, is listed under `skipped`.
+- **Downloaded:** a media is marked downloaded only when its file is on disk with the recorded name and size, and the file isn't recorded for another media. Its place is recorded as it is; `rename_to_format` moves the files into the scraper's layout. Media the scraper has already downloaded keep their record.
+- **Existing rows** are kept as they are. `api_type` `Posts` becomes `Timeline`, and dates are read as UTC.
+- **Writing:** each existing database is copied to its `backup` folder, then changed in one transaction; a new one gets its name only when it's complete.
+- **PostgreSQL:** not supported; with `OFSC_DATABASE_URL` set, a warning says the files are changed and not PostgreSQL.
+
+Run `ofscraper import_ofdl FOLDER [OPTIONS]` (or `python -m ofscraper.commands.import_ofdl FOLDER [OPTIONS]`).
+
+- `FOLDER`: OF-DL's folder: the one that holds __user_data__
+- `--apply`: write the rows; without it, only report
+- `--data-dir`: the scraper's folder of user_data.db files (default: the main profile's .data folder)
+- `--id`: the account id of a creator OF-DL recorded none for; repeatable
+- `--path-map`: read a recorded path prefix as another, for files moved since; repeatable
 
 ### `move_creator_files` (separate entry point)
 

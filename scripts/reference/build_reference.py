@@ -529,6 +529,10 @@ SEPARATE_COMMANDS = {
         "[STATUS_FILE] [--max-quiet MINUTES]",
         "Check whether an unattended daemon is healthy from its status file.",
     ),
+    "import_ofdl": (
+        "FOLDER [OPTIONS]",
+        "Copy OF-DL's download history into the scraper's databases, offline.",
+    ),
     "move_creator_files": (
         "(DATABASE | --postgres --creator NAME) [OPTIONS]",
         "Move a creator's downloaded files to match new path settings and update recorded paths.",

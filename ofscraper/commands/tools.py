@@ -55,6 +55,12 @@ def _rename_to_format():
     return mod.main
 
 
+def _import_ofdl():
+    import ofscraper.commands.import_ofdl as mod
+
+    return mod.main
+
+
 def _doctor():
     import ofscraper.commands.doctor as mod
 
@@ -99,6 +105,10 @@ TOOLS = {
     "rename_to_format": (
         _rename_to_format,
         "Rename a creator's downloaded files to the current file_format and dir_format",
+    ),
+    "import_ofdl": (
+        _import_ofdl,
+        "Import the download history of OF-DL, which has been discontinued",
     ),
     "doctor": (
         _doctor,
