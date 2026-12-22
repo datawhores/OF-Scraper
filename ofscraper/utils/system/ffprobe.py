@@ -85,7 +85,8 @@ def get_media_duration(file_path):
 
 def verify_media_integrity(file_path, expected_duration_seconds=None):
     """
-    Returns True if the media is healthy and within 3 seconds of expected length.
+    Returns True if the media is healthy and within INTEGRITY_TOLERANCE seconds
+    (3 by default) of expected length.
     This protects against API rounding errors and FFmpeg muxing padding.
     """
     actual_duration = get_media_duration(file_path)
@@ -95,18 +96,20 @@ def verify_media_integrity(file_path, expected_duration_seconds=None):
         log.warning(f"File is corrupted or not a valid media file: {file_path}")
         return False
 
+    limit = max(env.getattr("INTEGRITY_TOLERANCE"), 0)
+
     # 2. Precision Duration Check
     if expected_duration_seconds:
         # Use abs() to handle cases where the file is slightly longer OR shorter
         diff = abs(expected_duration_seconds - actual_duration)
 
-        # 3.0s allows for worst-case API rounding plus FFmpeg audio padding,
+        # the default, 3.0s, allows for worst-case API rounding plus FFmpeg audio padding,
         # while still catching actually dropped DASH segments (usually 3-4s each).
-        if diff > 3.0:
+        if diff > limit:
             log.debug(
                 f"Integrity Check Failed: {pathlib.Path(file_path).name}\n"
                 f"Expected: {expected_duration_seconds}s | Actual: {actual_duration:.2f}s "
-                f"| Diff: {diff:.2f}s (Limit: 3.0s)"
+                f"| Diff: {diff:.2f}s (Limit: {limit}s)"
             )
             return False
 
@@ -119,7 +122,7 @@ def verify_media_integrity(file_path, expected_duration_seconds=None):
     log.debug(
         f"Integrity Check Succeed: {pathlib.Path(file_path).name}\n"
         f"Expected: {expected_duration_seconds}s | Actual: {actual_duration:.2f}s "
-        f"| Diff: {diff_text} (Limit: 3.0s)"
+        f"| Diff: {diff_text} (Limit: {limit}s)"
     )
 
     return True

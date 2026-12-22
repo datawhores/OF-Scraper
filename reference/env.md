@@ -80,8 +80,15 @@ Defined in `ofscraper/utils/of_env/values/action/download.py`.
 |---|---|
 | <a id="api_force_key"></a>`API_FORCE_KEY` | **Default:** `False`. Adds the `FORCED_NEW` action to OnlyFans API, download and metadata requests. Currently has no effect: request signing ignores that action. |
 | <a id="verify_all_integrity"></a>`OFSC_VERIFY_ALL_INTEGRITY`<br>Key: `VERIFY_ALL_INTEGRITY` | **Default:** `False`. Default for `download_options.verify_all_integrity` (checks non-DRM video/audio downloads and Fansly streams with `ffprobe`). |
+| <a id="integrity_tolerance"></a>`OFSC_INTEGRITY_TOLERANCE`<br>Key: `INTEGRITY_TOLERANCE` | **Default:** `3.0`. How many seconds a downloaded video or audio file's length may differ from the length the site reports before the file counts as incomplete. [Details](#integrity_tolerance-details). |
 | <a id="photo_preview_fallback"></a>`OFSC_PHOTO_PREVIEW_FALLBACK`<br>Key: `PHOTO_PREVIEW_FALLBACK` | **Default:** `True`. Default for `download_options.photo_preview_fallback` (saves OnlyFans' smaller preview of a photo whose full-size file is empty). |
 | <a id="nfo"></a>`OFSC_NFO`<br>Key: `NFO` | **Default:** `False`. Default for `download_options.nfo` (writes an .nfo file next to each downloaded video, for Jellyfin, Kodi and Emby). |
+
+##### `INTEGRITY_TOLERANCE` details
+
+**Environment variable:** `OFSC_INTEGRITY_TOLERANCE` · **Default:** `3.0`
+
+How many seconds a downloaded video or audio file's length may differ from the length the site reports before the file counts as incomplete. Used by every check of the length: DRM downloads always, other files with `download_options.verify_all_integrity`. A negative value counts as 0.
 
 ### Likes
 
