@@ -449,3 +449,10 @@ def test_a_download_can_finish_after_its_table_closed(monkeypatch, tmp_path):
 
     row = next(r for r in closed.table_data if r["index"] == 2)
     assert (row["download_cart"], row["downloaded"]) == ("[downloaded]", True)
+
+
+def test_the_menu_table_ignores_the_main_menus_media_sort(session):
+    session.args.mediasort, session.args.media_desc = "date", True
+    args = check_menu.check_args(session.args, "post_check", CREATORS)
+    # "date" orders downloads; it isn't a table column
+    assert (args.mediasort, args.media_desc) == (None, False)

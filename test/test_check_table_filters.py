@@ -203,6 +203,60 @@ def test_response_filter_lists_every_type_checked_in_order():
     _drive([_row(1)], steps)
 
 
+def test_check_sort_options_set_initial_view(table_env, monkeypatch):
+    from ofscraper.utils.args.parse.commands.post import post_check
+
+    params, _ = post_check.main(
+        args=["--url", "a_creator", "--media-sort", "price", "--media-desc"],
+        standalone_mode=False,
+        prog_name="post_check",
+    )
+    monkeypatch.setattr(table_app.settings, "get_settings", lambda: _Settings(**params))
+
+    async def steps(app, pilot):
+        assert (app.media_sort.key, app.media_sort.reverse) == ("price", True)
+        assert [row.key.value for row in app.table.ordered_rows] == ["2", "1"]
+        assert app.table.columns["price"].label.plain.strip() == "Price ▼"
+
+        app.query_one("#clear_filters").press()
+        await pilot.pause()
+        assert [row.key.value for row in app.table.ordered_rows] == ["1", "2"]
+        assert app.table.columns["number"].label.plain.strip() == "Number ▲"
+        assert app.table.columns["price"].label.plain.strip() == "Price"
+
+    _drive([_row(1, price="1.00"), _row(2, price="2.00")], steps)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"mediasort": "date"},  # the main menu's --media-sort
+        {"db_sort": "posted_at"},  # not a table column
+    ],
+)
+def test_an_unknown_sort_key_falls_back_to_number(table_env, monkeypatch, options):
+    monkeypatch.setattr(table_app.settings, "get_settings", lambda: _Settings(**options))
+
+    async def steps(app, pilot):
+        assert app.media_sort.key == "number"
+        assert [row.key.value for row in app.table.ordered_rows] == ["1", "2"]
+
+    _drive([_row(1), _row(2)], steps)
+
+
+def test_clearing_filters_keeps_the_cart_table(table_env):
+    async def steps(app, pilot):
+        app.action_select_all_filtered()
+        app.update_cart_table()
+        cart = app.query_one("#cart_data_table")
+        assert cart.row_count == 2
+        app.query_one("#clear_filters").press()
+        await pilot.pause()
+        assert cart.row_count == 2
+
+    _drive([_row(1), _row(2)], steps)
+
+
 @pytest.mark.usefixtures("table_env")
 def test_length_filter_includes_bounds():
     cases = [
