@@ -167,12 +167,11 @@ def media_templates(
     creator_options first, then type_options, then the values given, then
     file_options."""
     found = _type_settings(type_keys, creator)
+    raw = found.get("save_location")
+    save_location = common_paths.expand_config_path(raw) if raw else save_location
     dir_fmt = found.get("dir_format") or dir_format or data.get_dirformat()
     file_fmt = found.get("file_format") or file_format or data.get_fileformat()
-    root = default_media_root(
-        found.get("save_location") or save_location, dir_fmt, file_fmt, site_name=site_name
-    )
-    return root, dir_fmt, file_fmt
+    return default_media_root(save_location, dir_fmt, file_fmt, site_name=site_name), dir_fmt, file_fmt
 
 
 def media_type_keys(ele):

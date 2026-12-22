@@ -174,3 +174,23 @@ def test_rewriting_the_config_keeps_entries_and_names_what_it_drops(monkeypatch,
     assert '"creator_options.c.d" should hold settings' in notes[0]
     assert '"creator_options.e.dir_format" should be text but holds a number' in notes[1]
     assert '"creator_options.e.dirformat" isn\'t read' in notes[2]
+
+
+@pytest.mark.parametrize("section, name", [("creator_options", NAME), ("type_options", "images")])
+def test_a_save_location_may_use_the_home_folder_and_placeholders(config, tmp_path, monkeypatch, section, name):
+    """As file_options.save_location may: these were folders really called "~" and "{save_location}"."""
+    for variable in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(variable, str(tmp_path / "home"))
+    config[section] = {name: {"save_location": "~/own"}}
+    assert _path(_media()) == tmp_path / "home" / "own" / NAME / "101.jpg"
+    assert tmp_path / "home" / "own" in placeholder.media_roots()
+    config[section] = {name: {"save_location": "{save_location}/own"}}
+    assert _path(_media()) == tmp_path / "downloads" / "own" / NAME / "101.jpg"
+
+
+def test_a_creators_recordings_may_use_the_home_folder_too(config, tmp_path, monkeypatch):
+    for variable in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(variable, str(tmp_path / "home"))
+    config["creator_options"] = {NAME: {"save_location": "~/own"}}
+    path = placeholder.live_recording_path(None, NAME, WHEN, site_name="OnlyFans", ext="mkv", model_id=ID)
+    assert path.is_relative_to(tmp_path / "home" / "own")
