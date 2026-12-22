@@ -150,3 +150,34 @@ def test_sort_falls_back_to_name(monkeypatch, key):
     models = [SimpleNamespace(name="b"), SimpleNamespace(name="a")]
     _patch_settings(monkeypatch, sort=key, desc=False)
     assert _names(sort.sort_models_helper(models)) == ["a", "b"]
+
+
+@pytest.mark.parametrize("field", ["subscribed", "expired"])
+@pytest.mark.parametrize("bound", ["before", "after"])
+def test_date_bounds_exclude_only_unknown_dates(monkeypatch, field, bound):
+    import arrow
+
+    from ofscraper.filters.models.date import dateFilters
+
+    known = Model({"id": 1, "subscribedByData": {
+        "subscribeAt": "2023-01-01", "expiredAt": "2023-12-31"
+    }})
+    unknown = Model({"id": 2})
+    _patch_settings(monkeypatch)
+    assert dateFilters([known, unknown]) == [known, unknown]
+    cutoff = arrow.get("2022" if bound == "after" else "2024")
+    _patch_settings(monkeypatch, **{f"{field}_{bound}": cutoff})
+    assert dateFilters([known, unknown]) == [known]
+
+
+@pytest.mark.parametrize("bound, kept", [("before", 1), ("after", 2)])
+def test_a_hidden_last_seen_counts_as_now(monkeypatch, bound, kept):
+    import arrow
+
+    from ofscraper.filters.models.date import dateFilters
+
+    known = Model({"id": 1, "lastSeen": "2023-06-01T00:00:00+00:00"})
+    unknown = Model({"id": 2})
+    cutoff = arrow.get("2022" if bound == "after" else "2024")
+    _patch_settings(monkeypatch, **{f"last_seen_{bound}": cutoff})
+    assert dateFilters([known, unknown]) == [known, unknown][:kept]
