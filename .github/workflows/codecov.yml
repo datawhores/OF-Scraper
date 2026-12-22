@@ -20,6 +20,12 @@ on:
       - 'LICENSE*'
       - '.github/ISSUE_TEMPLATE/**'
 
+# a newer commit on the same branch or PR replaces a run that's still going or
+# waiting for a runner
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest

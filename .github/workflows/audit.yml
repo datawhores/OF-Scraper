@@ -4,18 +4,14 @@ permissions:
 on:
   push:
     branches: main
-    # doc-only changes don't change the dependencies
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'media/**'
-      - 'LICENSE*'
-      - '.github/ISSUE_TEMPLATE/**'
+    # only a change to the dependencies or to this audit can change its result.
+    # Running it on every push queued more macOS jobs than GitHub had runners for
+    paths:
+      - 'uv.lock'
+      - 'pyproject.toml'
+      - '.github/workflows/audit.yml'
   pull_request:
     branches: main
-    # only a change to the dependencies or to this audit can change its result
-    # on a PR; main and the weekly run still audit everything else. Running it
-    # on every PR queued more macOS jobs than GitHub had runners for
     paths:
       - 'uv.lock'
       - 'pyproject.toml'
@@ -24,6 +20,12 @@ on:
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:
+
+# a newer commit on the same branch or PR replaces a run that's still going or
+# waiting for a runner
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   pip-audit:
