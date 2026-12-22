@@ -68,7 +68,7 @@ def emptyListValidator():
     def callable(x):
         return len(x) > 0
 
-    return validatorCallableHelper(callable, "You must select at least one")
+    return validatorCallableHelper(callable, "Nothing is selected: press Tab to select, then Enter")
 
 
 def cleanTextInput(x):

@@ -185,9 +185,10 @@ def test_validation_float_above_multiline_instruction(
             child.content for child in container.content.get_children()
             if isinstance(child, InstructionWindow)
         )
+        hint = f"{prompt_strings.SELECT_HINT}\n" if prompt_type == "fuzzy" else ""
         # Empty more_instruction adds no trailing newline or empty row.
         assert help_window.content.text() == [
-            ("class:long_instruction", instruction.upper()
+            ("class:long_instruction", hint + instruction.upper()
              + "\nESC: GO BACK (NO EFFECT AT TOP LEVEL)")
         ]
         assert help_window.wrap_lines()
@@ -207,8 +208,10 @@ def test_validation_float_above_multiline_instruction(
             monkeypatch.setattr(app, "_redraw", render)
             app._on_resize()
             assert help_window.render_info.window_height > old_height
-        assert help_window.render_info.window_height == rows
-        assert error_float.bottom == rows
+        # the hint wraps to three rows of 20 columns
+        height = rows + (3 if hint else 0)
+        assert help_window.render_info.window_height == height
+        assert error_float.bottom == height
         return "answer"
 
     prompt_class = (
