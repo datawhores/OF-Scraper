@@ -172,6 +172,18 @@ def test_length_filter_includes_bounds():
 # ----------------------------------------------------------------------
 
 
+def test_hidden_sidebar_does_not_block_other_tabs(table_env):
+    async def steps(app, pilot):
+        app.action_toggle_options_sidebar()
+        await pilot.pause()
+        assert await pilot.click("#post_tab")
+        await pilot.pause()
+        assert app.query_one(table_app.ContentSwitcher).current == "post_table_page"
+        assert app._active_page() == "post_table_page"
+
+    _drive([_row(1)], steps)
+
+
 def test_clear_filters_empties_the_username_box(table_env):
     async def steps(app, pilot):
         await pilot.press("ctrl+s")
