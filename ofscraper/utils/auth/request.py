@@ -34,6 +34,9 @@ last_check = None
 # the last fetch: the source that gave the rule (None if none did), and
 # (source, reason) for each that didn't, for `ofscraper doctor --online`
 last_attempt = {"used": None, "failed": []}
+# rules OnlyFans refused while another source's worked: not used again until
+# their source sends a different one
+rejected_rules = []
 
 # tried in order when the chosen source fails or gives an unusable rule:
 # all three gave a rule OnlyFans accepted in a live check on 2026-11-19,
@@ -161,7 +164,10 @@ def get_request_auth():
     auth = None
     for name in sources:
         try:
-            auth = _fetch_rule(name)
+            rule = _fetch_rule(name)
+            if rule in rejected_rules:
+                raise UnusableDynamicRule("OnlyFans refused this rule")
+            auth = rule
         except Exception as e:
             failures.append((name, e))
             continue
@@ -184,6 +190,52 @@ def get_request_auth():
     curr_auth = auth
     last_check = arrow.now()
     return auth
+
+
+def with_other_rules(check, refused):
+    """The login check's answer with the first other source's rule OnlyFans
+    accepts, or None when it refuses them all (or they're all the same rule):
+    then the rules aren't the problem, and the first one is used again.
+
+    ``check`` sends the login check; ``refused`` tells from its error whether
+    the rule may be the cause. Another error is raised, with the first rule
+    back in use."""
+    global curr_auth
+    first, source = curr_auth, last_attempt["used"]
+    if first is None:
+        return None
+    tried = []
+    answer = None
+    try:
+        while curr_auth is not None:
+            tried.append(curr_auth)
+            rejected_rules.append(curr_auth)
+            curr_auth = None
+            try:
+                get_request_auth()
+            except DynamicRuleUnavailable:
+                break
+            try:
+                answer = check()
+                break
+            except Exception as e:
+                if not refused(e):
+                    raise
+    finally:
+        if answer is None:
+            for rule in tried:
+                rejected_rules.remove(rule)
+            curr_auth = first
+            last_attempt["used"] = source
+    if answer is not None:
+        logging.getLogger("shared").warning(
+            f"OnlyFans refused the {source} dynamic rule, so the "
+            f"{last_attempt['used']} one is used. Your login is fine"
+            if answer.get("isAuth")
+            else f"OnlyFans refused the {source} dynamic rule, so the "
+            f"{last_attempt['used']} one is used"
+        )
+    return answer
 
 
 def get_request_auth_dynamic_rule_manual():
