@@ -42,10 +42,8 @@ def _make_auth_attempt(auth, browserSelect):
     elif browserSelect == "Enter Each Field Manually":
         console.print(
             """
-    You'll need to go to onlyfans.com and retrive/update header information
-    Go to https://github.com/datawhores/OF-Scraper and find the section named 'Getting Your Auth Info'
-    You only need to retrive the x-bc header,the user-agent
-    and cookie information",
+    You need the x-bc header, the user agent and the cookies your browser sends to onlyfans.com.
+    How to find them: https://cloakedkeys.gitbook.io/ofsc/setup/getting-started/auth
     """,
             style="yellow",
         )
@@ -65,12 +63,12 @@ def _make_auth_attempt(auth, browserSelect):
         newitem = re.sub("\n+", "", newitem)
         auth[key] = newitem
     authFile = common_paths.get_auth_file()
-    console.print(f"{escape_text(auth)}\nWriting to {escape_text(authFile)}", style="yellow")
     auth = auth_schema.auth_schema(auth)
     if not check_auth_warning(auth):
         return None
     with open(authFile, "w", encoding="utf-8") as f:
         f.write(json.dumps(auth, indent=4))
+    console.print(f"Your login is saved in {escape_text(authFile)}", style="yellow")
     import ofscraper.utils.auth.file as auth_file
     import ofscraper.utils.profiles.data as profile_data
 

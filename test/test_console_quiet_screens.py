@@ -46,7 +46,7 @@ def _auth_warning(monkeypatch):
     import ofscraper.utils.auth.utils.warning.warning as warning
 
     warning.authwarning("auth.json")
-    return "For an example of how your auth file should look"
+    return "Help with logging in"
 
 
 def _missing_auth_file(monkeypatch):
@@ -54,7 +54,7 @@ def _missing_auth_file(monkeypatch):
 
     monkeypatch.setattr(error.make, "make_auth", lambda **k: (None, "quit"))
     assert error.handle_auth_errors(FileNotFoundError()) == "quit"
-    return "You don't seem to have an `auth.json` file"
+    return "You haven't logged in yet"
 
 
 def _merge_needs_backup(monkeypatch):

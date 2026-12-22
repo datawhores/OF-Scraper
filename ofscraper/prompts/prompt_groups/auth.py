@@ -11,7 +11,6 @@ r"""
 
 """
 
-import sys
 from functools import partial
 
 from InquirerPy.base import Choice
@@ -123,9 +122,7 @@ def prompt_for_browser_auth(include_main_menu: bool = True) -> str:
         str: The user's selected choice.
 
     """
-    extraction_enabled_note = "\nNote: Browser Extractions only work with default browser profile\n\nHint: Select 'Enter Each Field Manually' to edit your current config\n"
-    extraction_disabled_note = "\nNote: To enable automatic extraction, install with Python 3.9 or greater\n\nHint: Select 'Enter Each Field Manually' to edit your current config\n"
-    msg = "Auth Menu: Select how to retrieve auth information"
+    msg = "How do you want to log in?"
 
     supported_browsers = [
         "Chrome", "Chromium", "Firefox", "Opera", "Opera GX",
@@ -137,23 +134,15 @@ def prompt_for_browser_auth(include_main_menu: bool = True) -> str:
 
     # --- Function Logic ---
     name = "browser"
-    choices = [
-        "Enter Each Field Manually",
-        "Paste From M-rcus' OnlyFans-Cookie-Helper",
-    ]
-
     windows = [f"{browser_login.CHOICE}{found}" for found in browser_login.installed()]
-    if windows:
-        choices.extend([Separator("-----------\nOpen a Browser Window"), *windows])
-
-    if sys.version_info >= (3, 9):
-        print(extraction_enabled_note)
-        choices.extend([
-            Separator("-----------\nBrowser Extractions"),
-            *supported_browsers,
-        ])
-    else:
-        print(extraction_disabled_note)
+    choices = [Separator("Open a browser window and log in there (easiest)"), *windows] if windows else []
+    others = ["Paste From M-rcus' OnlyFans-Cookie-Helper", "Enter Each Field Manually"]
+    choices.extend([
+        Separator("-----------\nCopy the login over, or edit the saved one"),
+        *others,
+        Separator("-----------\nRead the login from a browser you use (its default profile only)"),
+        *supported_browsers,
+    ])
 
     choices.append(Separator("-----------"))
     if include_main_menu:
@@ -166,7 +155,7 @@ def prompt_for_browser_auth(include_main_menu: bool = True) -> str:
                     "message": msg,
                     "name": name,
                     "choices": choices,
-                    "default": "Enter Each Field Manually",
+                    "default": (windows or others)[0],
                 }
             ]
         )

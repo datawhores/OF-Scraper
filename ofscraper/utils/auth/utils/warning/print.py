@@ -7,9 +7,17 @@ import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 
 
+def _shortened(value):
+    """Enough of a secret to compare it by, but not enough to log in with."""
+    value = str(value or "")
+    return f"{value[:3]}...{value[-3:]} ({len(value)} characters)" if len(value) > 12 else "*" * len(value)
+
+
 def print_auth_warning(auth=None):
-    auth = auth or auth_requests.auth_file.read_auth()
+    auth = dict(auth or auth_requests.auth_file.read_auth())
     auth.update({"app-token": of_env.getattr("APP_TOKEN")})
+    # people post screenshots of this when they ask for help
+    auth.update({key: _shortened(auth.get(key)) for key in ("sess", "x-bc")})
 
     console.get_console().print(
         textwrap.dedent(

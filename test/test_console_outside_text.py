@@ -160,5 +160,6 @@ def test_saving_files_to_line(monkeypatch, save, dirformat, filled):
 def test_auth_file_path_with_brackets(monkeypatch):
     con, buf = _console()
     monkeypatch.setattr(shared_console, "get_other_console", lambda: con)
+    monkeypatch.setattr(auth_warning.os.path, "exists", lambda path: True)
     auth_warning.authwarning("C:/cfg [/b]/auth.json")
     assert "C:/cfg [/b]/auth.json" in buf.getvalue()
