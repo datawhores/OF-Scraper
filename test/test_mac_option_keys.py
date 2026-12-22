@@ -1,7 +1,5 @@
 """Option on a Mac types a character, where Alt elsewhere sends Esc and the key (#152)."""
 
-import importlib
-import sys
 from contextlib import nullcontext
 from threading import Timer
 
@@ -52,14 +50,7 @@ def test_each_alt_key_works_both_ways(terminal, sent, key, character):
     assert answer == "one"
 
 
-@pytest.mark.parametrize("platform,name", [("darwin", "OPTION+"), ("linux", "ALT+"), ("win32", "ALT+")])
-def test_the_help_names_the_key_as_the_keyboard_does(monkeypatch, platform, name):
-    monkeypatch.setattr(sys, "platform", platform)
-    try:
-        strings = importlib.reload(prompt_strings)
-        for text in (strings.MODEL_SELECT, strings.KEY_BOARD, strings.PRICE_DETAILS, strings.MODEL_FUZZY):
-            assert name in text
-            assert ("ALT+" in text) is (name == "ALT+")
-    finally:
-        monkeypatch.undo()
-        importlib.reload(prompt_strings)
+def test_the_help_names_the_key_as_either_keyboard_does():
+    for text in (prompt_strings.MODEL_SELECT, prompt_strings.KEY_BOARD, prompt_strings.PRICE_DETAILS,
+                 prompt_strings.MODEL_FUZZY, prompt_strings.CONFIG_MENU):
+        assert "ALT/OPTION+" in text

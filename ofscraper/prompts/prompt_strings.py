@@ -1,7 +1,5 @@
-import sys
-
-# the key as the keyboard names it
-ALT = "OPTION" if sys.platform == "darwin" else "ALT"
+# both names: the keyboard can be a Mac's when the app runs elsewhere
+ALT = "ALT/OPTION"
 
 CHECKLISTINSTRUCTIONS = """
 &&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
