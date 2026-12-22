@@ -41,6 +41,7 @@ def wrapper(prompt_funct):
                 filter(
                     lambda x: len(x) > 0,
                     [
+                        key_hint(prompt_funct, kwargs),
                         inspect.cleandoc(
                             f"{kwargs.pop('option_instruction', '')}".upper()
                         ),
@@ -210,6 +211,17 @@ def get_default(funct, prompt):
         return prompt.value
     else:
         return prompt._session.default_buffer.text
+
+
+def key_hint(funct, kwargs):
+    """the keys to answer with, where Enter alone doesn't do it"""
+    if funct.__name__ == "multiline_input_prompt":
+        return prompt_strings.SUBMIT_HINT if kwargs.get("multiline") else ""
+    if funct.__name__ == "checkbox" or (
+        funct.__name__ == "getFuzzySelection" and kwargs.get("multiselect")
+    ):
+        return prompt_strings.SELECT_HINT
+    return ""
 
 
 def get_default_instructions(funct):

@@ -201,6 +201,9 @@ PRESS ENTER TO RETURN
 &&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
 """
 
+SELECT_HINT = "TAB: SELECT ||| CTRL+A: SELECT ALL ||| ENTER: CONTINUE"
+SUBMIT_HINT = "SPACE, THEN ENTER: SUBMIT ||| ENTER: NEW LINE"
+
 AUTH_MULTI = """
 &&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
 
