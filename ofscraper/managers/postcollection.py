@@ -274,7 +274,12 @@ class PostCollection:
     def times_media_id_found(self, id):
         return len(list(filter(lambda x: x.id == id, self.all_media)))
 
-    def find_media_item(self, id):
+    def find_media_item(self, id, post_id=None):
+        if post_id is not None:
+            return next(
+                (media for media in self.find_all_media_with_id(id) if media.post_id == post_id),
+                None,
+            )
         found = self.find_all_media_with_id(id)
         if len(found) > 0:
             return found[0]
