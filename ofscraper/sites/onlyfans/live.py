@@ -17,6 +17,9 @@ in a browser, was the one used until ``live_agora`` replaced it.
   to ``LIVE_INDIVIDUAL_MAX`` of them, as are chosen creators who aren't
   active subscriptions.
 - **Still live:** ``users/{username}/streams/active``.
+- **Sooner:** with ``--live-watch``, OnlyFans' own socket says when a stream
+  starts, and that creator is checked straight away (see ``live_start``). Its
+  push notification makes the watcher check too (see ``live_push``).
 
 Recordings go to
 ``{save_location}/OnlyFans/{username}/Livestreams/{username}_{YYYYMMDD_HHMMSS}_live.mp4``.
@@ -36,11 +39,19 @@ import ofscraper.utils.events as events
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
-from ofscraper.sites.onlyfans import live_agora, mark_read
+from ofscraper.sites.onlyfans import (
+    live_agora,
+    live_push,
+    live_start,
+    mark_read,
+    site_socket,
+)
 from ofscraper.utils import username_match
 from ofscraper.utils.live import runtime as shared
 
 log = logging.getLogger("shared")
+
+PUSH_FILE = "live_push.json"  # in the profile folder
 
 _TARGET_CACHE: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
     "_onlyfans_live_target_cache", default=None
@@ -110,8 +121,8 @@ def stream_is_active(payload):
 async def still_live(c, username):
     """True / False from OnlyFans; None when the check fails."""
     try:
-        async with c.requests_async(url=_stream_active_url(username)) as r:
-            if r.status == 404:
+        async with c.requests_async(url=_stream_active_url(username), is_answer=live_agora.is_over) as r:
+            if r.status in (403, 404):
                 return False
             if not (200 <= r.status < 300):
                 return None
@@ -124,7 +135,7 @@ async def still_live(c, username):
 async def active_stream(c, username) -> dict:
     """The creator's current stream as OnlyFans describes it; empty when it doesn't."""
     try:
-        async with c.requests_async(url=_stream_active_url(username)) as r:
+        async with c.requests_async(url=_stream_active_url(username), is_answer=live_agora.is_over) as r:
             data = await r.json_() if 200 <= r.status < 300 else None
             return data if isinstance(data, dict) else {}
     except Exception as e:
@@ -680,6 +691,17 @@ def recording_path(
     )
 
 
+def pushed(watcher):
+    """What a push does: the watcher checks who is live now."""
+
+    def check(said: dict):
+        # the names of what it holds, not what it says: that names a creator
+        log.debug(f"OnlyFans sent a push notification ({', '.join(sorted(map(str, said))) or 'unreadable'}); checking who is live")
+        watcher.request_poll()
+
+    return check
+
+
 def _session_proxy(c) -> str | None:
     return getattr(c, "proxy", None)
 
@@ -838,19 +860,44 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 excluded_usernames=opts["excluded"],
             )
             watcher_token = _WATCHER.set(watcher)
-            reading = None
-            if watch and opts["mark_read"]:
+            starts = live_start.StreamStarts(watcher, lambda uid: still_live(checks, uid))
+            tasks = []
+            watched = {}
+
+            def noted(state=None, site=None, targets=None, **_):
+                # the creators each check is about, for the muted-notifications note
+                if state == "targets" and site == "onlyfans" and targets is not None:
+                    watched.clear()
+                    watched.update({t["accountId"]: t["username"] for t in targets if t.get("accountId") is not None})
+
+            if watch:
                 import ofscraper.utils.auth.file as auth_file
 
-                reading = asyncio.create_task(
-                    mark_read.run(c, opts["mark_read"], auth_file.read_auth().get("user_agent"), _session_proxy(c))
-                )
+                handlers = {live_start.EVENT: starts.on_start}
+                if opts["mark_read"]:
+                    messages = asyncio.Queue()
+                    handlers[mark_read.EVENT] = messages.put_nowait
+                    tasks.append(asyncio.create_task(mark_read.run(c, opts["mark_read"], messages)))
+                tasks.append(asyncio.create_task(
+                    site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
+                ))
+                events.subscribe("live_poll", starts.on_poll)
+                events.subscribe("live_poll", noted)
+                tasks.append(asyncio.create_task(
+                    live_push.listen(c, common_paths.get_profile_path() / PUSH_FILE, pushed(watcher))
+                ))
+                tasks.append(asyncio.create_task(
+                    live_push.watch_muted(c, lambda: dict(watched), bool(watcher.include_following))
+                ))
             try:
                 await watcher.run(stop)
             finally:
-                if reading:
-                    reading.cancel()
-                    await asyncio.gather(reading, return_exceptions=True)
+                events.unsubscribe("live_poll", starts.on_poll)
+                events.unsubscribe("live_poll", noted)
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                await starts.close()
     finally:
         if watcher_token is not None:
             _WATCHER.reset(watcher_token)

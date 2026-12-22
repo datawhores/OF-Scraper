@@ -45,6 +45,8 @@ dependencies = [
   "win32-setctime~=1.2.1",
   "xxhash~=4.1.0",
   "pyyaml>=6.0.2",
+  # reads the push notifications OnlyFans encrypts (live alerts)
+  "http-ece>=1.2.1,<2",
   # joins OnlyFans livestreams (Agora WebRTC) to record them
   "aiortc>=1.14,<2",
   "av>=17",

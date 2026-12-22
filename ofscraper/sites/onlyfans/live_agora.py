@@ -56,8 +56,11 @@ CHOOSE_SERVER_HOSTS = (
 )
 EDGES_TO_TRY = 3
 
-# Chrome's payload types, which the web player offers
-OPUS_PT, VP8_PT, H264_BASELINE_PT, H264_HIGH_PT = 111, 96, 102, 108
+# The payload types each browser gives its formats: Opus, VP8, H.264 baseline and high.
+# Firefox has no H.264 high. It's still offered, under Chrome's number, so that a
+# stream in that format can be recorded.
+CHROME_FORMATS = (111, 96, 102, 108)
+FIREFOX_FORMATS = (109, 120, 126, 108)
 
 REQUEST_TIMEOUT = 10
 PING_SECONDS = 3
@@ -398,26 +401,27 @@ def answer_sdp(offer_sdp: str, server_ortc: dict) -> str:
 # ------------------------------------------------------------------ aiortc glue
 
 
-def _offer_codecs() -> dict:
-    """The codecs this viewer offers, with the payload types Chrome uses."""
+def _offer_codecs(user_agent: str) -> dict:
+    """The codecs this viewer offers, with the payload types its browser uses."""
     from aiortc.rtcrtpparameters import RTCRtcpFeedback, RTCRtpCodecParameters
 
+    opus, vp8, h264_baseline, h264_high = FIREFOX_FORMATS if "Firefox/" in user_agent else CHROME_FORMATS
     video_fb = [RTCRtcpFeedback(type="nack"), RTCRtcpFeedback(type="nack", parameter="pli")]
     h264 = {"level-asymmetry-allowed": 1, "packetization-mode": 1}
     return {
         "audio": [
             RTCRtpCodecParameters(
-                mimeType="audio/opus", clockRate=48000, channels=2, payloadType=OPUS_PT,
+                mimeType="audio/opus", clockRate=48000, channels=2, payloadType=opus,
                 rtcpFeedback=[RTCRtcpFeedback(type="nack")],
                 parameters={"minptime": 10, "useinbandfec": 1},
             )
         ],
         "video": [
-            RTCRtpCodecParameters(mimeType="video/VP8", clockRate=90000, payloadType=VP8_PT,
+            RTCRtpCodecParameters(mimeType="video/VP8", clockRate=90000, payloadType=vp8,
                                   rtcpFeedback=video_fb),
-            RTCRtpCodecParameters(mimeType="video/H264", clockRate=90000, payloadType=H264_BASELINE_PT,
+            RTCRtpCodecParameters(mimeType="video/H264", clockRate=90000, payloadType=h264_baseline,
                                   rtcpFeedback=video_fb, parameters={**h264, "profile-level-id": "42e01f"}),
-            RTCRtpCodecParameters(mimeType="video/H264", clockRate=90000, payloadType=H264_HIGH_PT,
+            RTCRtpCodecParameters(mimeType="video/H264", clockRate=90000, payloadType=h264_high,
                                   rtcpFeedback=video_fb, parameters={**h264, "profile-level-id": "640c1f"}),
         ],
     }
@@ -448,14 +452,14 @@ def _use_passthrough_decoders():
     receiver.get_decoder = _Passthrough
 
 
-async def _create_offer(pc):
+async def _create_offer(pc, user_agent: str = FALLBACK_USER_AGENT):
     import unittest.mock
 
     import aiortc.rtcpeerconnection as peerconnection
 
     # safe with several streams joining at once: createOffer never gives way to
     # other tasks (test_two_streams_joining_together_cant_mix_up_their_codecs)
-    with unittest.mock.patch.dict(peerconnection.CODECS, _offer_codecs()):
+    with unittest.mock.patch.dict(peerconnection.CODECS, _offer_codecs(user_agent)):
         offer = await pc.createOffer()
     await pc.setLocalDescription(offer)
     return pc.localDescription.sdp
@@ -900,7 +904,7 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
                 log.debug(f"a {kind} frame couldn't be written: {e}")
 
     try:
-        offer = await _create_offer(pc)
+        offer = await _create_offer(pc, user_agent)
         ortc = local_ortc(offer)
         last_error = None
         for edge in gateway.edges[:EDGES_TO_TRY]:
@@ -1023,11 +1027,25 @@ def to_mp4(ffmpeg, src: pathlib.Path) -> pathlib.Path | None:
 # ------------------------------------------------------------------ a recording
 
 
+def is_over(status: int, text: str) -> bool:
+    """Whether a refusal means the stream has ended."""
+    return status == 403 and "stream is unavailable" in text.lower()
+
+
+def about_the_stream(status: int, text: str) -> bool:
+    """Whether a refusal is about the stream (over, or not paid for) and not the login."""
+    return is_over(status, text) or (status == 403 and "ensure you have paid" in text.lower())
+
+
 async def fetch_credentials(c, user_id) -> Credentials | None:
     """Viewer credentials, or None when the creator isn't live."""
-    async with c.requests_async(url=join_url(user_id)) as r:
+    async with c.requests_async(url=join_url(user_id), is_answer=about_the_stream) as r:
         if r.status in (400, 404):
             return None
+        if r.status == 403:
+            if is_over(r.status, await r.text_()):
+                return None
+            r.raise_for_status()
         if not 200 <= r.status < 300:
             raise ConnectionError(f"OnlyFans answered {r.status} for the stream's credentials")
         payload = await r.json_()

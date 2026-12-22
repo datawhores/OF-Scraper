@@ -11,7 +11,7 @@ def load_api_endpoints_config():
     config = {}
 
     # --- OnlyFans API Endpoints ---
-    # initEP: Defined but not read anywhere. Initial API endpoint for session initialisation.
+    # initEP: Endpoint that gives the site's settings; read for its push notification key, by `--live-watch`.
     # Default: "https://onlyfans.com/api2/v2/init"
     config["initEP"] = os.getenv(
         "OFSC_API_INIT_EP", "https://onlyfans.com/api2/v2/init"
@@ -82,7 +82,7 @@ def load_api_endpoints_config():
         "OFSC_CHAT_READ_URL", "https://onlyfans.com/api2/v2/chats/{}/mark-as-read"
     )
 
-    # WS_AUTH_URL: Endpoint that gives the address and login of OnlyFans' own socket, used by `--mark-read`.
+    # WS_AUTH_URL: Endpoint that gives the address and login of OnlyFans' own socket, used by `--live-watch` and `--mark-read`.
     # Default: https://onlyfans.com/api2/v2/users/ws-auth
     config["WS_AUTH_URL"] = os.getenv(
         "OFSC_WS_AUTH_URL", "https://onlyfans.com/api2/v2/users/ws-auth"
@@ -266,6 +266,31 @@ def load_api_endpoints_config():
     # Default: https://onlyfans.com/api2/v2/lists/following/sort
     config["sortSubscriptions"] = os.getenv(
         "OF_SORT_SUBSCRIPTIONS_URL", "https://onlyfans.com/api2/v2/lists/following/sort"
+    )
+
+    # PUSH_TOKEN_URL: Endpoint OnlyFans is given a push notification address at, by `--live-watch`.
+    # Default: https://onlyfans.com/api2/v2/users/push-token/pwa
+    config["PUSH_TOKEN_URL"] = os.getenv(
+        "OFSC_PUSH_TOKEN_URL",
+        "https://onlyfans.com/api2/v2/users/push-token/pwa",
+    )
+
+    # PUSH_SETTINGS_URL: Endpoint that lists which push notifications the account has on, read by `--live-watch`.
+    # Default: https://onlyfans.com/api2/v2/users/settings/notifications/webpush?group=1
+    config["PUSH_SETTINGS_URL"] = os.getenv(
+        "OFSC_PUSH_SETTINGS_URL",
+        "https://onlyfans.com/api2/v2/users/settings/notifications/webpush?group=1",
+    )
+
+    # CHAT_URL: Endpoint template for one chat, read by `--live-watch` to see whether a creator's notifications are muted.
+    # Default: https://onlyfans.com/api2/v2/chats/{}
+    config["CHAT_URL"] = os.getenv("OFSC_CHAT_URL", "https://onlyfans.com/api2/v2/chats/{}")
+
+    # CHATS_URL: Endpoint template for a page of chats, read by `--live-watch` to see whose notifications are muted.
+    # Default: https://onlyfans.com/api2/v2/chats?limit=100&offset={}&skip_users=all&order=recent
+    config["CHATS_URL"] = os.getenv(
+        "OFSC_CHATS_URL",
+        "https://onlyfans.com/api2/v2/chats?limit=100&offset={}&skip_users=all&order=recent",
     )
 
     # STREAM_ACTIVE_URL: Endpoint template used to check whether a creator's OnlyFans livestream is active.

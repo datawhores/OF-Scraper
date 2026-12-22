@@ -185,9 +185,9 @@ class _AiohttpSocket:
             await self.session.close()
 
 
-def aiohttp_connect(user_agent: str, proxy: str = None):
-    """Connector for the real chat socket; only browser headers, no cookies.
-    ``proxy`` is OFSC_PROXY, as for every other request."""
+def aiohttp_connect(user_agent: str, proxy: str = None, url: str = None):
+    """Connector for a real Fansly socket (the chat socket unless ``url`` says otherwise); only browser
+    headers, no cookies. ``proxy`` is OFSC_PROXY, as for every other request."""
 
     async def connect():
         import aiohttp
@@ -195,7 +195,7 @@ def aiohttp_connect(user_agent: str, proxy: str = None):
         session = aiohttp.ClientSession()
         try:
             ws = await session.ws_connect(
-                CHAT_WS_URL,
+                url or CHAT_WS_URL,
                 headers={"User-Agent": user_agent or "", "Origin": constants.ORIGIN},
                 autoping=True,
                 proxy=proxy or None,

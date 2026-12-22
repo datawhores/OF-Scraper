@@ -730,6 +730,8 @@ async def fake_gateway(video_codec: str):
             answer_body = {}
             if kind == "join_v3":
                 state.joined += 1
+                offered = message["ortc"]["rtpCapabilities"]["sendrecv"]
+                state.offered = [c["payloadType"] for k in ("audio", "video") for c in offered[f"{k}Codecs"]]
                 pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
                 state.peers.append(pc)
                 for track in (AudioStreamTrack(), VideoStreamTrack()):
@@ -766,7 +768,11 @@ async def fake_gateway(video_codec: str):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("codec", ["VP8", "H264"])
-def test_a_stream_is_joined_and_recorded_end_to_end(monkeypatch, tmp_path, codec):
+@pytest.mark.parametrize("user_agent, formats", [
+    (None, [111, 96, 102, 108]),
+    ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0", [109, 120, 126, 108]),
+])
+def test_a_stream_is_joined_and_recorded_end_to_end(monkeypatch, tmp_path, codec, user_agent, formats):
     async def main():
         port, state, close = await fake_gateway(codec)
 
@@ -792,8 +798,9 @@ def test_a_stream_is_joined_and_recorded_end_to_end(monkeypatch, tmp_path, codec
         try:
             stopper = asyncio.ensure_future(stop_after_a_while())
             saved = await live_agora.capture(Client(Response(200, CRED_PAYLOAD)), username="creator_a",
-                                             user_id=1, out=out, stop=stop)
+                                             user_id=1, out=out, stop=stop, user_agent=user_agent)
             await stopper
+            assert state.offered == formats
             return saved, state
         finally:
             await close()
