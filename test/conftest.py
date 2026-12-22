@@ -32,6 +32,7 @@ import cloup  # noqa: E402
 import pytest  # noqa: E402
 
 import ofscraper.main.close.exit_status as exit_status  # noqa: E402
+import ofscraper.utils.live.live as live_display  # noqa: E402
 import ofscraper.utils.of_env as of_env_settings  # noqa: E402
 from ofscraper.utils.args.parse.commands.main import program  # noqa: E402
 
@@ -103,6 +104,15 @@ def _no_onlyfans_socket(request, monkeypatch):
 
     monkeypatch.setattr(site_socket, "listen", idle)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _stop_live_display():
+    # A prompt leaves the live display running, and its thread keeps drawing.
+    # In a later test in the worker it then read that test's stand-in settings
+    # and failed it.
+    yield
+    live_display.stop_live()
 
 
 @pytest.fixture(autouse=True)
