@@ -1,10 +1,12 @@
 """ofscraper doctor: offline checks of the setup, in a scratch home."""
 
+import contextlib
 import json
 import os
 import pathlib
 import re
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -558,9 +560,39 @@ def test_offline_points_at_online(home):
     assert result(doctor.run(), "login")[0] == "SKIP"
 
 
-def online_logged_in(home, monkeypatch, config, count):
+class ListSession:
+    """Answers the creator list's first page: with users, or a failure."""
+
+    def __init__(self, answer):
+        self.answer, self.urls = answer, []
+
+    @contextlib.asynccontextmanager
+    async def requests_async(self, *, url):
+        self.urls.append(url)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+
+        async def json_():
+            return {"list": self.answer, "hasMore": True}
+
+        yield SimpleNamespace(status=200, json_=json_)
+
+
+def online_logged_in(home, monkeypatch, config, count, page=({"id": 1, "username": "a"},)):
     import ofscraper.data.api.init as init
     import ofscraper.data.api.me as me
+    import ofscraper.managers.manager as manager
+
+    lists = ListSession(page if isinstance(page, Exception) else list(page))
+
+    @contextlib.asynccontextmanager
+    async def session(**kwargs):
+        yield lists
+
+    monkeypatch.setattr(
+        manager, "Manager", SimpleNamespace(session=SimpleNamespace(aget_subscription_session=session))
+    )
+    online_logged_in.urls = lists.urls
 
     write_config(home, config)
     write_auth(home)
@@ -581,6 +613,38 @@ def test_online_reports_the_subscription_count(home, monkeypatch):
     report = online_logged_in(home, monkeypatch, {"main_profile": "main_profile"}, (12, 30))
     assert result(report, "subscriptions") == ("PASS", "12 active, 30 expired")
     assert [r for r in report.results if r["check"] == "creator filters"] == []
+
+
+@pytest.mark.parametrize("count,kind", [((12, 30), "active"), ((0, 4), "expired")])
+def test_online_loads_the_first_page_of_the_creator_list(home, monkeypatch, count, kind):
+    report = online_logged_in(home, monkeypatch, {"main_profile": "main_profile"}, count)
+    assert result(report, "creator list") == ("PASS", "it loads")
+    (url,) = online_logged_in.urls
+    assert f"type={kind}" in url
+
+
+def test_online_fails_when_only_the_creator_list_cant_be_loaded(home, monkeypatch):
+    """The count and the list go through different network libraries: a proxy
+    or firewall can let only one of them out."""
+    import aiohttp
+
+    report = online_logged_in(
+        home, monkeypatch, {"main_profile": "main_profile"}, (24, 13), aiohttp.ServerDisconnectedError()
+    )
+    assert result(report, "subscriptions")[0] == "PASS"
+    status, detail = result(report, "creator list")
+    assert status == "FAIL" and "Check your connection or VPN" in detail
+    # any other failure by its kind only: its text could quote the reply
+    report = online_logged_in(home, monkeypatch, {"main_profile": "main_profile"}, (24, 13), KeyError("secret"))
+    status, detail = result(report, "creator list")
+    assert status == "FAIL" and "KeyError" in detail and "secret" not in detail
+
+
+def test_online_warns_when_the_creator_list_comes_back_empty(home, monkeypatch):
+    report = online_logged_in(home, monkeypatch, {"main_profile": "main_profile"}, (24, 13), ())
+    assert result(report, "creator list")[0] == "WARN"
+    report = online_logged_in(home, monkeypatch, {"main_profile": "main_profile"}, (0, 0))
+    assert [r for r in report.results if r["check"] == "creator list"] == []
 
 
 def test_online_warns_at_no_active_subscriptions(home, monkeypatch):
