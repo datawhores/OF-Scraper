@@ -93,6 +93,8 @@ class InputApp(App):
         self._filtered_rows = []
         self.post_data = []
         self._filtered_post_rows = []
+        self._post_refresh_pending = False
+        self._post_metrics_changed = False
         self._prev_tab = "table"
 
         self.cart = CartController(lambda: self.table_data, lambda: self.post_data)
@@ -221,10 +223,6 @@ class InputApp(App):
                 self._prev_tab = btn_id
             if btn_id == "cart":
                 self.update_cart_table()
-            elif btn_id == "post_tab":
-                self.sync_post_cart_states()
-                self.set_post_page()
-                self.update_post_search_info()
             elif btn_id == "columns_tab":
                 self._sync_column_selectors()
             self.query_one(ContentSwitcher).current = self.TAB_PAGE_MAP[btn_id]
@@ -502,7 +500,10 @@ class InputApp(App):
             pass
 
     def set_active_tab(self, active_btn_id: str):
-        """Highlights the active tab button using Textual's native variants."""
+        """Refresh the active tab and highlight its button."""
+        if active_btn_id == "post_tab":
+            # Also covers returning from Columns after a download completed.
+            self._refresh_post_results()
         for btn_id in ["table", "post_tab", "cart", "console", "columns_tab"]:
             try:
                 btn = self.query_one(f"#{btn_id}", Button)
@@ -850,6 +851,8 @@ class InputApp(App):
         try:
             self.update_cart_info()
             self.update_search_info()
+            if self.query_one(ContentSwitcher).current == "post_table_page":
+                self._queue_post_refresh(new_state)
         except Exception:
             # the table can close while downloads sent from it finish (#425)
             pass
@@ -1087,10 +1090,80 @@ class InputApp(App):
 
     def init_post_table(self) -> None:
         self._insert_post_visible_table()
-        self.sync_post_cart_states()
-        self._sort_posts()
-        self._post_filter_runner()
+        self._refresh_post_results()
+
+    def _queue_post_refresh(self, state: str) -> None:
+        # Several media can finish in the same UI turn, including copies
+        # shared by multiple posts. Sync and redraw their posts together.
+        if state == "[downloaded]":
+            self._post_metrics_changed = True
+        if not self._post_refresh_pending:
+            self._post_refresh_pending = self.call_later(self._flush_post_updates)
+
+    def _flush_post_updates(self) -> None:
+        self._post_refresh_pending = False
+        metrics_changed = self._post_metrics_changed
+        self._post_metrics_changed = False
+        if not self.is_running:
+            return
+        switcher = self.query_one_optional(ContentSwitcher)
+        if switcher is None or switcher.current != "post_table_page":
+            return
+        if metrics_changed:
+            self._refresh_post_results()
+            return
+
+        # Skipped, failed and stopped transfers only affect the cart column.
+        with mutex:
+            self.sync_post_cart_states()
+        table = self.post_table
+        for row in self._current_page_rows("post"):
+            key = str(row["index"])
+            if key not in table.rows:
+                continue
+            if table.get_cell(key, "download_cart").plain != row["download_cart"]:
+                (cell,) = get_post_styled(row, ("download_cart",))
+                table.update_cell_at_key(key, "download_cart", cell)
+
+    def _refresh_post_results(self) -> None:
+        table = self.post_table
+        cursor, offset = table.cursor_coordinate, table.scroll_offset
+        try:
+            selected = table.coordinate_to_cell_key(cursor).row_key.value if table.row_count else None
+        except Exception:
+            selected = None
+        editing = self.query_one("#post_options_sidebar").has_class("-show")
+        with mutex:
+            self.sync_post_cart_states()
+            self._sort_posts()
+            # The last applied results, in the new order: kept while the
+            # sidebar holds a draft or an applied filter no longer parses
+            self._filtered_post_rows = filters.in_table_order(
+                self.post_data, self._filtered_post_rows
+            )
+        if not editing:
+            # Quietly: a background refresh can run many times, and the
+            # filter's own Apply already said what was wrong
+            self._post_filter_runner(notify=False)
+        pager = self.pagers["post"]
+        prev_page = pager.page
+        row_index = None
+        if selected is not None and self._filtered_post_rows:
+            # Follow the same post through sorting and filtering. If it left
+            # the results, keep its position, clamped to the last result.
+            size = self._per_page("post") or AMOUNT_PER_PAGE
+            previous = (pager.page - 1) * (pager.shown_per_page or size) + cursor.row
+            position = next(
+                (i for i, row in enumerate(self._filtered_post_rows) if str(row["index"]) == selected),
+                min(previous, len(self._filtered_post_rows) - 1),
+            )
+            page, row_index = divmod(position, size)
+            pager.page = page + 1
         self.set_post_page()
+        if row_index is not None and table.row_count:
+            table.move_cursor(row=row_index, column=cursor.column)
+            if row_index == cursor.row and pager.page == prev_page:
+                table.scroll_to(*offset, animate=False)
         self.update_post_search_info()
 
     def _insert_post_visible_table(self) -> None:
@@ -1114,12 +1187,13 @@ class InputApp(App):
         self.set_post_page()
         self.update_post_search_info()
 
-    def _post_filter_runner(self) -> bool:
+    def _post_filter_runner(self, notify=True) -> bool:
         try:
             with mutex:
                 self._filtered_post_rows = filters.filter_post_rows(self.post_data, self.query_one)
         except filters.InvalidFilter as exc:
-            self.notify(f"{exc} Keeping previous results.", severity="warning")
+            if notify:
+                self.notify(f"{exc} Keeping previous results.", severity="warning")
             return False
         return True
 
@@ -1137,8 +1211,9 @@ class InputApp(App):
                 self.query_one(f"#{wid}").reset()
             except Exception:
                 pass
-        self.post_sort = SortState("number")
-        self._sort_posts()
+        with mutex:
+            self.post_sort = SortState("number")
+            self._sort_posts()
         self._insert_post_visible_table()
         self._post_filter_runner()
         self.pagers["post"].page = 1

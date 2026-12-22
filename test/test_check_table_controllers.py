@@ -151,7 +151,9 @@ def test_sync_posts_works_out_each_post_from_its_media():
         _media(6, post_id=5, unlocked=False),
     ]
     posts = [_post(n, n) for n in range(1, 6)] + [_post(6, 6, unlocked=False)]
+    posts[2]["new_media"] = 1
     _cart(media, posts).sync_posts()
+    assert posts[2]["new_media"] == 0
     assert [p["download_cart"] for p in posts] == [
         "[added (1/2)]",
         "[downloading]",

@@ -5,6 +5,8 @@ has no cart state of its own: its ``download_cart`` is worked out from its
 media rows by ``sync_posts``.
 """
 
+from ofscraper.classes.table.utils.post_metrics import update_new_metrics
+
 ADDED = "[added]"
 DOWNLOADING = "[downloading]"
 DOWNLOADED = "[downloaded]"
@@ -24,6 +26,24 @@ def is_eligible_media(row) -> bool:
 
 def post_key(row: dict) -> tuple:
     return (str(row.get("post_id")), str(row.get("username") or "").lower())
+
+
+def _owned_media(index, *, include_pending=False):
+    """Index completed media by creator and by individual post for --allow-dupes."""
+    owned = {}
+    for key, rows in index.items():
+        for row in rows:
+            if row.get("downloaded") or (
+                include_pending and row["download_cart"] in {ADDED, DOWNLOADING}
+            ):
+                owned.setdefault(key, set()).add(row.get("media_id"))
+                owned.setdefault(key[1], set()).add(row.get("media_id"))
+    return owned
+
+
+def _scope(prow):
+    key = post_key(prow)
+    return key if prow.get("_per_post") else key[1]
 
 
 class CartController:
@@ -155,7 +175,15 @@ class CartController:
     def sync_posts(self) -> None:
         """Work out each post row's cart state from its media rows."""
         index = self.media_by_post()
+        completed = _owned_media(index)
         for prow in self._get_posts():
+            items = prow.get("_new_items")
+            if items:
+                finished = items.keys() & completed.get(_scope(prow), set())
+                if finished:
+                    for media_id in finished:
+                        del items[media_id]
+                    update_new_metrics(prow)
             if not prow.get("unlocked"):
                 prow["download_cart"] = NOT_UNLOCKED
                 continue
@@ -172,6 +200,9 @@ class CartController:
                 prow["download_cart"] = f"[added ({added}/{len(eligible)})]"
             elif downloaded == len(eligible):
                 prow["download_cart"] = DOWNLOADED
+                # The cart may cover only a subset of a post's items.
+                # Count any remaining items outside the cart as new.
+                prow["new_media"] = len(items or ())
             else:
                 prow["download_cart"] = EMPTY
 
@@ -193,16 +224,21 @@ class CartController:
     def add_posts(self, post_rows: list, new_only: bool = False) -> None:
         index = self.media_by_post()
         allowed = UNDOWNLOADED_CART_STATES if new_only else ELIGIBLE_CART_STATES
+        owned = _owned_media(index, include_pending=True) if new_only else {}
         for prow in post_rows:
             if not prow.get("unlocked"):
                 continue
+            items = prow.get("_new_items")
+            taken = owned.setdefault(_scope(prow), set()) if new_only else None
             for r in self.media_for_post(prow, index):
-                if not is_eligible_media(r):
+                if not is_eligible_media(r) or r["download_cart"] not in allowed:
                     continue
-                if new_only and r.get("downloaded"):
-                    continue
-                if r["download_cart"] in allowed:
-                    r["download_cart"] = ADDED
+                if new_only:
+                    mid = r["media_id"]
+                    if mid in taken or (items is not None and mid not in items):
+                        continue
+                    taken.add(mid)
+                r["download_cart"] = ADDED
         self.sync_posts()
 
     def clear_posts(self, post_rows: list) -> None:

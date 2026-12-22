@@ -1297,6 +1297,8 @@ async def row_gather(username, model_id):
         pass
     POST_ROWS.extend(
         build_post_centric_rows(
-            posts_list, username=username, model_id=model_id, start_index=len(POST_ROWS) + 1
+            posts_list, username=username, model_id=model_id, start_index=len(POST_ROWS) + 1,
+            downloaded_copies=downloaded,
+            per_post=settings.allow_dupes(),
         )
     )

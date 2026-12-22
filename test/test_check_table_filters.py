@@ -585,6 +585,33 @@ def test_each_box_names_its_unit(table_env):
     _drive_lenunits(steps)
 
 
+def test_post_cart_reflects_worker_completion(table_env):
+    row = _row(1, download_cart="[downloading]")
+    item = SimpleNamespace(id=row["media_id"], mediatype="videos", numeric_duration=90, canview=True)
+    source = SimpleNamespace(
+        id=row["post_id"], price=0, all_media=[item], responsetype="timeline",
+        formatted_date="2024-01-01", db_sanitized_text="",
+    )
+    shared = SimpleNamespace(**{**vars(source), "id": 202})
+    post, twin = post_metrics.build_post_centric_rows([source, shared], row["username"], 1)
+    (other,) = post_metrics.build_post_centric_rows([source], "other_creator", 2, start_index=3)
+
+    async def steps(app, pilot):
+        app.query_one(table_app.ContentSwitcher).current = "post_table_page"
+        app.query_one("#post_min_new_media_input").value = "1"
+        app.filter_post_table()
+        assert len(app._filtered_post_rows) == 3
+        assert post["shared_bundles"] == twin["shared_bundles"] == 1
+        app.update_cell_state("1", "[downloaded]")
+        await pilot.pause()
+        assert app._filtered_post_rows == [other]
+        assert twin["new_media"] == twin["shared_bundles"] == 0
+        assert post["new_videos"] == post["_sort_new_video_length"] == 0
+        assert (post["download_cart"], post["new_media"]) == ("[downloaded]", 0)
+
+    _drive([row], steps, post_rows=[post, twin, other])
+
+
 def test_rows_are_labelled(table_env):
     async def steps(app, pilot, field):
         for container, text in [("#minContainer", "Min length"), ("#maxContainer", "Max length")]:
