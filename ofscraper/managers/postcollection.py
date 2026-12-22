@@ -32,6 +32,7 @@ class PostCollection:
         self._left_out_logged = False
         # reason -> media the final filters left out ("already downloaded")
         self.left_out = {}
+        self.scanned_areas = set()
         log.info(f"Initialized PostCollection for {username}")
 
     @property

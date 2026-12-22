@@ -27,6 +27,9 @@ COMPLETE = "complete"
 
 # (model_id, area) -> INCOMPLETE or COMPLETE for scans in this process
 _scans = {}
+# (model_id, area) for scans that stopped early in this process. Unlike
+# _scans, saving the posts doesn't clear it; the next scan of the area does.
+_stopped_early = set()
 
 
 def _state_key(model_id, api):
@@ -48,6 +51,7 @@ def start_scan(model_id, api, after):
     where that one started. An explicit --after is kept as given.
     """
     _scans.pop(_state_key(model_id, api), None)
+    _stopped_early.discard(_state_key(model_id, api))
     if getattr(settings.get_settings(), "after", None) is not None:
         return after
     rescan = cache.get(_cache_key(model_id, api))
@@ -60,8 +64,14 @@ def start_scan(model_id, api, after):
 def mark_incomplete(model_id, api, reason):
     """A page of this scan wasn't fetched."""
     _scans[_state_key(model_id, api)] = INCOMPLETE
+    _stopped_early.add(_state_key(model_id, api))
     log.warning(f"{api}: scan stopped early: {reason}")
     exit_status.record(exit_status.PARTIAL)
+
+
+def stopped_early(model_id, api):
+    """Whether this creator's latest scan of the area lost a page."""
+    return _state_key(model_id, api) in _stopped_early
 
 
 def save_scan(model_id, api, after, username=None):

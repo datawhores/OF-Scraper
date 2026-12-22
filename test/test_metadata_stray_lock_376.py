@@ -71,14 +71,13 @@ def db(tmp_path, monkeypatch):
     monkeypatch.setattr(
         metadata.settings,
         "get_settings",
-        lambda: SimpleNamespace(mark_stray=True),
+        lambda: SimpleNamespace(mark_stray=True, download_area=[], posts=["Timeline"]),
     )
     monkeypatch.setattr(
         metadata.settings,
         "get_args",
-        lambda: SimpleNamespace(
-            download_area=["Timeline"], after=None, before=arrow.now()
-        ),
+        # --posts Timeline leaves the args' download_area empty
+        lambda: SimpleNamespace(download_area=[], after=None, before=arrow.now()),
     )
     monkeypatch.setattr(
         metadata.progress_updater.activity, "update_task", lambda **_: None
@@ -88,7 +87,7 @@ def db(tmp_path, monkeypatch):
 
 def run_stray_step(scraped_ids):
     manager = metadata.MetadataCommandManager()
-    scraped = [SimpleNamespace(id=media_id) for media_id in scraped_ids]
+    scraped = [SimpleNamespace(id=media_id, post_id=9000 + media_id) for media_id in scraped_ids]
     asyncio.run(manager._metadata_stray_media(USERNAME, MODEL_ID, scraped))
 
 

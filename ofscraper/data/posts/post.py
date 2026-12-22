@@ -621,6 +621,8 @@ async def process_tasks(model_id, username, ele, c=None):
 
                 if actions_for_this_batch:
                     postcollection.add_posts(posts, actions=actions_for_this_batch)
+                    if command == "metadata":
+                        postcollection.scanned_areas.add(area_title)
             except Exception as E:
                 log_area_failure(username, area, E)
     return postcollection

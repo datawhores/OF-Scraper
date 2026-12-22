@@ -14,6 +14,9 @@ def get_after_pre_checks(model_id, api):
             return settings.get_settings().after.float_timestamp
         else:
             return 0
+    elif getattr(settings.get_settings(), "mark_stray", False):
+        # Without an explicit lower bound the comparison covers the whole area.
+        return 0
     elif not settings.get_settings().incremental_downloads:
         log.debug(f"{api}: incremental download is disabled using 0")
         return 0
