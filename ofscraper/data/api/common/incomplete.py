@@ -61,10 +61,15 @@ def start_scan(model_id, api, after):
     return rescan
 
 
+def mark_stopped(model_id, api):
+    """This scan lost a page: ``unchanged`` must not leave the area out next time."""
+    _stopped_early.add(_state_key(model_id, api))
+
+
 def mark_incomplete(model_id, api, reason):
     """A page of this scan wasn't fetched."""
     _scans[_state_key(model_id, api)] = INCOMPLETE
-    _stopped_early.add(_state_key(model_id, api))
+    mark_stopped(model_id, api)
     log.warning(f"{api}: scan stopped early: {reason}")
     exit_status.record(exit_status.PARTIAL)
 

@@ -515,19 +515,28 @@ async def _scan_area(run, area, download, early_stop=None):
 
 async def _nothing_new(run, area, areas, early_stops):
     """Whether the area can be left out without asking for any of its pages."""
+    s = settings.get_settings()
+    if s.text:  # posts whose files are all here can still have theirs to save
+        return False
     early_stop = early_stops.get(area)
     if area == "Messages" and early_stop and not early_stop.pending:
         last = await fansly_scrape.last_message(run.model_id, c=run.c)
         # a new message can be listed before its video is ready
-        return bool(last) and last[0] <= early_stop.newest and time.time() - last[1] > incremental.DAY
-    timeline = early_stops.get("Timeline")
-    if area == "Labels" and timeline and "Timeline" in areas and not settings.get_settings().label:
-        # the timeline's first page, which its own scan then goes on from
+        return bool(last and last[1]) and last[0] <= early_stop.newest and time.time() - last[1] > incremental.DAY
+    whole = not s.label and not s.post_id and s.after is None
+    if area == "Labels" and "Timeline" in areas and whole:
+        # the timeline's first page, which its own scan then goes on from. Read before a
+        # full scan of the walls too: only then is it known what they were scanned up to
         pages = _timeline_source(run)
-        run.first_page = pages, await anext(pages, []), _clock()
+        try:
+            run.first_page = pages, await anext(pages, []), _clock()
+        except Exception as E:
+            # the timeline's own scan tries again and reports it
+            log.debug(f"[{run.username}] the timeline can't say whether the walls changed: {E}")
+            return False
         ids = [post["id"] for post in run.first_page[1]]
         run.walls_newest = incremental.newest_id(ids)
-        return incremental.walls_unchanged(run.ele, timeline, ids)
+        return incremental.walls_unchanged(run.ele, early_stops.get("Timeline"), ids)
     return False
 
 

@@ -435,7 +435,8 @@ def test_areas_run_in_order_one_after_another(harness):
     harness.pages["Labels"] = [page(post_dict(4, [104]))]
     harness.run()
     pages = [e for e in harness.events if e.endswith("page 1")]
-    assert pages == ["Messages page 1", "Labels page 1", "Timeline page 1", "Purchased page 1"]
+    # the timeline's first page tells what the walls were scanned up to; it waits for its turn
+    assert pages == ["Messages page 1", "Timeline page 1", "Labels page 1", "Purchased page 1"]
     assert harness.downloads == [102, 104, 103, 101]
 
 
