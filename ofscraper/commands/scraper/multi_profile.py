@@ -18,6 +18,7 @@ import ofscraper.commands.scraper.utils.schedule as daemon_schedule
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.main.close.status_file as status_file
 import ofscraper.utils.context.exit as exit_context
+from ofscraper.utils.timestamps import parse_utc
 
 log = logging.getLogger("shared")
 
@@ -200,14 +201,6 @@ def _failing_alerts(profiles=()):
         return [], {}
 
 
-def _parse_iso(value):
-    try:
-        parsed = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
-        return None
-    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
-
-
 def _child_heartbeat(profile):
     """The heartbeat in a child's own status.json (its profile folder), which
     it moves on as it makes progress, or None."""
@@ -218,7 +211,7 @@ def _child_heartbeat(profile):
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return None
-    return _parse_iso(data.get("heartbeat")) if isinstance(data, dict) else None
+    return parse_utc(data.get("heartbeat")) if isinstance(data, dict) else None
 
 
 def _write_daemon_status(
@@ -284,7 +277,7 @@ def run_profiles_pass(
                     # a pass can take hours: the heartbeat moves on only when
                     # the child's own does, so health sees a child that hangs
                     child = _child_heartbeat(profile)
-                    if child is not None and child > _parse_iso(progress):
+                    if child is not None and child > parse_utc(progress):
                         progress = child.astimezone(timezone.utc).isoformat()
                     _write_daemon_status(
                         "running", state_results, next_pass_at=None,
