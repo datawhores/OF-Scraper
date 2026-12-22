@@ -123,6 +123,9 @@ def load_download_config():
     config["VERIFY_ALL_INTEGRITY"] = os.getenv(
         "OFSC_VERIFY_ALL_INTEGRITY", "False"
     ).lower() in ("true", "1")
+    # INTEGRITY_TOLERANCE: How many seconds a downloaded video or audio file's length may differ from the length the site reports before the file counts as incomplete. Used by every check of the length: DRM downloads always, other files with `download_options.verify_all_integrity`. A negative value counts as 0.
+    # Default: 3.0
+    config["INTEGRITY_TOLERANCE"] = float(os.getenv("OFSC_INTEGRITY_TOLERANCE", "3.0"))
     # PHOTO_PREVIEW_FALLBACK: Default for `download_options.photo_preview_fallback` (saves OnlyFans' smaller preview of a photo whose full-size file is empty).
     # Default: True
     config["PHOTO_PREVIEW_FALLBACK"] = os.getenv(
