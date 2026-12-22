@@ -14,6 +14,7 @@ r"""
 import logging
 
 import ofscraper.prompts.prompts as prompts
+import ofscraper.utils.auth.utils.browser_login as browser_login
 import ofscraper.utils.console as console
 from ofscraper.utils.markup import escape_text
 from ofscraper.vendor import browser_cookie3
@@ -67,6 +68,27 @@ def browser_cookie_helper(auth, browserSelect):
     auth["x-bc"] = prompts.xbc_prompt(auth.get("x-bc"))
     auth["user_agent"] = prompts.user_agent_prompt(auth.get("user_agent"))
     return auth
+
+
+def browser_window_login(name):
+    """Log in through a window of the installed browser ``name``; None when
+    it didn't work."""
+    path = browser_login.installed().get(name)
+    out = console.get_other_console()
+    out.print(
+        f"Log in to OnlyFans in the {name} window that opens. "
+        "Finish any age or ID check it asks for too. Once you see your feed, close the window"
+        + (" (on a Mac, quit the browser)." if name in browser_login.FIREFOX else "."),
+        style="yellow",
+    )
+    try:
+        return browser_login.log_in(name, path)
+    except (browser_login.LoginError, OSError) as e:
+        out.print(
+            f"No login was read from {name}: {escape_text(e)}. Try again, or choose another auth method.",
+            style="yellow",
+        )
+        return None
 
 
 def cookie_helper_extension():

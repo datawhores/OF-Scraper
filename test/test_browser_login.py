@@ -1,0 +1,301 @@
+"""Logging in through a window of an installed browser.
+
+No browser is started: the Chromium one is a small DevTools stand-in on
+localhost, and Firefox is a profile folder written the way Firefox writes it.
+"""
+
+import asyncio
+import contextlib
+import json
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import urllib.request
+from types import SimpleNamespace
+
+import pytest
+from aiohttp import web
+
+import ofscraper.main.open.load  # noqa: F401  (imported first: see conftest)
+import ofscraper.prompts.prompt_groups.auth as auth_prompts
+import ofscraper.utils.auth.make as make
+from ofscraper.utils.auth.utils import browser_login, prompt
+
+TOKEN = "3f9a0c5be1d27846ff0b9c1a7d5e2f4860b3c9d1"
+AGENT = "Mozilla/5.0 (Test) Browser/1.0"
+LOGIN = {"sess": "s3", "auth_id": "77", "auth_uid": "two", "user_agent": AGENT, "x-bc": TOKEN}
+COOKIES = {"sess": "s3", "auth_id": "77", "auth_uid_77": "two", "auth_uid_5": "someone else's"}
+
+
+@pytest.mark.parametrize("change", [{"auth_id": ""}, {"auth_id": "0"}, {"auth_id": "x"}, {"sess": ""}])
+def test_cookies_of_a_visitor_arent_a_login(change):
+    assert browser_login._auth(COOKIES, TOKEN, AGENT) == LOGIN
+    assert browser_login._auth({**COOKIES, **change}, TOKEN, AGENT) is None
+    assert browser_login._auth(COOKIES, None, AGENT) is None
+
+
+# ------------------------------------------------------------------ Chromium
+
+class Chromium:
+    """Popen's stand-in: a browser that is logged in from the third look on.
+    At the fifth, an age check has given it a new session, and at the sixth
+    the user closes the window: the whole browser, or (as on a Mac) only its
+    last tab."""
+
+    def __init__(self, args, logs_in=True, quits=True, **_):
+        self.args, self.logs_in, self.quits = args, logs_in, quits
+        self.tabs = True
+        self.port = int(next(a for a in args if a.startswith("--remote-debugging-port=")).split("=")[1])
+        self.looks, self.closed = 0, threading.Event()
+        self.thread = threading.Thread(target=lambda: asyncio.run(self.serve()))
+        self.thread.start()
+
+    def poll(self):
+        return 0 if self.closed.is_set() else None
+
+    def wait(self, timeout=None):
+        self.closed.set()
+        self.thread.join()
+
+    terminate = wait
+
+    async def serve(self):
+        base = f"127.0.0.1:{self.port}"
+
+        async def version(_):
+            return web.json_response({"webSocketDebuggerUrl": f"ws://{base}/browser"})
+
+        async def pages(_):
+            if not self.tabs:
+                return web.json_response([{"type": "service_worker", "url": "https://onlyfans.com/sw.js"}])
+            return web.json_response([
+                {"type": "page", "url": "https://example.com/", "webSocketDebuggerUrl": f"ws://{base}/wrong"},
+                {"type": "page", "url": "https://onlyfans.com/", "webSocketDebuggerUrl": f"ws://{base}/page"},
+            ])
+
+        async def devtools(request):
+            ws = web.WebSocketResponse()
+            await ws.prepare(request)
+            async for frame in ws:
+                call = json.loads(frame.data)
+                await ws.send_json({"method": "Some.event"})  # events come in between answers
+                await ws.send_json({"id": call["id"], "result": self.answer(request.path, call["method"])})
+            return ws
+
+        app = web.Application()
+        app.router.add_get("/json/version", version)
+        app.router.add_get("/json/list", pages)
+        app.router.add_get("/{target}", devtools)
+        runner = web.AppRunner(app, shutdown_timeout=0)
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1", self.port).start()
+        while not self.closed.is_set():
+            await asyncio.sleep(0.01)
+        await runner.cleanup()
+
+    def answer(self, path, method):
+        if method == "Browser.close":
+            self.closed.set()
+            return {}
+        if method == "Runtime.evaluate":
+            assert path == "/page"
+            return {"result": {"value": json.dumps([TOKEN, AGENT])}}
+        assert (path, method) == ("/browser", "Storage.getCookies")
+        self.looks += 1
+        if self.looks == 2 and not self.logs_in:
+            self.closed.set()
+        if self.looks == 6:
+            self.tabs = False
+            if self.quits:
+                self.closed.set()
+        jar = COOKIES if self.logs_in and self.looks > 2 else {"sess": "visitor"}
+        if self.logs_in and self.looks > 4:
+            jar = {**COOKIES, "sess": "after the age check"}
+        return {"cookies": [
+            *({"name": k, "value": v, "domain": ".onlyfans.com"} for k, v in jar.items()),
+            {"name": "auth_id", "value": "999", "domain": ".example.com"},
+        ]}
+
+
+@pytest.fixture
+def chromium(monkeypatch):
+    started = []
+
+    def install(**options):
+        def popen(args, **kwargs):
+            started.append(Chromium(args, **options))
+            return started[-1]
+
+        monkeypatch.setattr(browser_login.subprocess, "Popen", popen)
+        monkeypatch.setattr(
+            browser_login, "_using", lambda profile: [b for b in started if not b.closed.is_set()], raising=False
+        )
+        real = asyncio.sleep
+        monkeypatch.setattr(browser_login.asyncio, "sleep", lambda seconds: real(min(seconds, 0.02)))
+        return started
+
+    return install
+
+
+@pytest.mark.parametrize("quits", [True, False], ids=["browser ends", "only its window closes"])
+def test_a_chromium_window_stays_open_until_the_user_closes_it(chromium, quits):
+    """An age or ID check can come after the login, so the window isn't closed
+    as soon as there's a login, and the last session is the one that's used."""
+    started = chromium(quits=quits)
+    assert browser_login.log_in("Chrome", "chrome") == {**LOGIN, "sess": "after the age check"}
+    browser = started[0]
+    assert browser.looks >= 6 and browser.closed.is_set()
+    assert browser.port != 0  # 0 would tell the site it's automated
+    profile = next(a for a in browser.args if a.startswith("--user-data-dir=")).split("=", 1)[1]
+    assert not browser_login.pathlib.Path(profile).exists()
+
+
+def test_a_chromium_that_restarts_itself_is_still_read(chromium, monkeypatch):
+    """It does that to finish an update: the program started here ends at once."""
+    chromium()
+    monkeypatch.setattr(Chromium, "poll", lambda self: 0)
+    assert browser_login.log_in("Chrome", "chrome")["auth_id"] == LOGIN["auth_id"]
+
+
+def test_a_window_closed_early_says_so(chromium):
+    chromium(logs_in=False)
+    with pytest.raises(browser_login.LoginError, match="before you were logged in"):
+        browser_login.log_in("Edge", "edge")
+
+
+# ------------------------------------------------------------------ Firefox
+
+def write_firefox_profile(profile, cookies=COOKIES):
+    with contextlib.closing(sqlite3.connect(profile / "cookies.sqlite")) as db:
+        db.execute("CREATE TABLE moz_cookies (host, path, isSecure, expiry, name, value, isHttpOnly)")
+        db.executemany(
+            "INSERT INTO moz_cookies VALUES ('.onlyfans.com', '/', 1, 32503680000, ?, ?, 1)", cookies.items()
+        )
+        db.commit()
+    storage = profile / "storage" / "default" / "https+++onlyfans.com" / "ls"
+    storage.mkdir(parents=True)
+    with contextlib.closing(sqlite3.connect(storage / "data.sqlite")) as db:
+        db.execute("CREATE TABLE data (key, conversion_type, compression_type, value)")
+        db.execute("INSERT INTO data VALUES ('bcTokenSha', 1, 0, ?)", (TOKEN.encode(),))
+        db.commit()
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+@pytest.mark.parametrize("logged_in", [True, False])
+def test_firefox_is_read_after_its_window_closes(monkeypatch, logged_in):
+    sent_to = []
+
+    def browser(args, **_):
+        profile = browser_login.pathlib.Path(args[args.index("-profile") + 1])
+        assert (profile / "user.js").is_file()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+        try:
+            opener.open(urllib.request.Request(args[-1], headers={"User-Agent": AGENT}), timeout=10)
+        except urllib.error.HTTPError as e:
+            sent_to.append(e.headers["Location"])
+            e.close()
+        write_firefox_profile(profile, COOKIES if logged_in else {"sess": "visitor"})
+
+    monkeypatch.setattr(browser_login.subprocess, "run", browser)
+    if logged_in:
+        assert browser_login.log_in("Firefox", "firefox") == LOGIN
+    else:
+        with pytest.raises(browser_login.LoginError):
+            browser_login.log_in("Firefox", "firefox")
+    assert sent_to == ["https://onlyfans.com/"]
+
+
+def test_a_firefox_that_restarts_itself_is_read_when_the_new_one_closes(monkeypatch):
+    """A real program stands in for the one Firefox starts after an update."""
+    children = []
+
+    def browser(args, **_):
+        profile = args[args.index("-profile") + 1]
+        script = "import sys, time, pathlib; time.sleep(3); pathlib.Path(sys.argv[1], 'closed').touch()"
+        children.append(subprocess.Popen([sys.executable, "-c", script, profile]))
+
+    def cookies(profile):
+        assert (profile / "closed").exists(), "read while the window was open"
+        return COOKIES
+
+    monkeypatch.setattr(browser_login.subprocess, "run", browser)
+    monkeypatch.setattr(browser_login, "_firefox_cookies", cookies)
+    monkeypatch.setattr(browser_login, "_firefox_token", lambda profile: None)
+    try:
+        with pytest.raises(browser_login.LoginError):
+            browser_login.log_in("Firefox", "firefox")
+    finally:
+        children[0].wait()
+
+
+@pytest.mark.parametrize("holds", [2, None])
+def test_a_profile_still_in_use_is_deleted_later_or_reported(monkeypatch, caplog, holds):
+    """The browser can hold its files for a moment after its window closes."""
+    real, tries, profiles = shutil.rmtree, [], []
+
+    def rmtree(path, *args, **kwargs):
+        tries.append(path)
+        if holds and len(tries) > holds:
+            real(path)
+
+    def firefox(path, profile):
+        profiles.append(profile)
+        (profile / "cookies.sqlite").touch()
+        return dict(LOGIN)
+
+    monkeypatch.setattr(browser_login, "_firefox", firefox)
+    monkeypatch.setattr(browser_login.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(shutil, "rmtree", rmtree)
+    try:
+        assert browser_login.log_in("Firefox", "firefox") == LOGIN
+        assert profiles[0].exists() is (holds is None)
+        assert (str(profiles[0]) in caplog.text) is (holds is None)
+    finally:
+        real(profiles[0], ignore_errors=True)
+
+
+# ------------------------------------------------------------------ the menu
+
+def test_the_menu_offers_only_the_browsers_that_are_installed(monkeypatch):
+    shown = {}
+    monkeypatch.setattr(browser_login, "installed", lambda: {"Firefox": "firefox"})
+    monkeypatch.setattr(
+        auth_prompts.promptClasses, "batchConverter", lambda q: shown.update(q) or {"browser": "quit"}
+    )
+    auth_prompts.prompt_for_browser_auth()
+    offered = [c for c in shown["choices"] if isinstance(c, str) and c.startswith(browser_login.CHOICE)]
+    assert offered == ["Log In With Firefox"]
+
+
+def test_a_login_is_saved_and_a_failed_one_goes_back_to_the_menu(monkeypatch, tmp_path):
+    file = tmp_path / "auth.json"
+    monkeypatch.setattr(make.common_paths, "get_auth_file", lambda: file)
+    monkeypatch.setattr(make, "check_auth_warning", lambda auth: True)
+    monkeypatch.setattr(make.console_, "get_other_console", lambda: SimpleNamespace(print=lambda *a, **k: None))
+    monkeypatch.setattr(browser_login, "installed", lambda: {"Edge": "edge"})
+
+    def failed(name, path):
+        raise browser_login.LoginError("closed")
+
+    monkeypatch.setattr(prompt.browser_login, "log_in", failed)
+    assert make._make_auth_attempt(None, "Log In With Edge") is None
+    assert not file.exists()
+    monkeypatch.setattr(prompt.browser_login, "log_in", lambda name, path: dict(LOGIN))
+    make._make_auth_attempt(None, "Log In With Edge")
+    assert json.loads(file.read_text(encoding="utf-8")) == LOGIN
+
+
+def test_no_browser_is_offered_without_a_screen(monkeypatch):
+    monkeypatch.setattr(browser_login.sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(browser_login.shutil, "which", lambda name: f"/usr/bin/{name}")
+    assert browser_login.installed() == {}
+    monkeypatch.setenv("DISPLAY", ":0")
+    assert browser_login.installed()["Firefox"] == "/usr/bin/firefox"

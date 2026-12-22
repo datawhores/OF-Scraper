@@ -6,6 +6,7 @@ from copy import deepcopy
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.prompts.prompts as prompts
 import ofscraper.utils.auth.schema as auth_schema
+import ofscraper.utils.auth.utils.browser_login as browser_login
 import ofscraper.utils.auth.utils.dict as auth_dict
 import ofscraper.utils.auth.utils.prompt as auth_prompt
 import ofscraper.utils.console as console_
@@ -49,6 +50,10 @@ def _make_auth_attempt(auth, browserSelect):
             style="yellow",
         )
         auth.update(prompts.auth_prompt(auth))
+    elif browserSelect.startswith(browser_login.CHOICE):
+        auth = auth_prompt.browser_window_login(browserSelect.removeprefix(browser_login.CHOICE))
+        if not auth:
+            return None
     else:
         auth = auth_prompt.browser_cookie_helper(auth, browserSelect)
         if not auth:
