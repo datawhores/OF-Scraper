@@ -126,7 +126,7 @@ from ofscraper.utils.live.runtime import (
 from ofscraper.utils.live.runtime import (
     watch_enabled as watch_enabled,
 )
-from ofscraper.utils.username_match import matches_account, username_keys
+from ofscraper.utils.username_match import matches_account, model_keys, username_keys
 
 log = logging.getLogger("shared")
 
@@ -620,6 +620,284 @@ def start_watch_thread(runner=None) -> LiveThread:
     return runtime.start_watch_thread(runner=runner, thread_cls=LiveThread)
 
 
+# A space distinguishes the watchlist lookup from a creator's username.
+_FOLLOWING = "followed creators"
+
+
+def _filter_models(models):
+    import ofscraper.managers.manager as manager
+    from ofscraper.managers.model import ModelManager
+
+    model_manager = getattr(manager.Manager, "model_manager", None) or ModelManager()
+    return model_manager.filter_models(models)
+
+
+class _LiveTargets:
+    """Resolve creators and track lookup retries for one Fansly watch session."""
+
+    def __init__(self, client, opts, watch):
+        self.client = client
+        self.opts = opts
+        self.log_poll_state = PollStateLogger("Fansly", watch)
+        self.announced_no_targets = False
+        self.streaks = {}
+        self.poll = 0
+        self.refresh_state = {}
+        self.misses = {}
+        self.backed_off = set()
+        self.tried = set()
+        self._clear_accounts()
+
+    def _clear_accounts(self):
+        # Refresh accounts without losing the retry schedule for missing names.
+        self.resolved = {}
+        self.unfollowed = {}
+        self.allowed = {}
+        self.following_ids = None
+        self.following_targets = None
+
+    def _begin_poll(self, watcher):
+        self.poll += 1
+        self.tried.clear()
+        if self.opts["refresh_users"] and refresh_due(self.refresh_state):
+            self._clear_accounts()
+        take_readded = getattr(watcher, "take_readded", None)
+        for name in take_readded() if take_readded else ():
+            self.misses.pop(name, None)
+
+    def _emit_lookup_backoffs(self, active):
+        prune_misses(self.misses, active, keep=(_FOLLOWING,))
+        runtime.emit_lookup_backoffs(
+            "fansly", [(self.misses, self.poll)], self.backed_off, skip=(_FOLLOWING,)
+        )
+
+    async def _following_ids(self):
+        if self.following_ids is None:
+            import ofscraper.utils.me as me_util
+            from ofscraper.sites.fansly import api
+
+            try:
+                ids = await api.following_ids(self.client, me_util.get_id())
+                self.following_ids = {str(fid) for fid in ids}
+            except Exception as e:
+                log.debug(f"Fansly: could not fetch following list for live fallback: {e}")
+        return self.following_ids
+
+    async def _following_targets(self):
+        """The watchlist shows all followed accounts, including offline ones."""
+        from ofscraper.classes.of.models import Model
+        from ofscraper.sites.fansly import scrape
+
+        if self.following_targets is not None:
+            return self.following_targets
+        if not lookup_due(self.misses, _FOLLOWING, self.poll):
+            return []
+        followed = await self._following_ids()
+        if followed is None:
+            count_misses(self.misses, [_FOLLOWING], [_FOLLOWING])
+            return []
+        try:
+            rows = await scrape.get_models_by_id(sorted(followed), c=self.client) if followed else []
+            models = [Model(row) for row in rows]
+            if self.opts["has_filters"] and models:
+                models = _filter_models(models)
+            self.following_targets = [
+                {"accountId": str(m.id), "username": m.name} for m in models
+            ]
+        except Exception as e:
+            log.debug(f"Fansly: could not fetch following targets for live monitoring: {e}")
+            count_misses(self.misses, [_FOLLOWING], [_FOLLOWING])
+            return []
+        count_misses(self.misses, [_FOLLOWING], [])
+        return self.following_targets
+
+    async def _models(self, names):
+        from ofscraper.classes.of.models import Model
+        from ofscraper.sites.fansly import scrape
+
+        return [Model(row) for row in await scrape.get_models(names, c=self.client)]
+
+    async def _resolve_names(self, names):
+        # A missing name is tried at most once per poll. A filtered account
+        # was found, so cache the empty result until the next refresh.
+        unresolved = [
+            name for name in names
+            if name and str(name).lower() not in self.resolved
+            and str(name).lower() not in self.tried
+            and lookup_due(self.misses, str(name).lower(), self.poll)
+        ]
+        if not unresolved:
+            return
+        keys = [str(name).lower() for name in unresolved]
+        self.tried.update(keys)
+        models = await self._models(unresolved)
+        returned = {key for model in models for key in model_keys(model)}
+        if self.opts["has_filters"] and models:
+            models = _filter_models(models)
+        by_key = {}
+        for model in models:
+            target = {"accountId": str(model.id), "username": model.name}
+            aliases = model.model.get("looked_up_as")
+            if aliases:
+                target["looked_up_as"] = list(aliases)
+            for key in model_keys(model):
+                by_key.setdefault(key, []).append(target)
+        for key in keys:
+            if key in returned:
+                self.resolved[key] = by_key.get(key, [])
+        count_misses(self.misses, keys, [k for k in keys if k not in returned])
+
+    async def _resolve(self, names, skip, *, unfollowed_only=False):
+        await self._resolve_names(names)
+        keys = [str(name).lower() for name in names if name]
+        if unfollowed_only:
+            pending = [k for k in keys if k in self.resolved and k not in self.unfollowed]
+            followed = await self._following_ids() if pending else None
+            # If the list request failed, check all these accounts this poll.
+            if followed is not None:
+                for key in pending:
+                    self.unfollowed[key] = [
+                        target for target in self.resolved[key]
+                        if target["accountId"] not in followed
+                    ]
+
+        selected = {}
+        for key in keys:
+            targets = self.resolved.get(key, [])
+            if unfollowed_only:
+                targets = self.unfollowed.get(key, targets)
+            for target in targets:
+                selected.setdefault(target["accountId"], target)
+        return [
+            t for t in selected.values()
+            if not matches_account(t["username"], t["accountId"], skip)
+        ]
+
+    async def _streams_for_targets(self, targets):
+        from ofscraper.sites.fansly import live_api
+
+        if not targets:
+            return []
+        sem = asyncio.Semaphore(self.opts["check_concurrency"])
+
+        async def check_one(target):
+            async with sem:
+                channel = await live_api.get_channel(self.client, target["accountId"])
+            if not channel.get("live"):
+                return None
+            stream = channel.get("stream") or {}
+            return {
+                **target,
+                "streamId": stream.get("id"),
+                "channelId": channel.get("id") or stream.get("channelId"),
+                "title": stream.get("title"),
+                "startedAt": stream.get("startedAt"),
+                "status": channel.get("status"),
+            }
+
+        results = await asyncio.gather(
+            *(check_one(t) for t in targets), return_exceptions=True
+        )
+        # Keep other creators' streams when one channel check fails.
+        failed = [
+            (t, r) for t, r in zip(targets, results, strict=True)
+            if isinstance(r, Exception)
+        ]
+        for target, error in failed:
+            log.debug(f"Fansly: live check for {target['username']} failed: {error}")
+        warn_streak(self.streaks, "checks", failed and (
+            f"Fansly: live check failed for {len(failed)} creator(s): {failed[0][1]}"
+        ))
+        return [r for r in results if isinstance(r, dict)]
+
+    async def _filter_online(self, streams):
+        if not self.opts["has_filters"]:
+            return streams
+        unchecked = [s for s in streams if str(s["accountId"]) not in self.allowed]
+        if unchecked:
+            models = await self._models([s["username"] for s in unchecked])
+            allowed = {str(m.id) for m in _filter_models(models)}
+            returned = {str(m.id) for m in models}
+            for stream in unchecked:
+                account = str(stream["accountId"])
+                if account in returned:
+                    self.allowed[account] = account in allowed
+        return [s for s in streams if self.allowed.get(str(s["accountId"]), False)]
+
+    async def _check_extra(self, missing, skip, selected):
+        """Check explicit names missing from the followed streams list."""
+        monitored = []
+        try:
+            monitored = await self._resolve(missing, skip)
+            # individual mode checks every named creator, followed or not
+            targets = monitored if self.opts["username_search"] == "individual" else (
+                await self._resolve(missing, skip, unfollowed_only=True)
+            )
+            extra = await self._streams_for_targets(targets)
+            seen_ids = {str(s["accountId"]) for s in selected}
+            for item in extra:
+                if str(item["accountId"]) not in seen_ids:
+                    seen_ids.add(str(item["accountId"]))
+                    selected.append(item)
+            warn_streak(self.streaks, "fallback")
+        except Exception as e:
+            warn_streak(self.streaks, "fallback", f"Fansly: checking extra creators failed: {e}")
+        return monitored
+
+    async def _select(self, following, names, active, excluded):
+        from ofscraper.sites.fansly import live_api
+
+        if not following and not names:
+            runtime.emit_targets("fansly")
+            self._emit_lookup_backoffs(())
+            return []
+
+        skip = username_keys(excluded)
+        mode = self.opts["username_search"]
+        if not following and mode == "individual":
+            targets = await self._resolve(names, skip)
+            if not targets and not self.announced_no_targets:
+                log.warning("No matching creators found to check for livestreams.")
+                self.announced_no_targets = True
+            online = await self._streams_for_targets(targets)
+            selected = select_streams(online, active, excluded)
+            runtime.emit_targets("fansly", targets, excluded=excluded)
+            self._emit_lookup_backoffs(set(names) - skip)
+            return selected
+
+        online = await live_api.get_online_streams(self.client)
+        selected = select_streams(online, active, excluded)
+        missing, monitored = [], []
+        if names and mode != "list":
+            matched = username_keys(
+                [s.get("username") for s in selected] + [s.get("accountId") for s in selected]
+            )
+            missing = [
+                name for name in names
+                if name and str(name).lower() not in matched and str(name).lower() not in skip
+            ]
+            if missing:
+                monitored = await self._check_extra(missing, skip, selected)
+        selected = select_streams(await self._filter_online(selected), active, excluded)
+        watchlist = await self._following_targets() if following and self.opts["tui"] else []
+        runtime.emit_targets("fansly", watchlist, monitored, selected, excluded=excluded)
+        self._emit_lookup_backoffs(missing)
+        return selected
+
+    async def fetch_online(self, watcher):
+        self._begin_poll(watcher)
+        scope = runtime.LiveWatcher.effective_scope(watcher, self.opts)
+        try:
+            selected = await self._select(*scope)
+            warn_streak(self.streaks, "poll")
+            self.log_poll_state(selected)
+            return selected
+        except Exception as e:
+            warn_streak(self.streaks, "poll", f"Fansly livestream check failed: {e}")
+            log.debug("", exc_info=True)
+            raise
+
+
 async def run(watch: bool = False, stop: asyncio.Event = None):
     """Record the selected creators who are live: once, or watching until stopped."""
     import ofscraper.sites as sites
@@ -633,13 +911,10 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
     import ofscraper.utils.of_env.of_env as of_env
     import ofscraper.utils.paths.common as common_paths
     import ofscraper.utils.system.ffmpeg as ffmpeg_finder
-    from ofscraper.classes.of.models import Model
     from ofscraper.managers.model import ModelManager
     from ofscraper.managers.sessionmanager.sessionmanager import HEADERS
-    from ofscraper.sites.fansly import api as fansly_api
     from ofscraper.sites.fansly import auth as fansly_auth
     from ofscraper.sites.fansly import live_api, live_chat
-    from ofscraper.sites.fansly import scrape as fansly_scrape
 
     opts = options()
     # Fansly lists aren't read: --user-list / --black-list choose nobody here
@@ -672,318 +947,10 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
     # playlists get one attempt each: a 403 means "fetch a fresh URL", not "retry"
     async with manager.Manager.session.aget_ofsession() as c, \
             manager.Manager.session.aget_ofsession(retries=1) as playlists:
-        log_poll_state = PollStateLogger("Fansly", watch)
-        announced_no_targets = False
-        streaks = {}
-        lookups = {"poll": 0, "misses": {}}
-        resolved_cache = {}
-        unfollowed_cache = {}
-        filtered_cache = {}
-        following_set = None
-        following_targets = None
-        # the lookup of every followed creator, in lookups["misses"] and its
-        # warning; a space keeps it apart from any username
-        FOLLOWING_TARGETS_KEY = "followed creators"
-
-        async def _get_following_set():
-            nonlocal following_set
-            if following_set is None:
-                import ofscraper.utils.me as me_util
-
-                try:
-                    following_set = {
-                        str(fid)
-                        for fid in await fansly_api.following_ids(c, me_util.get_id())
-                    }
-                except Exception as e:
-                    log.debug(f"Fansly: could not fetch following list for live fallback: {e}")
-                    following_set = None
-            return following_set
-
-        async def _get_following_targets():
-            nonlocal following_targets
-            if following_targets is None:
-                if not lookup_due(lookups["misses"], FOLLOWING_TARGETS_KEY, lookups["poll"]):
-                    return []
-                followed = await _get_following_set()
-                if followed is None:
-                    count_misses(lookups["misses"], [FOLLOWING_TARGETS_KEY], [FOLLOWING_TARGETS_KEY])
-                    return []
-                if not followed:
-                    count_misses(lookups["misses"], [FOLLOWING_TARGETS_KEY], [])
-                    following_targets = []
-                    return following_targets
-                try:
-                    models = [
-                        Model(m)
-                        for m in await fansly_scrape.get_models_by_id(sorted(followed), c=c)
-                    ]
-                    if opts["has_filters"] and models:
-                        mm = getattr(manager.Manager, "model_manager", None) or ModelManager()
-                        models = mm.filter_models(models)
-                    following_targets = [
-                        {"accountId": str(m.id), "username": m.name} for m in models
-                    ]
-                    count_misses(lookups["misses"], [FOLLOWING_TARGETS_KEY], [])
-                except Exception as e:
-                    log.debug(f"Fansly: could not fetch following targets for live monitoring: {e}")
-                    count_misses(lookups["misses"], [FOLLOWING_TARGETS_KEY], [FOLLOWING_TARGETS_KEY])
-                    return []
-            return following_targets
-
-        async def _resolve_fansly_targets(names, unfollowed_only: bool = False):
-            # a name the lookup didn't return isn't cached: it is asked again,
-            # less often once it keeps missing
-            unresolved = [
-                u for u in names
-                if u and str(u).lower() not in resolved_cache
-                and str(u).lower() not in lookups["tried"]
-                and lookup_due(lookups["misses"], str(u).lower(), lookups["poll"])
-            ]
-            # a name is asked for once a poll, however many times it's resolved
-            lookups["tried"].update(str(u).lower() for u in unresolved)
-            if unresolved:
-                models = [
-                    Model(m)
-                    for m in await fansly_scrape.get_models(unresolved, c=c)
-                ]
-                returned = {
-                    k
-                    for m in models
-                    for k in (
-                        m.name.lower(),
-                        str(m.id),
-                        *(str(a).lower() for a in (m.model.get("looked_up_as") or ())),
-                    )
-                }
-                if opts["has_filters"] and models:
-                    mm = getattr(manager.Manager, "model_manager", None) or ModelManager()
-                    models = mm.filter_models(models)
-                by_key = {}
-                for m in models:
-                    target = {"accountId": str(m.id), "username": m.name}
-                    looked_up_as = m.model.get("looked_up_as")
-                    if looked_up_as:
-                        target["looked_up_as"] = list(looked_up_as)
-                    for key in {m.name.lower(), str(m.id), *(str(a).lower() for a in (looked_up_as or ()))}:
-                        by_key.setdefault(key, []).append(target)
-                keys = [str(u).lower() for u in unresolved]
-                for key in keys:
-                    if key in returned:
-                        resolved_cache[key] = by_key.get(key, [])
-                count_misses(lookups["misses"], keys, [k for k in keys if k not in returned])
-
-            if unfollowed_only:
-                pending = [
-                    u for u in names
-                    if u and str(u).lower() not in unfollowed_cache and str(u).lower() in resolved_cache
-                ]
-                followed = await _get_following_set() if pending else None
-                # without the following list this poll checks them all, and
-                # the list is asked for again next poll
-                if followed is not None:
-                    for u in pending:
-                        key = str(u).lower()
-                        unfollowed_cache[key] = [
-                            target for target in resolved_cache.get(key, [])
-                            if target["accountId"] not in followed
-                        ]
-
-            out, seen = [], set()
-            for u in names:
-                key = str(u).lower() if u else None
-                if unfollowed_only and key in unfollowed_cache:
-                    targets = unfollowed_cache[key]
-                else:
-                    targets = resolved_cache.get(key, [])
-                for target in targets:
-                    if target["accountId"] not in seen:
-                        seen.add(target["accountId"])
-                        out.append(target)
-            return out
-
-        def _emit_lookup_backoff_state(active):
-            """Show the names the lookups miss: only those still looked up
-            (``active``), so a removed, excluded or found name's row goes."""
-            prune_misses(lookups["misses"], active, keep=(FOLLOWING_TARGETS_KEY,))
-            runtime.emit_lookup_backoffs(
-                "fansly",
-                [(lookups["misses"], lookups["poll"])],
-                lookups.setdefault("backed_off", set()),
-                skip=(FOLLOWING_TARGETS_KEY,),
-            )
-
-        async def _streams_for_targets(targets):
-            if not targets:
-                return []
-            sem = asyncio.Semaphore(opts["check_concurrency"])
-
-            async def check_one(target):
-                async with sem:
-                    channel = await live_api.get_channel(c, target["accountId"])
-                if channel.get("live"):
-                    stream = channel.get("stream") or {}
-                    item = {
-                        "accountId": str(target["accountId"]),
-                        "username": target["username"],
-                        "streamId": stream.get("id"),
-                        "channelId": channel.get("id") or stream.get("channelId"),
-                        "title": stream.get("title"),
-                        "startedAt": stream.get("startedAt"),
-                        "status": channel.get("status"),
-                    }
-                    if target.get("looked_up_as"):
-                        item["looked_up_as"] = list(target["looked_up_as"])
-                    return item
-                return None
-
-            results = await asyncio.gather(
-                *(check_one(t) for t in targets),
-                return_exceptions=True,
-            )
-            # a failed check skips that creator only, not the creators already
-            # found live; it warns once until the checks work again
-            failed = [(t, r) for t, r in zip(targets, results, strict=True) if isinstance(r, Exception)]
-            for target, error in failed:
-                log.debug(f"Fansly: live check for {target['username']} failed: {error}")
-            warn_streak(streaks, "checks", failed and (
-                f"Fansly: live check failed for {len(failed)} creator(s): {failed[0][1]}"
-            ))
-            return [r for r in results if isinstance(r, dict)]
+        targets = _LiveTargets(c, opts, watch)
 
         async def fetch_online():
-            nonlocal announced_no_targets, following_set, following_targets
-            lookups["poll"] += 1
-            if opts["refresh_users"] and refresh_due(lookups):
-                resolved_cache.clear()
-                unfollowed_cache.clear()
-                filtered_cache.clear()
-                following_set = None
-                following_targets = None
-            include_following, extra_names, active_usernames, excluded = runtime.LiveWatcher.effective_scope(
-                watcher, opts
-            )
-            search_mode = opts["username_search"]
-            lookups["tried"] = set()
-            take_readded = getattr(watcher, "take_readded", None)
-            for name in take_readded() if take_readded else ():
-                lookups["misses"].pop(name, None)
-
-            try:
-                if not include_following and not extra_names:
-                    runtime.emit_targets("fansly")
-                    _emit_lookup_backoff_state(())
-                    warn_streak(streaks, "poll")
-                    log_poll_state([])
-                    return []
-
-                # Individual search (-fi) with explicit usernames only (Following OFF)
-                if not include_following and search_mode == "individual":
-                    targets = await _resolve_fansly_targets(extra_names, unfollowed_only=False)
-                    skip = username_keys(excluded)
-                    targets = [
-                        t for t in targets
-                        if not matches_account(t.get("username"), t.get("accountId"), skip)
-                    ]
-                    if not targets and not announced_no_targets:
-                        log.warning("No matching creators found to check for livestreams.")
-                        announced_no_targets = True
-                    online = await _streams_for_targets(targets)
-                    selected = select_streams(online, active_usernames, excluded)
-                    runtime.emit_targets("fansly", targets, excluded=excluded)
-                    _emit_lookup_backoff_state(
-                        set(extra_names) - username_keys(excluded)
-                    )
-                    warn_streak(streaks, "poll")
-                    log_poll_state(selected)
-                    return selected
-
-                # Fetch followed online streams first, then fall back for unfollowed explicit targets
-                online = await live_api.get_online_streams(c)
-                selected = select_streams(online, active_usernames, excluded)
-                explicit_targets = []
-                explicit_monitored = []
-                missing = []
-
-                if extra_names and search_mode != "list":
-                    matched_keys = username_keys(
-                        [s.get("username") for s in selected]
-                        + [s.get("accountId") for s in selected]
-                    )
-                    skip = username_keys(excluded)
-                    missing = [
-                        u for u in extra_names
-                        if u and str(u).lower() not in matched_keys and str(u).lower() not in skip
-                    ]
-                    if missing:
-                        try:
-                            explicit_monitored = await _resolve_fansly_targets(
-                                missing, unfollowed_only=False
-                            )
-                            explicit_monitored = [
-                                t for t in explicit_monitored
-                                if not matches_account(t.get("username"), t.get("accountId"), skip)
-                            ]
-                            explicit_targets = await _resolve_fansly_targets(
-                                missing, unfollowed_only=(search_mode != "individual")
-                            )
-                            explicit_targets = [
-                                t for t in explicit_targets
-                                if not matches_account(t.get("username"), t.get("accountId"), skip)
-                            ]
-                            extra_online = await _streams_for_targets(explicit_targets)
-                            seen_ids = {str(s["accountId"]) for s in selected}
-                            for item in extra_online:
-                                if str(item["accountId"]) not in seen_ids:
-                                    seen_ids.add(str(item["accountId"]))
-                                    selected.append(item)
-                            warn_streak(streaks, "fallback")
-                        except Exception as e:
-                            warn_streak(streaks, "fallback", f"Fansly: checking extra creators failed: {e}")
-
-                if opts["has_filters"] and selected:
-                    unchecked = [
-                        s for s in selected if str(s["accountId"]) not in filtered_cache
-                    ]
-                    if unchecked:
-                        models = [
-                            Model(m)
-                            for m in await fansly_scrape.get_models(
-                                [s["username"] for s in unchecked], c=c
-                            )
-                        ]
-                        mm = getattr(manager.Manager, "model_manager", None) or ModelManager()
-                        allowed_ids = {str(m.id) for m in mm.filter_models(models)}
-                        returned = {str(m.id) for m in models}
-                        for s in unchecked:
-                            aid = str(s["accountId"])
-                            if aid in returned:
-                                filtered_cache[aid] = aid in allowed_ids
-                    selected = [
-                        s for s in selected if filtered_cache.get(str(s["accountId"]), False)
-                    ]
-
-                selected = select_streams(selected, active_usernames, excluded)
-                # every followed creator, for the TUI's watchlist: nothing else shows them
-                followed_targets = (
-                    await _get_following_targets() if include_following and opts["tui"] else []
-                )
-                runtime.emit_targets(
-                    "fansly",
-                    followed_targets,
-                    explicit_monitored or explicit_targets,
-                    selected,
-                    excluded=excluded,
-                )
-                # a -u name now live from the followed list isn't missing
-                _emit_lookup_backoff_state(missing)
-                warn_streak(streaks, "poll")
-                log_poll_state(selected)
-                return selected
-            except Exception as e:
-                warn_streak(streaks, "poll", f"Fansly livestream check failed: {e}")
-                log.debug("", exc_info=True)
-                raise
+            return await targets.fetch_online(watcher)
 
         async def fetch_text(url):
             # CDN playlist: session routing gives it browser headers only
