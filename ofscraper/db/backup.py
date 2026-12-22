@@ -13,6 +13,7 @@ r"""
 
 import contextlib
 import logging
+import os
 import pathlib
 import sqlite3
 
@@ -115,7 +116,9 @@ def create_backup(model_id, username, backup=None, db_path=None, **kwargs):
     )
     database_copy = None
     now = arrow.now().float_timestamp
-    last = cache.get(f"{username}_{model_id}_db_backup", default=now)
+    last = cache.get(f"{username}_{model_id}_db_backup", default=None)
+    if last is None and not backup:
+        last, _ = placeholder.databasePlaceholder.latest_backup(database_path)
     if backup:
         database_copy = database_path.parent / "backup" / f"{backup}"
         database_copy.parent.mkdir(parents=True, exist_ok=True)
@@ -138,4 +141,8 @@ def create_backup(model_id, username, backup=None, db_path=None, **kwargs):
         copy_path(database_path, database_copy)
         cache.set(f"{username}_{model_id}_db_backup", now)
 
+    if database_copy is not None:
+        # copy_path keeps the source's time, and latest_backup reads the
+        # schedule and rotation slot from the copies' times
+        os.utime(database_copy, None)
     return database_copy
