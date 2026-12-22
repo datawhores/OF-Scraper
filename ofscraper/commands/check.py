@@ -297,6 +297,9 @@ def process_user_batch(
         # a call that returns before downloading leaves the last batch's
         # bytes here
         common_globals.total_bytes_downloaded = 0
+        # read once: a setting changed while the batch runs doesn't change
+        # how its results are read
+        text_only = settings.get_settings().text_only
         try:
             if not stop.requested.is_set():
                 counts = process_dicts(
@@ -305,6 +308,20 @@ def process_user_batch(
                     [target_posts[i] for i in indices],
                     on_result=on_result,
                 )
+                if text_only:
+                    # textDownloader writes only the first copy of each post.
+                    # Apply its result to every selected row without retrying media.
+                    statuses = {}
+                    for i in indices:
+                        post = target_posts[i]
+                        status = statuses.setdefault(post.id, post.text_status)
+                        key = row_list[i][0]
+                        if status == "failed":
+                            app.app.update_cell_state(key, "[failed]", "bold red")
+                            totals["failed"] += 1
+                        else:
+                            app.app.update_cell_state(key, "[skipped]", "bold bright_yellow")
+                    return []
                 # not its failed count: a file failed in the first pass can
                 # download in the retry, so "failed" counts the rows left
                 for name, count in zip(
