@@ -283,6 +283,27 @@ MAIN_HEADER_ONE_AREA = [
 ]
 
 
+def test_size_date_and_type_limits_combine(run_db):
+    import arrow
+
+    rows = [
+        media_row(1, "2024-01-02T10:00:00", "2024-01-01T10:00:00"),
+        {**media_row(2, "2024-02-02T10:00:00", "2024-02-01T10:00:00"), "size": 10},
+        {**media_row(3, "2024-03-02T10:00:00", "2024-03-01T10:00:00"), "media_type": "Videos"},
+        media_row(4, "2025-01-02T10:00:00", "2025-01-01T10:00:00"),
+        # no date is the start of time, so a lower bound leaves it out
+        media_row(5, None, None),
+    ]
+    written, _ = run_db(
+        rows,
+        size_min=1024,
+        posted_after=arrow.get("2024-01-01"),
+        created_before=arrow.get("2024-12-31"),
+        mediatypes=["Images"],
+    )
+    assert [int(row["media_id"]) for row in written] == [1]
+
+
 @pytest.mark.parametrize(
     "areas,api_type,expected",
     [

@@ -94,7 +94,6 @@ class DBManager:
                 "Stories" in args.download_area,
             )
         ):
-            # All conditions are true, so proceed with your logic
             self.media = await get_all_medias(
                 model_id=model_id, username=username, read_only=True
             )
@@ -140,6 +139,33 @@ class DBManager:
                 ) == arrow.get(0):
                     media["posted_at"] = None
 
+    @staticmethod
+    def _within_dates(value, after, before):
+        if not after and not before:
+            return True
+        date = arrow.get(value or 0)
+        return (not after or after <= date) and (not before or date <= before)
+
+    def _matches_limits(self, row, options, all_types):
+        if not all_types and row["media_type"] not in options.mediatypes:
+            return False
+        size = row["size"] or 0
+        if options.size_max and size > options.size_max:
+            return False
+        if options.size_min and size < options.size_min:
+            return False
+        if options.length_max or options.length_min:
+            seconds = self._convert_seconds(row)
+            if options.length_max and seconds > options.length_max:
+                return False
+            if options.length_min and seconds < options.length_min:
+                return False
+        return self._within_dates(
+            row["posted_at"], options.posted_after, options.posted_before
+        ) and self._within_dates(
+            row["created_at"], options.created_after, options.created_before
+        )
+
     def filter_media(self):
         self.log.info(f"filtering media for {self.username}_{self.model_id}")
         args = settings.get_args()
@@ -169,73 +195,10 @@ class DBManager:
             medias = [media for media in medias if media["preview"]]
         elif args.preview is False:
             medias = [media for media in medias if not media["preview"]]
-        # size
-        if settings.get_settings().size_max:
-            medias = [
-                media
-                for media in medias
-                if (media["size"] or 0) <= settings.get_settings().size_max
-            ]
-        if settings.get_settings().size_min:
-            medias = [
-                media
-                for media in medias
-                if (media["size"] or 0) >= settings.get_settings().size_min
-            ]
-        # length
-        if settings.get_settings().length_max:
-            medias = [
-                media
-                for media in medias
-                if self._convert_seconds(media) <= settings.get_settings().length_max
-            ]
-        if settings.get_settings().length_min:
-            medias = [
-                media
-                for media in medias
-                if self._convert_seconds(media) >= settings.get_settings().length_min
-            ]
-        # date
-        if settings.get_settings().posted_before:
-            medias = [
-                media
-                for media in medias
-                if arrow.get(media["posted_at"] or 0)
-                <= settings.get_settings().posted_before
-            ]
-        if settings.get_settings().posted_after:
-            medias = [
-                media
-                for media in medias
-                if arrow.get(media["posted_at"] or 0)
-                >= settings.get_settings().posted_after
-            ]
-        if settings.get_settings().created_after:
-            medias = [
-                media
-                for media in medias
-                if arrow.get(media["created_at"] or 0)
-                >= settings.get_settings().created_after
-            ]
-        if settings.get_settings().created_before:
-            medias = [
-                media
-                for media in medias
-                if arrow.get(media["created_at"] or 0)
-                <= settings.get_settings().created_before
-            ]
-        # media type
-        if all(
-            element in settings.get_settings().mediatypes
-            for element in ["Audios", "Videos", "Images"]
-        ):
-            pass
-        else:
-            medias = [
-                media
-                for media in medias
-                if media["media_type"] in settings.get_settings().mediatypes
-            ]
+        options = settings.get_settings()
+        all_types = {"Audios", "Videos", "Images"}.issubset(options.mediatypes)
+        medias = [row for row in medias if self._matches_limits(row, options, all_types)]
+
         # id filters
         if args.post_id:
             medias = [media for media in medias if media["post_id"] in args.post_id]
