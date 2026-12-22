@@ -120,6 +120,7 @@ class CartController:
         sent = []
         for row in self.media:
             if row["download_cart"] == ADDED:
+                row["_send_id"] = row.get("_send_id", 0) + 1
                 row["download_cart"] = DOWNLOADING
                 sent.append((str(row["index"]), row))
         return sent

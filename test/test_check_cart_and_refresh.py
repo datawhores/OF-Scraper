@@ -309,6 +309,64 @@ def test_stopped_result_is_not_downloaded_or_retried(monkeypatch, batch):
     batch.refill.assert_not_called()
 
 
+def test_missing_queue_row_leaves_downloading_state(monkeypatch):
+    table = check.app
+    app = table.InputApp()
+    row = dict(index=1, downloaded=False, download_cart="[added]")
+    app.table_data = [row]
+    monkeypatch.setattr(table, "app", app, raising=False)
+    monkeypatch.setattr(table, "row_queue", queue.Queue())
+    table.row_queue.put(app.cart.take_for_download()[0])
+    monkeypatch.setattr(
+        check, "_get_data_from_row", Mock(side_effect=ValueError("missing"))
+    )
+    monkeypatch.setattr(check, "log", Mock())
+    monkeypatch.setattr(check, "final_action", Mock())
+    monkeypatch.setattr(check.manager, "Manager", Mock())
+    check._process_queued_rows()
+    assert row["download_cart"] in ("[failed]", "[added]")
+
+
+def test_failed_refill_does_not_release_a_new_send_of_a_finished_row(monkeypatch, batch):
+    table = check.app
+    app = table.InputApp()
+    first, second = app.table_data = [
+        dict(index=i, downloaded=False, download_cart="[added]", unlocked=True)
+        for i in range(2)
+    ]
+    monkeypatch.setattr(table, "app", app)
+    monkeypatch.setattr(table, "row_queue", queue.Queue())
+    monkeypatch.setattr(check, "log", Mock())
+    monkeypatch.setattr(check, "final_action", Mock())
+    monkeypatch.setattr(check.manager, "Manager", Mock())
+
+    def prepare(row):
+        media = batch.media[row["index"]]
+        return media, media.post, "a_creator", 1
+
+    def process(username, model_id, media, posts, on_result):
+        on_result(media[0], "skipped")
+        on_result(media[1], "failed")
+
+    def refill(model_id):
+        # The first row can be sent again while the second is retrying.
+        assert app.cart.toggle_media(first)
+        table.row_queue.put(app.cart.take_for_download()[0])
+        raise OSError("could not refresh the second post")
+
+    monkeypatch.setattr(check, "_get_data_from_row", prepare)
+    monkeypatch.setattr(check, "process_dicts", process)
+    batch.refill.side_effect = refill
+    for entry in app.cart.take_for_download():
+        table.row_queue.put(entry)
+    check._process_queued_rows()
+    assert second["download_cart"] == "[failed]"
+    assert first["download_cart"] == "[downloading]"
+    assert not app.cart.toggle_media(first)
+    assert table.row_queue.get_nowait() == ("0", first)
+    assert table.row_queue.empty()
+
+
 def test_stop_restores_unstarted_batch_rows_without_retry(monkeypatch, batch):
     from ofscraper.commands.scraper.actions.download import stop
     stop.clear()
