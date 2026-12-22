@@ -386,12 +386,10 @@ class InputApp(App):
         else:
             for col in POST_AUDIO_COLUMNS:
                 p_sel.select(col)
-        self._apply_columns_from_ui(return_to_prev=False)
 
     def _select_all_columns_ui(self) -> None:
         self.query_one("#media_columns_list", SelectionList).select_all()
         self.query_one("#post_columns_list", SelectionList).select_all()
-        self._apply_columns_from_ui(return_to_prev=False)
 
     def _reset_columns_ui(self) -> None:
         self.column_prefs.reset()
@@ -412,7 +410,8 @@ class InputApp(App):
             self.set_active_tab("columns_tab")
 
     def action_toggle_extra_columns(self) -> None:
-        if self.is_sidebar_open:
+        # Reloading the selectors here would discard pending column edits.
+        if self._active_page() in {None, "columns_page"}:
             return
         self.column_prefs.toggle_extra()
         self._sync_column_selectors()

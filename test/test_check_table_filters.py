@@ -527,6 +527,31 @@ def test_saved_lengths_leave_zero_parts_empty(table_env):
     _drive_lenunits(steps)
 
 
+def test_extra_columns_shortcut_preserves_pending_audio_choice(table_env):
+    async def steps(app, pilot):
+        await pilot.press("v")
+        assert await pilot.click("#toggle_post_audio_cols")
+        await pilot.press("h")
+        assert "audios" in app.query_one("#post_columns_list", SelectionList).selected
+        assert "audios" not in app.column_prefs.post
+        await pilot.press("v")
+        assert "audios" in app.column_prefs.post
+
+    _drive([_row(1)], steps)
+
+
+def test_select_all_waits_for_apply(table_env):
+    async def steps(app, pilot):
+        app.action_open_columns_tab()
+        previous = list(app.column_prefs.post)
+        app._select_all_columns_ui()
+        assert app.column_prefs.post == previous
+        app.action_open_columns_tab()
+        assert "audios" in app.column_prefs.post
+
+    _drive([_row(1)], steps)
+
+
 def test_a_picked_length_leaves_zero_parts_empty(table_env):
     async def steps(app, pilot, field):
         field.update_table_val("0:01:30")
