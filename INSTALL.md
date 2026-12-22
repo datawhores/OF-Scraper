@@ -4,7 +4,7 @@ A first install, in order, and how to update without breaking a working one. Use
 
 ## 1. Install
 
-1. **Python 3.11 or newer.** 3.11 to 3.15 are tested. On 3.15, one dependency (`lz4`) has no prebuilt package yet and is built during the install, which needs a C compiler (on Windows, Microsoft's C++ build tools). On 3.11 to 3.14 it doesn't.
+1. **Python 3.11 or newer.** 3.11 to 3.15 are tested. On 3.15, version 3.19.0 and older need a C compiler to install (on Windows, Microsoft's C++ build tools). Without one, install them with Python 3.14 by adding `--python 3.14` to the uv command below.
 2. **One install tool.** uv is the recommended one; pipx and pip work too. Install OF-Scraper with it:
 
    ```sh
