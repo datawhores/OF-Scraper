@@ -15,6 +15,7 @@ import arrow
 
 import ofscraper.db.operations as operations
 import ofscraper.db.operations_.labels as labels
+import ofscraper.db.operations_.livestreams as livestreams
 import ofscraper.db.operations_.media as media
 import ofscraper.db.operations_.messages as messages
 import ofscraper.db.operations_.others as others
@@ -34,10 +35,10 @@ DAY1 = "2024-01-03T03:04:05+00:00"
 DAY2 = "2024-02-04T10:00:00+00:00"
 # the same moment as 2024-03-05T06:30:00+00:00
 DAY3_OFFSET = "2024-03-05T08:30:00+02:00"
-DATE_KEYS = {"created_at", "posted_at", "first_seen_at", "last_seen_at"}
+DATE_KEYS = {"created_at", "finished_at", "posted_at", "first_seen_at", "last_seen_at"}
 TABLES = (
     "medias", "posts", "messages", "stories", "others", "products", "labels",
-    "profiles", "models", "schema_flags",
+    "livestreams", "profiles", "models", "schema_flags",
 )
 # when the scenario's clock starts: the names' dates are counted from here
 START = "2024-05-01T12:00:00+00:00"
@@ -278,6 +279,14 @@ async def scenario():
     await stories.make_stories_table_changes([story(40), story(43)], **one)
     out["story ids one"] = await stories.get_all_stories_ids(**one)
     out["story ids two"] = await stories.get_all_stories_ids(**two)
+    # a stream recorded twice keeps one row, and the end it was given first
+    await livestreams.save_livestream(70, "", 4.99, False, DAY1, DAY2, duration=60, views_count=5, **one)
+    await livestreams.save_livestream(70, "a stream", 4.99, True, DAY1, None, duration=30, **one)
+    await livestreams.save_livestream(BIG, "", 0, True, DAY3_OFFSET, None, **one)
+    await livestreams.save_livestream(BIG, "", 0, True, DAY3_OFFSET, None, duration=9, views_count=8, **one)
+    await livestreams.save_livestream(70, "", 0, True, DAY1, None, **two)
+    out["streams one"] = await livestreams.get_livestreams(**one)
+    out["streams two"] = await livestreams.get_livestreams(**two)
     # a label's id can be a word
     await labels.write_labels_table(
         SimpleNamespace(label_id="archived", name="Archived", type="archived"),
@@ -441,6 +450,13 @@ def check(result):
     assert result["deleted messages after"] == []
     assert result["story ids one"] == [40, 41, 43]
     assert result["story ids two"] == [40]
+    assert [row["stream_id"] for row in result["streams one"]] == [70, BIG]
+    assert result["streams one"][0] == {
+        "stream_id": 70, "text": "a stream", "price": 4.99, "paid": 1,
+        "created_at": DAY1, "finished_at": DAY2, "duration": 90, "views_count": 5, "model_id": ONE,
+    }
+    assert [result["streams one"][1][key] for key in ("duration", "views_count")] == [9, 8]
+    assert [(row["stream_id"], row["finished_at"]) for row in result["streams two"]] == [(70, None)]
     assert result["label posts one"] == [10, 11]
     assert result["label posts two"] == [10]
     assert result["label posts none"] == []

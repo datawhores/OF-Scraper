@@ -164,6 +164,22 @@ def onlyfans_settings(monkeypatch, tmp_path):
     return apply
 
 @pytest.fixture(autouse=True)
+def database(monkeypatch, tmp_path):
+    """The creator's database: a file of the test's own, never the real one."""
+    import ofscraper.classes.placeholder as placeholder
+
+    path = tmp_path / "db" / "user_data.db"
+    monkeypatch.setattr(placeholder.databasePlaceholder, "databasePathHelper", lambda *a: path)
+    return path
+
+
+def saved_streams(path):
+    import ofscraper.db.operations_.livestreams as livestreams
+
+    return asyncio.run(livestreams.get_livestreams(model_id=1, db_path=path)) if path.exists() else []
+
+
+@pytest.fixture(autouse=True)
 def joining_fails(monkeypatch):
     async def capture(c, **kwargs):
         raise live_agora.NotJoined("not in tests")
@@ -332,7 +348,7 @@ def restarting_stream(monkeypatch, second):
     return [p.name for p in outs], converted
 
 
-def test_a_stream_started_right_after_another_gets_its_own_file(monkeypatch, onlyfans_settings):
+def test_a_stream_started_right_after_another_gets_its_own_file(monkeypatch, onlyfans_settings, database):
     onlyfans_settings(live=True)
 
     async def second(out, same_stream):
@@ -340,6 +356,105 @@ def test_a_stream_started_right_after_another_gets_its_own_file(monkeypatch, onl
         return [out]
 
     assert restarting_stream(monkeypatch, second) == (["one.mkv", "two.mkv"],) * 2
+    first, last = saved_streams(database)
+    assert (first["stream_id"], last["stream_id"]) == (11, 12)
+    # the second one was still on when its recording ended
+    assert first["finished_at"] and not last["finished_at"]
+
+
+STREAM = {"id": 11, "isActive": True, "isOpened": True, "price": 10, "startedAt": "2026-12-22T02:52:02+00:00",
+          "description": "<p>Hi <b>all</b></p>", "rawDescription": "Hi all"}
+
+
+def record_one(monkeypatch, *answers, stopped=False, recorded=True):
+    """Record creator_a's stream, described by ``answers`` in turn. Returns what was converted."""
+    answers = iter(answers)
+    monkeypatch.setattr(live, "active_stream", lambda c, username: asyncio.sleep(0, next(answers)))
+    install_session(monkeypatch, Client(Response(404)))
+    converted = []
+
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}]
+
+    async def capture(c, out, stop, **kwargs):
+        if stopped:
+            stop.set()
+        return [out] if recorded else None
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live_agora, "capture", capture)
+    monkeypatch.setattr(live_agora, "to_mp4", lambda ffmpeg, path: converted.append(path))
+    asyncio.run(live.run(False, asyncio.Event()))
+    return converted
+
+
+@pytest.mark.parametrize("last_answer, stopped, finished", [
+    # OnlyFans has nothing more to say about a stream that's over
+    ({}, False, True),
+    (STREAM, False, False),
+    ({}, True, False),
+    ({**STREAM, "isFinished": True, "finishedAt": "2026-12-22T03:00:00+00:00"}, False, "2026-12-22T03:00:00+00:00"),
+])
+def test_a_recorded_streams_details_are_saved_in_the_database(
+    monkeypatch, onlyfans_settings, database, last_answer, stopped, finished
+):
+    onlyfans_settings(live=True)
+    assert record_one(monkeypatch, STREAM, last_answer, stopped=stopped)
+    (row,) = saved_streams(database)
+    ended = row.pop("finished_at")
+    assert ended == finished if isinstance(finished, str) else bool(ended) is finished
+    assert row == {"stream_id": 11, "text": "Hi all", "price": 10, "paid": 1,
+                   "created_at": STREAM["startedAt"], "duration": None, "views_count": None, "model_id": 1}
+
+
+def test_the_length_is_the_recordings_and_the_views_are_read_while_its_on(monkeypatch, onlyfans_settings, database):
+    import av
+
+    onlyfans_settings(live=True)
+    monkeypatch.setattr(live, "_LOOK_EVERY", 0.01)
+    views = iter(range(3, 1000))
+    on = [True]
+    monkeypatch.setattr(live, "active_stream", lambda c, username: asyncio.sleep(
+        0, {**STREAM, "viewsCount": next(views)} if on[0] else {}))
+    install_session(monkeypatch, Client(Response(404)))
+
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}]
+
+    async def capture(c, out, **kwargs):
+        out.parent.mkdir(parents=True)
+        with av.open(str(out), "w") as video:
+            sound = video.add_stream("pcm_s16le", rate=8000, layout="mono")
+            frame = av.AudioFrame(format="s16", layout="mono", samples=16000)
+            frame.sample_rate = 8000
+            video.mux(sound.encode(frame))
+            video.mux(sound.encode(None))
+        while next(views) < 8:
+            await asyncio.sleep(0.02)
+        on[0] = False
+        return [out]
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live_agora, "capture", capture)
+    asyncio.run(live.run(False, asyncio.Event()))
+    (row,) = saved_streams(database)
+    assert row["duration"] == 2
+    # not the 3 it began with: the last count given before it was over
+    assert row["views_count"] > 3
+
+
+def test_a_stream_nothing_was_recorded_of_isnt_saved(monkeypatch, onlyfans_settings, database):
+    onlyfans_settings(live=True)
+    record_one(monkeypatch, STREAM, recorded=False)
+    assert not saved_streams(database)
+
+
+def test_a_broken_database_doesnt_lose_the_recording(monkeypatch, onlyfans_settings, database, caplog):
+    onlyfans_settings(live=True)
+    database.mkdir(parents=True)
+    with caplog.at_level("WARNING", logger="shared"):
+        assert record_one(monkeypatch, STREAM, {})
+    assert "creator_a: couldn't save the livestream's details in the database" in caplog.text
 
 
 def test_the_first_recording_is_kept_when_the_next_stream_cant_be_joined(monkeypatch, onlyfans_settings):

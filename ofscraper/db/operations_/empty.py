@@ -38,6 +38,10 @@ messagesEmpty = """
 SELECT COUNT(*) FROM messages;
 """
 
+livestreamsEmpty = """
+SELECT COUNT(*) FROM livestreams;
+"""
+
 
 @wrapper.operation_wrapper_async
 def empty(conn=None, **kwargs):
@@ -50,6 +54,7 @@ def empty(conn=None, **kwargs):
             productsEmpty,
             othersEmpty,
             messagesEmpty,
+            livestreamsEmpty,
         ]
         for query in queries:
             cur.execute(query)

@@ -30,7 +30,9 @@ from pathlib import Path
 import ofscraper.db.postgres as postgres
 
 # every row of these belongs to a creator (model_id)
-DATA_TABLES = ("medias", "posts", "messages", "stories", "others", "products", "labels")
+DATA_TABLES = (
+    "medias", "posts", "messages", "stories", "others", "products", "labels", "livestreams",
+)
 # small, and shared between creators: a row that is already there is left
 SHARED_TABLES = ("profiles", "models")
 # made by this build, not copied. Nor are SQLite's own tables (sqlite_...)
