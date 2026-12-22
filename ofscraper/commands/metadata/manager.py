@@ -18,6 +18,7 @@ from functools import partial
 
 import ofscraper.classes.placeholder as placeholder
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
+import ofscraper.db.operations_.wrapper as db_wrapper
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.hash as hash
 import ofscraper.utils.host_allowlist as host_allowlist
@@ -31,6 +32,7 @@ from ofscraper.commands.scraper.actions.utils.retries import get_download_retrie
 from ofscraper.db.operations_.media import (
     mark_media_as_downloaded,
     prev_download_media_data,
+    update_media_table_via_api_batch,
 )
 from ofscraper.sites.fansly import video as fansly_video
 
@@ -63,6 +65,21 @@ class MetaDataManager:
                 )
                 or {}
             )
+            if settings.get_settings().metadata == "check" and any(
+                value is not None for value in prevData.values()
+            ):
+                # Refresh API fields without rewriting a saved file or script skip.
+                # On the database pool, so the event loop isn't blocked
+                await asyncio.get_event_loop().run_in_executor(
+                    db_wrapper._DB_POOL,
+                    partial(
+                        update_media_table_via_api_batch,
+                        [ele],
+                        model_id=model_id,
+                        username=username,
+                    ),
+                )
+                return "Forced_skipped"
             recorded = self._metadata_recorded_file(prevData)
             if recorded:
                 # this media's file can be under another name than the
