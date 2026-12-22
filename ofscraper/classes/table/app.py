@@ -1,6 +1,9 @@
 import logging
 import queue
 import re
+import threading
+from concurrent.futures import CancelledError
+from contextlib import suppress
 
 from rich.text import Text
 from textual import events
@@ -784,22 +787,43 @@ class InputApp(App):
             row_queue.put(ele)
         log.info(f"Number of Downloads sent to queue {len(cart)}")
 
-    def update_cell_state(self, row_key, new_state, style="white"):
+    def update_cell_state(self, row_key, new_state, style=None):
         """Allows background threads to safely update the table state and UI"""
-        downloaded = self.cart.set_state(row_key, new_state)
+        if threading.get_ident() != self._thread_id:
+            # Commit the result on the UI thread before the worker continues.
+            # The redraw can wait, but retries must see the finished row now.
+            if not self.is_running:
+                self.cart.set_state(row_key, new_state)
+                return
+            try:
+                self.call_from_thread(self._commit_result, row_key, new_state, style)
+            except (RuntimeError, CancelledError):
+                # The loop stopped after the running check.
+                self.cart.set_state(row_key, new_state)
+            return
+        self.cart.set_state(row_key, new_state)
+        self._draw_result(str(row_key), new_state, style)
 
+    def _commit_result(self, row_key, new_state, style):
+        # On the UI thread, where call_later is safe
+        self.cart.set_state(row_key, new_state)
+        # The result is already recorded if shutdown wins this race.
+        with suppress(RuntimeError):
+            self.call_later(self._draw_result, str(row_key), new_state, style)
+
+    def _draw_result(self, row_key, new_state, style):
         try:
-            self.table.update_cell_at_key(
-                str(row_key), "download_cart", Text(new_state, style=style)
-            )
-            # Redraw Downloaded too, styled as get_styled does, so it doesn't
-            # wait for the next page redraw (#358)
-            if downloaded is not None:
-                self.table.update_cell_at_key(
-                    str(row_key),
-                    "downloaded",
-                    Text(str(downloaded), style="bold plum1"),
-                )
+            # A retry or page change may have happened before this redraw.
+            for row in self._current_page_rows("main"):
+                if str(row["index"]) == row_key:
+                    cart, downloaded = get_styled(row, ("download_cart", "downloaded"))
+                    if style is not None and cart.plain == new_state:
+                        cart.style = style
+                    self.table.update_cell_at_key(row_key, "download_cart", cart)
+                    # the column can be hidden
+                    if "downloaded" in self.table.ordered_columns_keys:
+                        self.table.update_cell_at_key(row_key, "downloaded", downloaded)
+                    break
         except Exception:
             pass
 
