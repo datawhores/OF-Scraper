@@ -362,7 +362,7 @@ Longest wait for the next piece of a response (seconds), for requests that don't
 
 **Environment variable:** `OFSC_PROXY` · **Default:** `None`
 
-Proxy URL for all HTTP sessions (`http://` or `https://` only; SOCKS isn't supported). When unset, most requests use no proxy, but some still follow `HTTP_PROXY`/`HTTPS_PROXY` from the environment. Fansly livestream recording sends it to ffmpeg, which takes only `http://` proxies; with any other value set, Fansly livestreams aren't recorded.
+Proxy URL for all HTTP sessions (`http://` or `https://` only; SOCKS isn't supported). When unset, requests use the system's proxy, if there is one: `HTTP_PROXY`/`HTTPS_PROXY` from the environment, or the one set in Windows or macOS. Hosts in `NO_PROXY` or the system's exceptions are connected to directly, and a SOCKS proxy isn't used. Recording livestreams uses only this setting. Fansly livestream recording sends it to ffmpeg, which takes only `http://` proxies; with any other value set, Fansly livestreams aren't recorded.
 
 #### Chunking
 
