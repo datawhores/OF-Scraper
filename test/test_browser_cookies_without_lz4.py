@@ -123,3 +123,22 @@ def test_a_locked_cookie_file_is_read_through_shadowcopy(firefox_profile, monkey
     jar = browser_cookie3.firefox(cookie_file=path, domain_name="onlyfans")
     assert copied == [path]
     assert {c.name for c in jar} == {"auth_id", "sess"}
+
+
+@pytest.mark.parametrize("browser,name", [("firefox", "Firefox"), ("chrome", "Chromium-based browser")])
+def test_a_file_without_cookies_is_named_in_the_error(monkeypatch, tmp_path, browser, name):
+    monkeypatch.setattr(browser_cookie3, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(browser_cookie3, "_get_osx_keychain_password", lambda service, user: b"")
+    file = tmp_path / "cookies.sqlite"
+    file.touch()
+    with pytest.raises(browser_cookie3.BrowserCookieError, match=f"cookies.sqlite is not a {name} cookie file"):
+        getattr(browser_cookie3, browser)(cookie_file=str(file))
+
+
+@pytest.mark.parametrize("browser,name", [("opera_gx", "Opera GX"), ("arc", "Arc")])
+def test_a_browser_without_a_linux_version_isnt_found_there(monkeypatch, browser, name):
+    monkeypatch.setattr(browser_cookie3, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(browser_cookie3, "USE_DBUS_LINUX", False, raising=False)
+    monkeypatch.setattr(browser_cookie3._LinuxPasswordManager, "get_password", lambda self, name: b"")
+    with pytest.raises(browser_cookie3.BrowserCookieError, match=f"Failed to find cookies for {name} browser"):
+        getattr(browser_cookie3, browser)()

@@ -62,7 +62,7 @@ def browser_cookie_helper(auth, browserSelect):
     # cookie, or the old auth.json value, belongs to a different login
     auth["auth_uid"] = temp.get(f"auth_uid_{auth['auth_id']}", "")
     console.get_other_console().print(
-        "You'll need to go to onlyfans.com and retrive/update header information\nGo to https://github.com/datawhores/OF-Scraper and find the section named 'Getting Your Auth Info'\nCookie information has been retived automatically\nSo You only need to retrive the x-bc header and the user-agent",
+        "The cookies were read from the browser. You still need its x-bc header and user agent.\nHow to find them: https://cloakedkeys.gitbook.io/ofsc/setup/getting-started/auth",
         style="yellow",
     )
     auth["x-bc"] = prompts.xbc_prompt(auth.get("x-bc"))
