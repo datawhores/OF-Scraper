@@ -10,7 +10,7 @@ MAX_SIZE = TB
 
 
 class SizeField(Vertical):
-    """A download size limit: a whole number and a Bytes/KB/MB/GB button.
+    """A download size limit: a whole number and a Bytes/KiB/MiB/GiB button.
 
     The setting is still saved in bytes (0 for no limit), as soon as the box
     or the unit changes. Only a size over 1 TB is refused (shown as an error,
