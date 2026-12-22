@@ -877,7 +877,10 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 if opts["mark_read"]:
                     messages = asyncio.Queue()
                     handlers[mark_read.EVENT] = messages.put_nowait
-                    tasks.append(asyncio.create_task(mark_read.run(c, opts["mark_read"], messages)))
+                    marking = asyncio.create_task(mark_read.run(c, opts["mark_read"], messages))
+                    # it ends when none of the creators is found; then nothing takes the messages
+                    marking.add_done_callback(lambda _: handlers.pop(mark_read.EVENT, None))
+                    tasks.append(marking)
                 tasks.append(asyncio.create_task(
                     site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
                 ))
@@ -887,7 +890,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     live_push.listen(c, common_paths.get_profile_path() / PUSH_FILE, pushed(watcher))
                 ))
                 tasks.append(asyncio.create_task(
-                    live_push.watch_muted(c, lambda: dict(watched), bool(watcher.include_following))
+                    live_push.watch_muted(c, lambda: dict(watched), lambda: bool(watcher.include_following))
                 ))
             try:
                 await watcher.run(stop)

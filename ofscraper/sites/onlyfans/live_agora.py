@@ -835,6 +835,11 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
     _use_passthrough_decoders()
     session_id = secrets.token_hex(16).upper()
     gateway = await _choose_server(http, cred, session_id, proxy)
+    try:
+        writer.new_session()
+    except OSError as e:  # what was held from the last session couldn't be saved
+        writer.problem = e
+        return False
 
     pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
     audio = pc.addTransceiver("audio", direction="recvonly")
@@ -844,7 +849,6 @@ async def run_session(http, cred: Credentials, writer: MkvWriter, user_agent: st
     subscribing = set()
     joining = {"broadcaster": None, "left_at": None, "lost": None}
     state = {**joining, "subscribed": set()}
-    writer.new_session()
     got_media = False
 
     def on_event(kind, message):
@@ -992,7 +996,7 @@ def to_mp4(ffmpeg, src: pathlib.Path) -> pathlib.Path | None:
 
     import av
 
-    if not ffmpeg:
+    if not ffmpeg or src.suffix.lower() == ".mp4":
         return None
     try:
         with av.open(str(src)) as container:
@@ -1144,6 +1148,8 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
     finally:
         writer.close()
     if not writer.started:
+        if writer.problem:  # not even the first file could be made
+            raise writer.problem
         return None
     if writer.problem:
         for path in list(writer.paths):

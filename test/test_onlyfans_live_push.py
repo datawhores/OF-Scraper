@@ -304,3 +304,34 @@ def test_a_connection_that_keeps_dropping_is_tried_less_often(monkeypatch, tmp_p
         assert slept[:3] == waits
 
     asyncio.run(main())
+
+
+def test_one_creator_that_cant_be_asked_about_doesnt_hide_the_others():
+    of = Chats(muted={1, 3})
+    real = of.requests_async
+
+    def fails_for_two(url, **options):
+        if url.endswith("/2"):
+            raise ConnectionError("reset")
+        return real(url, **options)
+
+    of.requests_async = fails_for_two
+    names = {1: "one", 2: "two", 3: "three"}
+    assert asyncio.run(live_push.muted(of, names, everyone=False)) == ["one", "three"]
+
+
+def test_the_mute_check_follows_a_change_of_who_is_watched(monkeypatch):
+    """The live screen can turn the followed creators on or off while it runs."""
+    everyone, asked = [False, True], []
+
+    async def muted(c, targets, all_of_them):
+        asked.append(all_of_them)
+        if len(asked) == 2:
+            raise asyncio.CancelledError
+        return []
+
+    monkeypatch.setattr(live_push, "muted", muted)
+    monkeypatch.setattr(live_push, "MUTED_EVERY", 0)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(live_push.watch_muted(None, lambda: {1: "one"}, lambda: everyone.pop(0)))
+    assert asked == [False, True]

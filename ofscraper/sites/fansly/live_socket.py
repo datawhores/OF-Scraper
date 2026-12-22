@@ -38,7 +38,8 @@ def _events(frame):
     if not isinstance(msg, dict):
         return
     if msg.get("t") == live_chat.TYPE_BATCH:
-        for inner in msg.get("d") or ():
+        batch = _loads(msg.get("d"))
+        for inner in batch if isinstance(batch, list) else ():
             yield from _events(inner)
     elif msg.get("t") == live_chat.TYPE_SERVICE_EVENT:
         d = _loads(msg.get("d")) or {}
@@ -60,7 +61,8 @@ def _refused(frame):
     """The code of an error frame (Fansly refusing the login), else None."""
     msg = _loads(frame)
     if isinstance(msg, dict) and msg.get("t") == live_chat.TYPE_ERROR:
-        return (_loads(msg.get("d")) or {}).get("code", "unknown")
+        d = _loads(msg.get("d"))
+        return d.get("code", "unknown") if isinstance(d, dict) else "unknown"
     return None
 
 
@@ -73,9 +75,7 @@ async def _session(ws, token, on_stream, ping_interval):
             await asyncio.sleep(random.uniform(low, high))
             await ws.send(live_chat.PING)
 
-    await ws.send(live_chat.auth_frame(token))
-    pinger = asyncio.create_task(ping())
-    try:
+    async def read():
         while True:
             frame = await ws.recv()
             if frame is None:
@@ -88,9 +88,18 @@ async def _session(ws, token, on_stream, ping_interval):
                 if about_a_stream(service_id, event):
                     log.debug(f"Fansly sent a streaming event (service {service_id}); checking who is live")
                     on_stream()
+
+    tasks = []
+    try:
+        await ws.send(live_chat.auth_frame(token))
+        tasks = [asyncio.create_task(read()), asyncio.create_task(ping())]
+        # a keep-alive that can't be sent ends it too: nothing more may arrive to tell
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        return next(task for task in tasks if task in done).result()
     finally:
-        pinger.cancel()
-        await asyncio.gather(pinger, return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await ws.close()
 
 

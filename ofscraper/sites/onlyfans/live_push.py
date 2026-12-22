@@ -229,7 +229,14 @@ async def muted(c, targets: dict, everyone: bool) -> list:
     if everyone:
         ids = await _muted_chats(c)
         return sorted(name for uid, name in targets.items() if str(uid) in ids)
-    return sorted([name for uid, name in targets.items() if await _chat_muted(c, uid)])
+    found = []
+    for uid, name in targets.items():
+        try:
+            if await _chat_muted(c, uid):
+                found.append(name)
+        except Exception as e:  # the others are still asked about
+            log.debug(f"couldn't see whether {name}'s notifications are muted: {type(e).__name__}: {e}")
+    return sorted(found)
 
 
 class MuteNotes:
@@ -249,15 +256,16 @@ class MuteNotes:
             )
 
 
-async def watch_muted(c, targets, everyone: bool):
+async def watch_muted(c, targets, everyone):
     """Every ``MUTED_EVERY`` seconds, names the watched creators whose notifications are muted.
-    ``targets()`` gives the creators watched now (account id to name), empty until the first check."""
+    ``targets()`` gives the creators watched now (account id to name), empty until the first check;
+    ``everyone()`` whether that's everyone followed."""
     notes = MuteNotes()
     while True:
         watched = targets()
         if watched:
             try:
-                notes.note(await muted(c, watched, everyone))
+                notes.note(await muted(c, watched, everyone()))
             except Exception as e:
                 log.debug(f"couldn't see whose notifications are muted: {type(e).__name__}: {e}")
             await asyncio.sleep(MUTED_EVERY)

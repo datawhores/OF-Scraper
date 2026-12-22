@@ -901,7 +901,12 @@ class _LiveTargets:
             if missing:
                 monitored = await self._check_extra(missing, skip, selected)
         selected = select_streams(await self._filter_online(selected), active, excluded)
-        selected = [s for s in selected if self._in_lists(s["accountId"], following)]
+        # a name can be an old one, so those looked up are known by their id
+        named = username_keys(names) | {str(t["accountId"]) for t in monitored}
+        selected = [
+            s for s in selected
+            if self._in_lists(s["accountId"], not matches_account(s.get("username"), s["accountId"], named))
+        ]
         watchlist = await self._following_targets() if following and self.opts["tui"] else []
         watchlist = [t for t in watchlist if self._in_lists(t["accountId"], True)]
         runtime.emit_targets("fansly", watchlist, monitored, selected, excluded=excluded)
