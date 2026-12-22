@@ -1229,3 +1229,20 @@ def test_stash_details_start_a_line_at_each_block(raw, details):
     entry = {"posts": [("2026-10-31 12:00:00", "1001")], "sources": {"1001": {"Timeline"}}}
     meta = stash_sync.describe(entry, {"1001": ("posts", raw)}, "a creator")
     assert meta["details"] == details
+
+
+def test_a_name_on_both_sites_is_a_performer_for_each(monkeypatch):
+    calls = []
+
+    def find_or_create(client, entity, name, apply, extra=None, disambiguation=None):
+        calls.append((name, extra["urls"][0], disambiguation))
+        return len(calls)
+
+    monkeypatch.setattr(stash_sync, "find_or_create", find_or_create)
+    sites = list(stash_sync.SITES)
+    metadata = stash_sync._Metadata(None, True, None, None, True, False, set(sites))
+    ids = [metadata.performer_id(site, "a_creator") for site in sites]
+    assert ids == [1, 2]
+    assert [label for _, _, label in calls] == [stash_sync.SITES[s]["label"] for s in sites]
+    # and each one is looked up once
+    assert metadata.performer_id(sites[0], "A_Creator") == 1
