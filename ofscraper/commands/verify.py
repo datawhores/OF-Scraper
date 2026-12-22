@@ -320,7 +320,23 @@ def _to_reset(found, options, left_alone=()):
         for path, (finding, _) in entry["paths"].items():
             if finding in wanted - {MISSING}:
                 moving.add(entry["on_disk"].get(path, path))
-    return resetting, [[path, _bad_name(path)] for path in sorted(moving)]
+    # Leave a shared file where it is if any owner still needs that path.
+    # Match the filesystem's spelling even when two rows differ in case.
+    if not moving:
+        return resetting, [], []
+    spelling = _Spellings().key
+    candidates = {spelling(path): path for path in sorted(moving)}
+    selected = set(resetting)
+    shared = set()
+    for owner, entry in found.items():
+        if owner in selected:
+            continue
+        for path in entry["paths"]:
+            disk_path = entry["on_disk"].get(path, path)
+            held = candidates.pop(spelling(disk_path), None)
+            if held:
+                shared.add(held)
+    return resetting, [[p, _bad_name(p)] for p in candidates.values()], sorted(shared)
 
 
 def _bad_name(path):
@@ -401,7 +417,10 @@ def _plan(report, found, options):
     media and files to change. The guard leaves a creator alone on its own:
     the others in the same database are still reset."""
     guards = {} if options["allow_missing"] else _guard(found)
-    resetting, moving = _to_reset(found, options, guards)
+    resetting, moving, shared = _to_reset(found, options, guards)
+    if shared:
+        report["shared_files_kept"] = len(shared)
+        report["shared_paths_kept"] = shared[:options["sample"]]
     report["media_to_reset"] = len(resetting)
     report["files_to_move_aside"] = len(moving)
     report["media_reset"] = 0
@@ -766,7 +785,7 @@ def undo_postgres(database_url, creator, undo_file, site=None, apply=False):
 def _add(report, result):
     report["creators"].append(result)
     for key in (*FINDINGS, "not_recoverable", "media_checked", "media_to_reset", "media_reset",
-                "hash_not_recorded", "untracked", "not_in_database"):
+                "hash_not_recorded", "untracked", "not_in_database", "shared_files_kept"):
         if key in result:
             report["totals"][key] += result[key]
     if result.get("left_alone"):
