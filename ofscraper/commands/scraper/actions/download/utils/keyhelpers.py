@@ -458,6 +458,8 @@ async def key_helper_manual(c, pssh, licence_url, id, kid=None):
         )
         return key
     except Exception as E:
+        # an error status here is about the key, not the video's file
+        E.drm_key_request = True
         log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E

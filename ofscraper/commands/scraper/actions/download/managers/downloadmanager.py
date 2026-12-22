@@ -62,6 +62,9 @@ class ErrorReply(NoRetry):
     and the item is left for the next run. Retrying now would only delete the
     part (each retry starts from an empty one), so it isn't retried."""
 
+    # the reply's status, for the run's summary
+    reply_status = None
+
 
 class EmptyReply(ErrorReply):
     """A 2xx reply with no body: the file on the server is empty. Some old
@@ -288,9 +291,11 @@ class DownloadManager:
             return
         if r.status == 416 and "Range" in (headers or {}):
             return
-        raise ErrorReply(
+        error = ErrorReply(
             f"{get_medialog(ele)} the server answered {r.status}, not downloaded"
         )
+        error.reply_status = r.status
+        raise error
 
     def _full_size_from_reply(self, r, resume_size, path, saved_total=None):
         """Return (total, resume_size) for the reply to a request that may have

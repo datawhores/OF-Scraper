@@ -37,6 +37,7 @@ from ofscraper.commands.scraper.actions.download.managers.main_download import (
 )
 from ofscraper.commands.scraper.actions.download.utils import silent
 from ofscraper.commands.scraper.actions.download.utils.desc import desc
+from ofscraper.commands.scraper.actions.download.utils.failure import failure_group
 from ofscraper.commands.scraper.actions.download.utils.refresh import (
     fansly_refresher,
     fresh_before_download,
@@ -270,6 +271,8 @@ async def download(c, ele, model_id, username):
         # why the item failed or was skipped, for item_finished; a
         # downloader that knows better sets it first
         ele.download_reason = None
+        # the same for the run's summary, without the error's own text
+        ele.download_failure = None
         # the server sent an empty file (see download.utils.empty_twins)
         ele.empty_reply = False
         # a link signed for an address range the CDN now refuses gets a new
@@ -300,6 +303,7 @@ async def download(c, ele, model_id, username):
                 f"{get_medialog(ele)} Not downloaded: it has no link (locked or removed)"
             )
             ele.download_reason = "no link"
+            ele.download_failure = "it has no link (locked or removed)"
             return "skipped", 0
         if str(data[0]).lower() == "forced_skipped" and not ele.download_reason:
             # read now: the loop gives a size-skipped item its type back
@@ -312,5 +316,6 @@ async def download(c, ele, model_id, username):
             f"{get_medialog(ele)} exception {traceback.format_exc()}"
         )
         ele.download_reason = _failure_reason(E)
+        ele.download_failure = failure_group(E)
         ele.empty_reply = isinstance(E, EmptyReply)
         return "skipped", 0
