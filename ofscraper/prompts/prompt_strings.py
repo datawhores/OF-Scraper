@@ -1,3 +1,8 @@
+import sys
+
+# the key as the keyboard names it
+ALT = "OPTION" if sys.platform == "darwin" else "ALT"
+
 CHECKLISTINSTRUCTIONS = """
 &&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
 
@@ -93,18 +98,18 @@ MODEL_FUZZY = (
     f"{_FUZZY_BODY}\n\n"
     "   CHANGE FILTER/SORT\n"
     "   ========\n"
-    "   ALT+X|CTRL+B\n"
+    f"   {ALT}+X|CTRL+B\n"
     "   ========\n"
     f"{_FUZZY_FOOTER}"
 )
 
-SCRAPE_PAID = """
+SCRAPE_PAID = f"""
 This is meant really for scraping content for deleted models
 This can greatly increase the time needed for a single scrape
 
 It should not be needed to turn this on everytime, especially with  frequent scrapes
 
-SHOW KEYBINDINGS AND INSTRUCTIONS: [ALT+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
+SHOW KEYBINDINGS AND INSTRUCTIONS: [{ALT}+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
 """
 
 SINGLE_LINE = """
@@ -153,31 +158,31 @@ PRESS ENTER TO RETURN
 
 &&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&"""
 
-KEY_BOARD = """
-SHOW KEYBINDINGS AND INSTRUCTIONS: [ALT+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
+KEY_BOARD = f"""
+SHOW KEYBINDINGS AND INSTRUCTIONS: [{ALT}+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
 """
 
-NUMBER = """
-SHOW INSTRUCTIONS: [ALT+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
+NUMBER = f"""
+SHOW INSTRUCTIONS: [{ALT}+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
 """
 
-MODEL_SELECT = """
-CHANGE SORT/FILTER: [ALT+X] or [CTRL+B]
-MODEL DETAILS: [ALT+D] ||| RANGE SELECT: [ALT+B]
+MODEL_SELECT = f"""
+CHANGE SORT/FILTER: [{ALT}+X] or [CTRL+B]
+MODEL DETAILS: [{ALT}+D] ||| RANGE SELECT: [{ALT}+B]
 """
-PRICE_DETAILS = """
-SHOW CURRENT PRICE STATUS/INFO: [ALT+D]
+PRICE_DETAILS = f"""
+SHOW CURRENT PRICE STATUS/INFO: [{ALT}+D]
 """
-FILTER_DETAILS = """
-SHOW CURRENT FILTERS/SORTING: [ALT+D]
+FILTER_DETAILS = f"""
+SHOW CURRENT FILTERS/SORTING: [{ALT}+D]
 """
 LIST_PROMPT_INFO = """
 List are case-insensitive and should be seperate via comma and/or via 'Enter Key'
 Default List are used if input is empty
 """
 
-SORT_DETAILS = """
-SHOW CURRENT SORTING: [ALT+D]
+SORT_DETAILS = f"""
+SHOW CURRENT SORTING: [{ALT}+D]
 """
 
 MULTI_LINE = """
@@ -245,4 +250,4 @@ PRESS ENTER TO RETURN
 &&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
 """
 
-CONFIG_MENU = "CONFIG SECTIONS DETAILS: [ALT+X]"
+CONFIG_MENU = f"CONFIG SECTIONS DETAILS: [{ALT}+X]"
