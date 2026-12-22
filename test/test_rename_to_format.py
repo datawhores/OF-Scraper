@@ -1400,3 +1400,128 @@ def test_a_save_root_inside_another_is_never_removed(tmp_path):
     removed = tool._remove_emptied([str(old)], str(inner), str(outer))
     assert removed == [str(old.parent), str(old.parent.parent)]
     assert inner.is_dir()
+
+
+@pytest.mark.parametrize("change", ["new_owner", "new_copy", "new_rows", "different_media"])
+def test_undo_does_not_touch_a_reused_path(tmp_path, change):
+    library = Library(tmp_path)
+    library.post(501)
+    original = library.add("initial.jpg", post_id=501)
+    library.formats("{model_username}/All/", "{media_id}.{ext}")
+    undo_file = library.run(apply=True)["undo_file"]
+    target = library.root / NAME / "All" / "1.jpg"
+    if change == "new_owner":
+        library.formats("{model_username}/Other/", "{media_id}.{ext}")
+        library.run(apply=True)
+        library.add(target.name, folder=f"{NAME}/All", content=b"replacement")
+    elif change == "new_copy":
+        target.write_bytes(b"replacement")
+    elif change == "new_rows":
+        library.add(target.name, folder=f"{NAME}/All", on_disk=False)
+    else:
+        with closing(sqlite3.connect(library.db)) as conn, conn:
+            conn.execute("UPDATE medias SET media_id = 55")
+    before = library.rows(), target.read_bytes()
+    for apply in (False, True):
+        result = tool.undo(undo_file, apply=apply)
+        assert result["left"] and not result["files_to_rename_back"]
+        assert not original.exists()
+        assert (library.rows(), target.read_bytes()) == before
+
+
+def test_undo_can_recover_a_file_moved_before_the_database_commit(tmp_path):
+    library = Library(tmp_path)
+    library.post(501)
+    old = library.add("initial.jpg", post_id=501)
+    library.formats("{model_username}/All/", "{media_id}.{ext}")
+    before = library.rows()
+    undo_file = library.run(apply=True)["undo_file"]
+    with closing(sqlite3.connect(library.db)) as conn, conn:
+        conn.execute("UPDATE medias SET directory=?, filename=?", (str(old.parent), old.name))
+    result = tool.undo(undo_file, apply=True)
+    assert (result["renamed_back"], result["rows_restored"]) == (1, 0)
+    assert old.is_file() and library.rows() == before
+
+
+def test_legacy_undo_rechecks_its_recorded_rows(tmp_path):
+    library = Library(tmp_path)
+    old = library.add("initial.jpg")
+    library.formats("{model_username}/All/", "{media_id}.{ext}")
+    undo_file = Path(library.run(apply=True)["undo_file"])
+    record = json.loads(undo_file.read_text(encoding="utf-8"))
+    record["version"] = 1
+    record.pop("path_root")
+    for entry in record["files"]:
+        entry.pop("identity")
+        entry.pop("owners")
+    undo_file.write_text(json.dumps(record), encoding="utf-8")
+    assert tool.undo(undo_file, apply=True)["rows_restored"] == 1
+    assert old.is_file()
+
+
+class _Stat:
+    """os.lstat's result with some fields changed."""
+
+    def __init__(self, info, **changed):
+        self._info = info
+        self.__dict__.update(changed)
+
+    def __getattr__(self, name):
+        return getattr(self._info, name)
+
+
+def _renamed_library(tmp_path):
+    library = Library(tmp_path)
+    library.post(501)
+    old = library.add("initial.jpg", post_id=501)
+    library.formats("{model_username}/All/", "{media_id}.{ext}")
+    return library, old, Path(library.run(apply=True)["undo_file"])
+
+
+def test_undo_works_after_the_volume_is_mounted_again(tmp_path, monkeypatch):
+    library, old, undo_file = _renamed_library(tmp_path)
+    real = os.lstat
+
+    def remounted(path, *a, **k):
+        # a NAS, container or FUSE mount gives a new device number
+        info = real(path, *a, **k)
+        return _Stat(info, st_dev=info.st_dev + 1)
+
+    monkeypatch.setattr(tool.os, "lstat", remounted)
+    assert tool.undo(undo_file, apply=True)["renamed_back"] == 1
+    assert old.is_file()
+
+
+def test_undo_ignores_an_inode_the_filesystem_does_not_report(tmp_path, monkeypatch):
+    library, old, undo_file = _renamed_library(tmp_path)
+    real = os.lstat
+
+    def no_inodes(path, *a, **k):
+        info = real(path, *a, **k)
+        return _Stat(info, st_ino=0)
+
+    monkeypatch.setattr(tool.os, "lstat", no_inodes)
+    assert tool.undo(undo_file, apply=True)["renamed_back"] == 1
+
+
+def test_an_unreadable_file_is_left_without_stopping_the_undo(tmp_path, monkeypatch):
+    library, old, undo_file = _renamed_library(tmp_path)
+    real = os.lstat
+
+    def flaky(path, *a, **k):
+        if str(path).endswith("1.jpg"):
+            raise PermissionError("busy")
+        return real(path, *a, **k)
+
+    monkeypatch.setattr(tool.os, "lstat", flaky)
+    result = tool.undo(undo_file, apply=True)
+    assert result["left"] and not result["renamed_back"]
+
+
+def test_an_undo_file_with_a_bad_save_root_is_refused(tmp_path):
+    library, old, undo_file = _renamed_library(tmp_path)
+    record = json.loads(undo_file.read_text(encoding="utf-8"))
+    record["path_root"] = ["not", "a", "path"]
+    undo_file.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError):
+        tool.undo(undo_file)

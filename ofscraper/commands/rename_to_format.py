@@ -43,6 +43,7 @@ import logging
 import os
 import re
 import sqlite3
+import stat
 import sys
 import unicodedata
 import uuid
@@ -67,7 +68,7 @@ POSTGRES_REFUSED = (
     " the user_data.db files: renaming the files would part them from their"
     " PostgreSQL rows. --apply is refused; a preview still works"
 )
-UNDO_VERSION = 1
+UNDO_VERSION = 2
 TOOL = "rename_to_format"
 # a value the database doesn't hold is put in a name as this mark, so a name
 # that needs one is found, whichever of the placeholder code's steps it went
@@ -408,7 +409,7 @@ async def _new_paths(media, username, model_id, posts, labelled, counts, site, r
 def plan(conn, settings, username=None, path_root=None):
     """What a rename would do, read from the open database `conn`: the
     report, and the files to handle as [(old, new, rows)], where `rows`
-    are (rowid, directory, filename, new directory, new filename, size)."""
+    are (rowid, directory, filename, new directory, new filename, owner, size)."""
     import ofscraper.classes.placeholder as placeholder
     import ofscraper.utils.config.data as config_data
 
@@ -463,8 +464,8 @@ def plan(conn, settings, username=None, path_root=None):
         "left": [], "renames": [], "renamed": 0, "rows_changed": 0, "folders_removed": [],
         "undo_file": None,
     }
-    # each recorded file once, with every row that records it, however
-    # they spell it on a disk that tells some spellings apart only
+    # Group rows naming the same file, even when the filesystem ignores
+    # differences in spelling.
     spelt = _Spellings()
     key = spelt.key
     files = defaultdict(list)
@@ -498,7 +499,8 @@ def plan(conn, settings, username=None, path_root=None):
             result["unchanged"] += 1
             continue
         changes = [(row["rowid"], row["directory"], row["filename"], str(recorded_new.parent),
-                    recorded_new.name, row["size"]) for row in rows if row["media_id"] in downloaded]
+                    recorded_new.name, [row["model_id"], row["media_id"], row["post_id"]], row["size"])
+                   for row in rows if row["media_id"] in downloaded]
         planned.append((old, new, changes))
 
     # a new place two files would get, or that another row records
@@ -777,8 +779,13 @@ def rename(database, apply=False, username=None, path_root=None, config=None, pr
         undo_file = database.with_name(f"{database.name}.rename-undo-{uuid.uuid4().hex}.json")
         record = {
             "version": UNDO_VERSION, "tool": TOOL, "database": str(database),
-            "files": [{"from": old, "to": new, "rows": [list(change[:5]) for change in changes]}
-                      for _what, old, new, changes in to_do],
+            "path_root": os.path.abspath(path_root) if path_root else None,
+            "files": [
+                {"from": old, "to": new, "rows": [list(change[:5]) for change in changes],
+                 "owners": [change[5] for change in changes],
+                 "identity": _identity(old if what == "rename" else new)}
+                for what, old, new, changes in to_do
+            ],
         }
         _write_undo(undo_file, record)
         moved = []
@@ -797,7 +804,7 @@ def rename(database, apply=False, username=None, path_root=None, config=None, pr
                         result["to_rename"] -= 1
                         continue
                     result["renamed"] += 1
-                for rowid, directory, filename, new_dir, new_name, _size in changes:
+                for rowid, directory, filename, new_dir, new_name, _owner, _size in changes:
                     changed = conn.execute(
                         "UPDATE medias SET directory = ?, filename = ? WHERE rowid = ? AND directory = ? AND filename = ?",
                         (new_dir, new_name, rowid, directory, filename),
@@ -898,19 +905,86 @@ def _move_back(moved):
     return left
 
 
+def _identity(path, info=None):
+    # A rename preserves these fields. The application can replace a file
+    # without changing the path recorded for its media. Not st_dev: it
+    # changes when a NAS, container or FUSE volume is mounted again.
+    info = info or os.lstat(path)
+    return [info.st_ino, info.st_size, info.st_mtime_ns]
+
+
+def _same_identity(found, recorded):
+    # an inode of 0 is one the filesystem doesn't report
+    if 0 in (found[0], recorded[0]):
+        return found[1:] == recorded[1:]
+    return found == recorded
+
+
+def _undo_owners(conn, path_root, key):
+    """Index the locked rows once, including rows added since the rename."""
+    current = {}
+    owners = defaultdict(set)
+    columns = ["rowid", "model_id", "media_id", "post_id", "directory", "filename", "downloaded"]
+    for row in _select(conn, "medias", columns):
+        current[row["rowid"]] = row
+        if not row["downloaded"] or not row["directory"] or not row["filename"]:
+            continue
+        path = Path(row["directory"], row["filename"])
+        if path.is_absolute() or path_root:
+            owners[key(os.path.abspath(os.path.join(path_root or "", path)))].add(row["rowid"])
+    return current, owners
+
+
+def _still_ours(entry, current, owners, key, path):
+    """A stopped rename can leave the rows at either end of the move."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    if not stat.S_ISREG(info.st_mode):
+        return False
+    if "identity" in entry and not _same_identity(_identity(path, info), entry["identity"]):
+        return False
+    expected = {change[0] for change in entry["rows"]}
+    if owners[key(entry["to"])] - expected or owners[key(entry["from"])] - expected:
+        return False
+    has_new_name = False
+    for i, (rowid, directory, filename, new_dir, new_name) in enumerate(entry["rows"]):
+        row = current.get(rowid)
+        if not row:
+            return False
+        owner = [row["model_id"], row["media_id"], row["post_id"]]
+        if "owners" in entry and entry["owners"][i] != owner:
+            return False
+        name = (row["directory"], row["filename"])
+        if name == (new_dir, new_name):
+            has_new_name = True
+        elif name != (directory, filename):
+            return False
+    # Older records lack file identity. Don't move an unclaimed replacement.
+    return "identity" in entry or path == entry["from"] or has_new_name
+
+
 def _read_undo(undo_file):
     record = json.loads(Path(undo_file).read_text(encoding="utf-8"))
     if not isinstance(record, dict) or record.get("tool") != TOOL:
         raise ValueError("This isn't an undo file written by rename_to_format")
-    if record.get("version") != UNDO_VERSION:
+    if record.get("version") not in (1, UNDO_VERSION):
         raise ValueError("Undo file was written by a version of this command that this one doesn't know")
     files = record.get("files")
     if not isinstance(files, list) or any(
         not isinstance(f, dict) or not isinstance(f.get("from"), str) or not isinstance(f.get("to"), str)
         or not isinstance(f.get("rows"), list) or any(not isinstance(r, list) or len(r) != 5 for r in f["rows"])
+        or not f["rows"]
+        or (record["version"] == 2 and (
+            not isinstance(f.get("owners"), list) or len(f["owners"]) != len(f["rows"])
+            or not isinstance(f.get("identity"), list) or len(f["identity"]) != 3
+        ))
         for f in files
     ):
         raise ValueError("Invalid files in the undo file")
+    if not isinstance(record.get("path_root"), (str, type(None))):
+        raise ValueError("Invalid save location in the undo file")
     return record
 
 
@@ -928,12 +1002,19 @@ def undo(undo_file, apply=False):
               "rows_to_restore": 0, "renamed_back": 0, "rows_restored": 0, "left": []}
     condition = "rowid = ? AND directory = ? AND filename = ?"
     with closing(_connect(database, apply)) as conn:
+        key = _Spellings().key
+        current, owners = _undo_owners(conn, record.get("path_root"), key)
         # (new, old): what the rows' rollback would leave misnamed
         moved = []
         try:
             for entry in record["files"]:
                 old, new = entry["from"], entry["to"]
                 at_old, at_new = _where(old, new)
+                if (at_new or at_old) and not _still_ours(
+                    entry, current, owners, key, new if at_new else old
+                ):
+                    result["left"].append({"file": new, "why": "the file or its recorded owners changed"})
+                    continue
                 # at both as one file: an undo that stopped after its link
                 if at_new and (not at_old or _same_file(old, new)):
                     result["files_to_rename_back"] += 1
