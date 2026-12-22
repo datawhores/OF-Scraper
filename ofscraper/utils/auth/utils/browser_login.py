@@ -5,10 +5,13 @@ normal one isn't touched and no second copy of the login stays behind.
 
 - **Chromium browsers** are asked over their DevTools port, which only this
   computer can reach: recent versions encrypt their cookie file for themselves.
-  The window closes once the login is read.
+  The login is read while the window is open, and the last one is used.
 - **Firefox** keeps its cookies and storage in plain SQLite files, which are read
-  after the user closes the window. Its debugging port isn't used, as it makes
-  the browser tell sites that it's automated.
+  after the window closes. Its debugging port isn't used, as it makes the
+  browser tell sites that it's automated.
+
+The user closes the window: OnlyFans can ask for an age or ID check after the
+login, so having a login doesn't mean the user is done.
 """
 
 import asyncio
@@ -28,10 +31,10 @@ import threading
 import time
 
 import aiohttp
-import browser_cookie3
 import psutil
 
 from ofscraper.utils.context.run_async import run
+from ofscraper.vendor import browser_cookie3
 
 log = logging.getLogger("shared")
 
@@ -183,12 +186,15 @@ async def _call(ws, method, **params):
                 return answer.get("result") or {}
 
 
+async def _tabs(http, base) -> list:
+    async with http.get(f"{base}/json/list") as r:
+        return [page for page in await r.json() if page.get("type") == "page"]
+
+
 async def _read_page(http, base):
     """(x-bc, user agent) from an open OnlyFans tab, or Nones."""
-    async with http.get(f"{base}/json/list") as r:
-        pages = await r.json()
-    for page in pages:
-        if page.get("type") != "page" or not page.get("url", "").startswith(SITE):
+    for page in await _tabs(http, base):
+        if not page.get("url", "").startswith(SITE):
             continue
         async with http.ws_connect(page["webSocketDebuggerUrl"]) as ws:
             said = await _call(
@@ -212,6 +218,7 @@ async def _chromium(path, profile):
         # trust_env stays off: a proxy must not get a request for this computer
         async with aiohttp.ClientSession() as http:
             address = await _devtools(http, base, profile)
+            login = None  # the last one read
             async with http.ws_connect(address) as ws:
                 while True:
                     try:
@@ -220,19 +227,24 @@ async def _chromium(path, profile):
                             c["name"]: c["value"] for c in jar
                             if c["domain"].lstrip(".") == "onlyfans.com"
                         }
-                        # the page is only asked once the cookies say someone is logged in
-                        auth = cookies.get("auth_id") and _auth(cookies, *await _read_page(http, base))
+                        # the page is only asked once, when the cookies say someone is
+                        # logged in; 2FA and age checks can still change the cookies
+                        if login:
+                            login = _auth(cookies, login["x-bc"], login["user_agent"]) or login
+                        elif cookies.get("auth_id"):
+                            login = _auth(cookies, *await _read_page(http, base))
+                        # on a Mac the browser goes on without a window
+                        if login and not await _tabs(http, base):
+                            await _call(ws, "Browser.close")
+                            break
                     except (aiohttp.ClientError, TypeError, TimeoutError, OSError) as e:
                         # a page that is loading or closing
                         log.debug(f"browser login: {type(e).__name__}")
-                        auth = None
                         if ws.closed or not await asyncio.to_thread(_in_use, profile):
                             break
-                    if auth:
-                        with contextlib.suppress(aiohttp.ClientError, TypeError, TimeoutError, OSError):
-                            await _call(ws, "Browser.close")
-                        return auth
                     await asyncio.sleep(1)
+        if login:
+            return login
         raise LoginError("the window was closed before you were logged in")
     finally:
         await asyncio.to_thread(_end, profile)

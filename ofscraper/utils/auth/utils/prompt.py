@@ -77,11 +77,8 @@ def browser_window_login(name):
     out = console.get_other_console()
     out.print(
         f"Log in to OnlyFans in the {name} window that opens. "
-        + (
-            "Once you see your feed, close the window (on a Mac, quit the browser)."
-            if name in browser_login.FIREFOX
-            else "It closes by itself once you're logged in."
-        ),
+        "Finish any age or ID check it asks for too. Once you see your feed, close the window"
+        + (" (on a Mac, quit the browser)." if name in browser_login.FIREFOX else "."),
         style="yellow",
     )
     try:

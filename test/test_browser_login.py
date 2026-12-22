@@ -39,10 +39,14 @@ def test_cookies_of_a_visitor_arent_a_login(change):
 # ------------------------------------------------------------------ Chromium
 
 class Chromium:
-    """Popen's stand-in: a browser that is logged in from the third look on."""
+    """Popen's stand-in: a browser that is logged in from the third look on.
+    At the fifth, an age check has given it a new session, and at the sixth
+    the user closes the window: the whole browser, or (as on a Mac) only its
+    last tab."""
 
-    def __init__(self, args, logs_in=True, **_):
-        self.args, self.logs_in = args, logs_in
+    def __init__(self, args, logs_in=True, quits=True, **_):
+        self.args, self.logs_in, self.quits = args, logs_in, quits
+        self.tabs = True
         self.port = int(next(a for a in args if a.startswith("--remote-debugging-port=")).split("=")[1])
         self.looks, self.closed = 0, threading.Event()
         self.thread = threading.Thread(target=lambda: asyncio.run(self.serve()))
@@ -64,6 +68,8 @@ class Chromium:
             return web.json_response({"webSocketDebuggerUrl": f"ws://{base}/browser"})
 
         async def pages(_):
+            if not self.tabs:
+                return web.json_response([{"type": "service_worker", "url": "https://onlyfans.com/sw.js"}])
             return web.json_response([
                 {"type": "page", "url": "https://example.com/", "webSocketDebuggerUrl": f"ws://{base}/wrong"},
                 {"type": "page", "url": "https://onlyfans.com/", "webSocketDebuggerUrl": f"ws://{base}/page"},
@@ -100,7 +106,13 @@ class Chromium:
         self.looks += 1
         if self.looks == 2 and not self.logs_in:
             self.closed.set()
+        if self.looks == 6:
+            self.tabs = False
+            if self.quits:
+                self.closed.set()
         jar = COOKIES if self.logs_in and self.looks > 2 else {"sess": "visitor"}
+        if self.logs_in and self.looks > 4:
+            jar = {**COOKIES, "sess": "after the age check"}
         return {"cookies": [
             *({"name": k, "value": v, "domain": ".onlyfans.com"} for k, v in jar.items()),
             {"name": "auth_id", "value": "999", "domain": ".example.com"},
@@ -127,11 +139,14 @@ def chromium(monkeypatch):
     return install
 
 
-def test_a_chromium_window_is_read_and_closed_once_logged_in(chromium):
-    started = chromium()
-    assert browser_login.log_in("Chrome", "chrome") == LOGIN
+@pytest.mark.parametrize("quits", [True, False], ids=["browser ends", "only its window closes"])
+def test_a_chromium_window_stays_open_until_the_user_closes_it(chromium, quits):
+    """An age or ID check can come after the login, so the window isn't closed
+    as soon as there's a login, and the last session is the one that's used."""
+    started = chromium(quits=quits)
+    assert browser_login.log_in("Chrome", "chrome") == {**LOGIN, "sess": "after the age check"}
     browser = started[0]
-    assert browser.looks == 3 and browser.closed.is_set()
+    assert browser.looks >= 6 and browser.closed.is_set()
     assert browser.port != 0  # 0 would tell the site it's automated
     profile = next(a for a in browser.args if a.startswith("--user-data-dir=")).split("=", 1)[1]
     assert not browser_login.pathlib.Path(profile).exists()
@@ -141,7 +156,7 @@ def test_a_chromium_that_restarts_itself_is_still_read(chromium, monkeypatch):
     """It does that to finish an update: the program started here ends at once."""
     chromium()
     monkeypatch.setattr(Chromium, "poll", lambda self: 0)
-    assert browser_login.log_in("Chrome", "chrome") == LOGIN
+    assert browser_login.log_in("Chrome", "chrome")["auth_id"] == LOGIN["auth_id"]
 
 
 def test_a_window_closed_early_says_so(chromium):
