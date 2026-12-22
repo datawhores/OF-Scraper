@@ -207,7 +207,9 @@ class PostCollection:
             )
             return []
 
-        like_candidates = [post for post in self.posts if post.is_like_candidate]
+        like_candidates = helpers.selected_posts(
+            [post for post in self.posts if post.is_like_candidate]
+        )
         log.info(f"Found {len(like_candidates)} posts in areas eligible for liking.")
 
         actionable_posts = []
@@ -234,7 +236,9 @@ class PostCollection:
             return []
         if not settings.get_settings().text:
             return []
-        text_candidates = [post for post in self.posts if post.is_text_candidate]
+        text_candidates = helpers.selected_posts(
+            [post for post in self.posts if post.is_text_candidate]
+        )
         log.info(
             f"Found {len(text_candidates)} posts in areas eligible for text download."
         )

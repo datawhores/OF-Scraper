@@ -386,14 +386,17 @@ def media_id_filter(media):
     return list(filter(lambda x: str(x.id) in wanted, media))
 
 
-def post_id_filter(media):
-    if not bool(settings.get_settings().post_id):
-        return media
-    wanted = set([str(x) for x in settings.get_settings().post_id])
-    return list(filter(lambda x: str(x.post_id) in wanted, media))
+def post_id_filter(items, attr="post_id"):
+    selected = getattr(settings.get_settings(), "post_id", None)
+    if not selected:
+        return items
+    wanted = {str(post_id) for post_id in selected}
+    return [item for item in items if str(getattr(item, attr)) in wanted]
 
 
-# post filters
+def selected_posts(posts):
+    """Apply post limits even when the area returned an unfiltered page."""
+    return posts_date_filter(post_id_filter(posts, attr="id"))
 
 
 def posts_date_filter(media):
