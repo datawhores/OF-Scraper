@@ -413,6 +413,15 @@ def _item_dict(item, lookup, response_type, report=None):
     return out
 
 
+def post_authors(response):
+    """Map raw post IDs to the creator IDs that normalization would discard."""
+    return {
+        str(raw["id"]): str(raw["accountId"])
+        for raw in response.get("posts") or []
+        if raw.get("id") is not None and raw.get("accountId")
+    }
+
+
 def posts(response, extra_account_media=(), report=None):
     """Post dicts for a timeline or ``post?ids=`` response."""
     response = response or {}

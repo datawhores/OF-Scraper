@@ -1,5 +1,4 @@
 import inspect
-import pathlib
 
 from InquirerPy.base import Choice
 from InquirerPy.validator import PathValidator
@@ -9,7 +8,11 @@ from rich.markup import escape
 import ofscraper.prompts.prompt_validators as prompt_validators
 import ofscraper.prompts.promptConvert as promptClasses
 import ofscraper.utils.console as console
-from ofscraper.utils.paths.db import get_default_current, get_default_merge
+from ofscraper.utils.paths.db import (
+    get_default_current,
+    get_default_merge,
+    merge_destination,
+)
 
 models = None
 
@@ -74,7 +77,7 @@ def confirm_prompt_db(folder, new_db) -> bool:
                 "type": "list",
                 "name": name,
                 "message": "Confirm merge: ",
-                "instruction": f"user_data.db files from {folder} will be merged into {str(pathlib.Path(new_db,'user_data.db'))}",
+                "instruction": f"user_data.db files from {folder} will be merged into {merge_destination(new_db)}",
                 "choices": [
                     Choice(True, "Yes"),
                     Choice(False, "No"),

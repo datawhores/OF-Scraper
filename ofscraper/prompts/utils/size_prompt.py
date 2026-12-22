@@ -4,7 +4,7 @@ The number prompt only accepts digits (a minus sign is clamped to 0), so
 letters and decimals can't be typed; the unit is then picked from a list.
 The answer is still saved in bytes (bytes a second for a speed), as before.
 
-Sizes use Bytes / KB / MB / GB, 1024-based like the check table's download
+Sizes use Bytes / KiB / MiB / GiB, 1024-based like the check table's download
 sidebar. Speeds use bits/s / Kbps / Mbps / Gbps, 1000-based, the way
 connection speeds are quoted; 8 bits make a byte.
 """
@@ -66,9 +66,9 @@ class Scale:
 SIZE = Scale(
     units=(
         ("Bytes", "Bytes", 1),
-        ("KB  (1,024 bytes)", "KB", 1024),
-        ("MB  (1,024 KB)", "MB", 1024**2),
-        ("GB  (1,024 MB)", "GB", 1024**3),
+        ("KiB  (1,024 bytes)", "KiB", 1024),
+        ("MiB  (1,024 KiB)", "MiB", 1024**2),
+        ("GiB  (1,024 MiB)", "GiB", 1024**3),
     ),
     per_byte=1,
     zero_unit=1024**2,

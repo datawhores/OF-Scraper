@@ -48,6 +48,30 @@ def normalize(value):
     return value if value in SITE_NAMES else None
 
 
+class AmbiguousDatabaseSite(ValueError):
+    """An unflagged database has creator IDs from both sites."""
+
+
+def database_site(recorded, creator_ids):
+    """Use the recorded site, or recognize legacy Fansly files by their long IDs."""
+    flag = str(recorded or "").strip().lower()
+    if flag:
+        return flag
+    # Fansly IDs have 18 digits. OnlyFans IDs are much shorter. A null or
+    # blank ID says nothing about the site.
+    ids = (str(value).strip() for value in creator_ids if value is not None)
+    inferred = {
+        FANSLY if value.isdecimal() and int(value) >= 10**15 else ONLYFANS
+        for value in ids
+        if value
+    }
+    if len(inferred) > 1:
+        raise AmbiguousDatabaseSite(
+            "The site is ambiguous because creator IDs match both OnlyFans and Fansly"
+        )
+    return next(iter(inferred), DEFAULT_SITE)
+
+
 def read_profile_site(profile_dir) -> str:
     """Site stored in a profile folder, or the default when none is stored."""
     path = pathlib.Path(profile_dir) / SITE_FILE

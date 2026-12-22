@@ -110,12 +110,13 @@ def _own_path(path, ele, *contents, formats):
         return path
     if not path.exists() or _holds(path, *contents):
         return path
-    stem = f"{path.stem}_{ele.id}"
     for n in itertools.count(1):
-        own = path.with_name(f"{stem}{f'_{n}' if n > 1 else ''}{path.suffix}")
-        # shortened as the name itself is, unless truncation is turned off
+        ending = f"_{ele.id}{f'_{n}' if n > 1 else ''}{path.suffix}"
+        own = path.with_name(f"{path.stem}{ending}")
+        # shortened as the name itself is, unless truncation is turned off,
+        # keeping the post ID and number at the end
         if settings.get_settings().trunicate:
-            own = pathlib.Path(paths.truncate(own))
+            own = pathlib.Path(paths.truncate(own, keep_suffix=ending))
         if not own.exists() or _holds(own, *contents):
             return own
 
@@ -152,9 +153,13 @@ async def _write_text(ele):
             _older_file_text(new_ele.text),
             _run_together_text(new_ele.text),
         )
+        formats = placeholderObj.templates()[1:]
+        if getattr(placeholderObj, "post_id_cut", False):
+            # Shortening may have cut off the post ID. Only the folder
+            # template can still guarantee that the path belongs to this post.
+            formats = formats[:1]
         filepath = _own_path(
-            placeholderObj.filepath, new_ele, content, *older,
-            formats=placeholderObj.templates()[1:],
+            placeholderObj.filepath, new_ele, content, *older, formats=formats,
         )
 
         # A file at a name with {post_id} in it is kept as it is, even with

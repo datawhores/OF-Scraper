@@ -597,3 +597,47 @@ def test_mismatched_content_range_is_rejected():
     )
     with pytest.raises(Exception, match="bytes from 50"):
         dm.DownloadManager()._full_size_from_reply(r, 50, "unused")
+
+
+@pytest.mark.parametrize("missing", [0, 1, 100, 500, 501])
+def test_resume_requires_the_whole_file(tmp_path, missing):
+    part = tmp_path / "f.part"
+    part.write_bytes(BODY[:1000])
+    end = 1600 - missing
+
+    class Reply:
+        status = 206
+        headers = {
+            "content-length": str(end - 1000),
+            "content-range": f"bytes 1000-{end - 1}/1600",
+            "content-type": "image/jpeg",
+        }
+
+        async def iter_chunked(self, n):
+            yield BODY[1000:end]
+
+    class Client:
+        @contextlib.asynccontextmanager
+        async def requests_async(self, **kwargs):
+            yield Reply()
+
+    mgr = _manager(md.MainDownloadManager, [])
+    tmp = SimpleNamespace(tempfilepath=part)
+    ph = SimpleNamespace(trunicated_filepath=tmp_path / "f.jpg")
+    ele = SimpleNamespace(url="x", id=1, username="a creator", filename="f")
+    request = mgr._main_download_sendreq(Client(), ele, tmp, placeholderObj=ph, total=1600)
+    if missing:
+        with pytest.raises(ValueError, match="size mismatch"):
+            asyncio.run(request)
+    else:
+        assert asyncio.run(request)[0] == 1600
+    # A short reply still supplies the next bytes for a later resume.
+    assert part.read_bytes() == BODY[:end]
+
+
+def test_oversized_part_is_rejected(tmp_path):
+    part = tmp_path / "f.part"
+    part.write_bytes(b"1234")
+    mgr = _manager(md.MainDownloadManager, [])
+    with pytest.raises(ValueError, match="size mismatch"):
+        asyncio.run(mgr._size_checker(part, SimpleNamespace(filename="f"), 3))

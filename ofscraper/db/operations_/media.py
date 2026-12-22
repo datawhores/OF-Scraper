@@ -74,10 +74,14 @@ mediaSelectTransition = [
     ("skip_permanent", "NULL"),
 ]
 
-mediaUpdateAPI = """Update medias
-SET
-media_id=?,post_id=?,link=?,linked=?,api_type=?,media_type=?,preview=?,created_at=?,posted_at=?,model_id=?,duration=?,unlocked=?
-WHERE media_id=(?) and model_id=(?) and post_id=(?);"""
+_API_COLUMNS = (
+    "media_id", "post_id", "link", "linked", "api_type", "media_type", "preview",
+    "created_at", "posted_at", "model_id", "duration", "unlocked",
+)
+mediaUpdateAPI = (
+    "UPDATE medias SET " + ",".join(f"{name}=?" for name in _API_COLUMNS)
+    + " WHERE media_id=? AND model_id=? AND post_id=?;"
+)
 
 
 # skip_permanent: 1 when skip_download_script skipped the item for good (it's
@@ -95,11 +99,10 @@ WHERE media_id=(?) and model_id=(?) and post_id=(?);"""
 
 # a media item another run saved since this one read the ids is already there
 # (#657); the download columns are written later by an UPDATE either way
-mediaInsertAPI = """INSERT INTO medias(
-media_id,post_id,link,api_type,
-media_type,preview,linked,
-created_at,posted_at,model_id,duration,unlocked)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING;"""
+mediaInsertAPI = (
+    f"INSERT INTO medias ({','.join(_API_COLUMNS)}) "
+    f"VALUES ({','.join('?' for _ in _API_COLUMNS)}) ON CONFLICT DO NOTHING;"
+)
 
 mediaInsertTransition = """INSERT INTO medias(
 media_id,post_id,link,directory,
@@ -112,7 +115,8 @@ mediaDownloadForce = """
 Update medias
 SET
 unlocked=FALSE
-WHERE media_id=(?) and model_id=(?);
+WHERE media_id=(?) AND model_id=(?) AND post_id=(?)
+AND (downloaded IS NULL OR downloaded=FALSE);
 """
 _mediaDownloadSelect = """
 SELECT
@@ -222,7 +226,7 @@ postPriceText = """
 SELECT post_id, price, text FROM {table}
 """
 unlockedMediaCheck = """
-SELECT media_id, post_id FROM medias WHERE model_id=(?) AND unlocked=TRUE AND downloaded=FALSE
+SELECT media_id, post_id FROM medias WHERE model_id=(?) AND unlocked=TRUE AND (downloaded IS NULL OR downloaded=FALSE)
 """
 
 # Before #326 a file skipped by a size limit was saved as downloaded with no
@@ -476,78 +480,56 @@ def mark_media_as_downloaded(
     with contextlib.closing(conn.cursor()) as curr:
         filename = filename or (filepath.name if filepath is not None else None)
         directory = directory or (filepath.parent if filepath is not None else None)
-        update_media_table_via_api_helper(
-            media, curr=curr, model_id=model_id, conn=conn
-        )
+        curr.execute(mediaUpdateAPI, _api_update_params(conn, media, model_id))
         update_media_table_download_helper(
             media,
             model_id,
+            curr,
             filename=filename,
             directory=directory,
-            username=username,
             hashdata=hashdata,
-            conn=conn,
-            curr=curr,
             downloaded=downloaded,
             size=size,
             skip_permanent=skip_permanent,
         )
+        conn.commit()
+
+
+def _api_params(conn, media, model_id):
+    fields = {
+        "media_id": media.id,
+        "post_id": media.post_id,
+        "link": media.link,
+        "linked": media.linked,
+        "api_type": media.responsetype.capitalize(),
+        "media_type": media.mediatype.capitalize(),
+        "preview": media.preview,
+        "created_at": wrapper.date_value(conn, media.date),
+        "posted_at": wrapper.date_value(conn, media.postdate),
+        "model_id": model_id,
+        "duration": media.duration_string,
+        "unlocked": media.canview,
+    }
+    return tuple(fields[name] for name in _API_COLUMNS)
+
+
+def _api_update_params(conn, media, model_id):
+    return _api_params(conn, media, model_id) + (media.id, model_id, media.post_id)
 
 
 @wrapper.operation_wrapper
-def write_media_table_via_api_batch(medias, model_id=None, conn=None, **kwargs) -> list:
+def write_media_table_via_api_batch(medias, model_id=None, conn=None, **kwargs):
     with contextlib.closing(conn.cursor()) as curr:
-        insertData = list(
-            map(
-                lambda media: [
-                    media.id,
-                    media.post_id,
-                    media.link,
-                    media.responsetype.capitalize(),
-                    media.mediatype.capitalize(),
-                    media.preview,
-                    media.linked,
-                    wrapper.date_value(conn, media.date),
-                    wrapper.date_value(conn, media.postdate),
-                    model_id,
-                    media.duration_string,
-                    media.canview,
-                ],
-                medias,
-            )
-        )
-        curr.executemany(mediaInsertAPI, insertData)
+        curr.executemany(mediaInsertAPI, [_api_params(conn, m, model_id) for m in medias])
         conn.commit()
 
 
 @wrapper.operation_wrapper
-def update_media_table_via_api_batch(
-    medias, model_id=None, conn=None, **kwargs
-) -> list:
+def update_media_table_via_api_batch(medias, model_id=None, conn=None, **kwargs):
     with contextlib.closing(conn.cursor()) as curr:
-        insertData = list(
-            map(
-                lambda media: [
-                    media.id,
-                    media.post_id,
-                    media.link,
-                    media.linked,
-                    media.responsetype.capitalize(),
-                    media.mediatype.capitalize(),
-                    media.preview,
-                    wrapper.date_value(conn, media.date),
-                    wrapper.date_value(conn, media.postdate),
-                    model_id,
-                    media.duration_string,
-                    media.canview,
-                    media.id,
-                    model_id,
-                    media.post_id,
-                ],
-                medias,
-            )
+        curr.executemany(
+            mediaUpdateAPI, [_api_update_params(conn, m, model_id) for m in medias]
         )
-        curr.executemany(mediaUpdateAPI, insertData)
         conn.commit()
 
 
@@ -782,44 +764,19 @@ def get_model_media_status(model_id=None, username=None, conn=None, **kwargs) ->
         return [dict(row) for row in cur.fetchall()]
 
 
-def update_media_table_via_api_helper(
-    media, model_id=None, conn=None, curr=None, **kwargs
-) -> list:
-
-    insertData = [
-        media.id,
-        media.post_id,
-        media.link,
-        media.linked,
-        media.responsetype.capitalize(),
-        media.mediatype.capitalize(),
-        media.preview,
-        wrapper.date_value(conn, media.date),
-        wrapper.date_value(conn, media.postdate),
-        model_id,
-        media.duration_string,
-        media.canview,
-        media.id,
-        model_id,
-        media.post_id,
-    ]
-    curr.execute(mediaUpdateAPI, insertData)
-    conn.commit()
-
-
 def update_media_table_download_helper(
     media,
     model_id,
+    curr,
+    *,
     filename=None,
     directory=None,
     hashdata=None,
-    conn=None,
     downloaded=None,
-    curr=None,
     size=None,
     skip_permanent=None,
-    **kwargs,
-) -> list:
+) -> None:
+    """Record the download fields on ``curr``; the caller commits."""
     filename = str(filename) if filename else None
     directory = str(directory) if directory else None
     insertData = [
@@ -837,7 +794,6 @@ def update_media_table_download_helper(
     else:
         insertData.extend([media.id, model_id])
         curr.execute(mediaUpdateDownload, insertData)
-    conn.commit()
 
 
 @run
@@ -857,20 +813,13 @@ def prev_download_media_data(media, model_id=None, username=None, conn=None, **k
 
 
 @wrapper.operation_wrapper
-def batch_set_media_downloaded(medias, model_id=None, conn=None, **kwargs):
-    """Lock these media (set unlocked = 0); it doesn't mark them downloaded.
-    A sync call, so it's not awaited (#376)."""
+def lock_media_rows(medias, model_id=None, conn=None, **kwargs):
+    """Lock only the observed post copies that still have no download."""
     with contextlib.closing(conn.cursor()) as curr:
-        insertData = list(
-            map(
-                lambda media: [
-                    media["media_id"],
-                    model_id,
-                ],
-                medias,
-            )
+        curr.executemany(
+            mediaDownloadForce,
+            [(row["media_id"], model_id, row["post_id"]) for row in medias],
         )
-        curr.executemany(mediaDownloadForce, insertData)
         conn.commit()
 
 

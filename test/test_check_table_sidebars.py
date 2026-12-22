@@ -213,7 +213,7 @@ def test_clear_filters_resets_every_filter_and_keeps_the_sidebar_open():
 # Check table download sidebar (Ctrl+D): size limits as a number and a unit.
 #
 # The Min/Max size boxes took a raw byte count. They now take a whole number
-# and a Bytes/KB/MB/GB button (1024-based); the setting is still saved in bytes.
+# and a Bytes/KiB/MiB/GiB button (1024-based); the setting is still saved in bytes.
 # Every change is applied at once; only over 1 TB is refused. A min above the
 # max is applied with a warning. These tests drive the real InputApp headless.
 # ----------------------------------------------------------------------
@@ -221,6 +221,7 @@ def test_clear_filters_resets_every_filter_and_keeps_the_sidebar_open():
 import asyncio
 import queue
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from textual.widgets import Button, Input, Static
@@ -262,14 +263,15 @@ def args(monkeypatch, tmp_path, request):
     start = getattr(request, "param", {})
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.setattr(
-        table_app.settings,
-        "get_settings",
-        lambda *a, **k: _Settings_sizeunits(db_sort="number", desc=False, **start),
+    # one settings object, as the real cache is: a field that changes it is seen
+    current = _Settings_sizeunits(db_sort="number", desc=False, **start)
+    monkeypatch.setattr(table_app.settings, "get_settings", lambda *a, **k: current)
+    saved = SimpleNamespace(
+        text=False, text_only=False, size_min=None, size_max=None,
+        current=current, update_args=Mock(),
     )
-    saved = SimpleNamespace(text=False, text_only=False, size_min=None, size_max=None)
     monkeypatch.setattr(table_app.settings, "get_args", lambda *a, **k: saved)
-    monkeypatch.setattr(table_app.settings, "update_args", lambda *a, **k: None)
+    monkeypatch.setattr(table_app.settings, "update_args", saved.update_args)
     monkeypatch.setattr(table_app, "row_queue", queue.Queue())
     return saved
 
@@ -340,7 +342,7 @@ def test_parse_whole_number(text, expected):
 
 def test_format_size():
     assert format_size(0) == "0"
-    assert format_size(10 * MB) == "10 MB"
+    assert format_size(10 * MB) == "10 MiB"
     assert format_size(1500) == "1,500 Bytes"
 
 
@@ -395,7 +397,7 @@ def test_more_than_a_terabyte_is_refused_and_not_applied(args):
         await _set(pilot, app, "download_size_max", "2", GB)
         await _set(pilot, app, "download_size_max", "5000")
         text, error = _hint(app, "download_size_max")
-        assert error and "At most 1,024 GB" in text and "Not applied" in text
+        assert error and "At most 1,024 GiB" in text and "Not applied" in text
         assert args.size_max == 2 * GB  # the last good value stays
 
     _drive_sizeunits(steps)
@@ -414,7 +416,7 @@ def test_min_above_max_is_applied_at_once_with_a_warning(args):
         assert args.size_min == 20 * MB
         text, error = _hint(app, "download_size_min")
         assert not error and _warning(app, "download_size_min")
-        assert "above the max (10 MB)" in text and "Not applied" not in text
+        assert "above the max (10 MiB)" in text and "Not applied" not in text
 
         # raising the max clears the warning
         await _set(pilot, app, "download_size_max", "30")
@@ -429,7 +431,7 @@ def test_min_above_max_is_applied_at_once_with_a_warning(args):
 
 
 def test_number_typed_before_its_unit_is_applied_at_each_step(args):
-    """Min 2 GB, then typing a max of 10 GB: "1", "10" (MB), then GB."""
+    """Min 2 GiB, then typing a max of 10 GiB: "1", "10" (MiB), then GiB."""
 
     async def steps(app, pilot):
         await _set(pilot, app, "download_size_min", "2", GB)
@@ -551,3 +553,22 @@ def test_note_says_when_the_limits_apply(width):
             assert note.region.y >= box.bottom
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("args", [{"size_max": 1024}], indirect=True)
+def test_mount_keeps_size_override_unset(args):
+    async def steps(app, pilot):
+        assert app.query_one("#download_size_max_input").value == "1"
+        assert args.size_max is None
+
+    _drive_sizeunits(steps)
+
+
+def test_applying_a_size_updates_the_cached_settings_only(args):
+    async def steps(app, pilot):
+        await _set(pilot, app, "download_size_max", "50", MB)
+        assert args.current.size_max == args.size_max == 50 * MB
+        # the other settings derived from the args aren't rebuilt
+        args.update_args.assert_not_called()
+
+    _drive_sizeunits(steps)

@@ -147,6 +147,19 @@ def dates(written):
     return [(int(r["media_id"]), r["posted_at"], r["created_at"]) for r in written]
 
 
+@pytest.mark.parametrize("sort", ["postid", "mediaid"])
+@pytest.mark.parametrize("asc", [True, False])
+def test_sort_mixed_profile_and_numeric_ids(run_db, sort, asc):
+    items = [
+        dict(ROWS[0], api_type="Profile", post_id="bc12", media_id="ea43"),
+        dict(ROWS[1], post_id=11, media_id=11),
+        dict(ROWS[2], post_id=2, media_id=2),
+    ]
+    written, _ = run_db(items, db_sort=sort, db_asc=asc)
+    expected = ["2", "11", "ea43"]
+    assert [row["media_id"] for row in written] == (expected if asc else expected[::-1])
+
+
 def test_empty_dates_show_empty(run_db):
     # Given a row with no posted_at and a row with no created_at
     # When ofscraper db runs
@@ -249,6 +262,14 @@ def test_one_area_date_sorts_and_filters(run_db, options, expected):
     assert [int(r["media_id"]) for r in written] == expected
 
 
+@pytest.mark.parametrize("cap, expected", [
+    (-2, [1, 2, 3]), (0, [1, 2, 3]), (1, [1]), (9, [1, 2, 3]),
+])
+def test_only_positive_media_caps_limit_db_rows(run_db, cap, expected):
+    written, _ = run_db(ROWS, max_post_count=cap)
+    assert [int(row["media_id"]) for row in written] == expected
+
+
 def test_export_with_custom_date_format(run_db, monkeypatch):
     # Given a date format arrow can't read back
     real = db_command.of_env.getattr
@@ -283,6 +304,27 @@ MAIN_HEADER_ONE_AREA = [
 ]
 
 
+def test_size_date_and_type_limits_combine(run_db):
+    import arrow
+
+    rows = [
+        media_row(1, "2024-01-02T10:00:00", "2024-01-01T10:00:00"),
+        {**media_row(2, "2024-02-02T10:00:00", "2024-02-01T10:00:00"), "size": 10},
+        {**media_row(3, "2024-03-02T10:00:00", "2024-03-01T10:00:00"), "media_type": "Videos"},
+        media_row(4, "2025-01-02T10:00:00", "2025-01-01T10:00:00"),
+        # no date is the start of time, so a lower bound leaves it out
+        media_row(5, None, None),
+    ]
+    written, _ = run_db(
+        rows,
+        size_min=1024,
+        posted_after=arrow.get("2024-01-01"),
+        created_before=arrow.get("2024-12-31"),
+        mediatypes=["Images"],
+    )
+    assert [int(row["media_id"]) for row in written] == [1]
+
+
 @pytest.mark.parametrize(
     "areas,api_type,expected",
     [
@@ -303,3 +345,13 @@ def test_table_columns_follow_the_export(run_db):
     header = next(line for line in table.splitlines() if "media_id" in line)
     columns = [cell.strip() for cell in re.split("[┃│]", header) if cell.strip()]
     assert columns == list(written[0])
+
+
+def test_blank_and_bool_ids_sort_as_missing_and_text():
+    from ofscraper.commands.db import _id_sort_key
+
+    # a blank ID is as missing as None; a bool isn't a numeric ID
+    assert _id_sort_key("") == _id_sort_key(None) == (2, "")
+    assert _id_sort_key("  ") == (2, "")
+    assert _id_sort_key(True)[0] == 1
+    assert sorted([None, "", "abc", 12, "3"], key=_id_sort_key) == ["3", 12, "abc", None, ""]

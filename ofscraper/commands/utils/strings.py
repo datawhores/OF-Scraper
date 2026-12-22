@@ -22,4 +22,4 @@ all_paid_progress_metadata_str = (
     "\\[{model_id}_{username}] Metadata Update Progress :{count}/{length} models"
 )
 
-mark_stray_str = "Marking Stray Items for {username} as downloaded"
+mark_stray_str = "Marking missing items for {username} as locked"

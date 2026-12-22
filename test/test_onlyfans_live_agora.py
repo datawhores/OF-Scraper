@@ -12,6 +12,7 @@ import json
 import pathlib
 from types import SimpleNamespace
 
+import aiohttp
 import av
 import pytest
 
@@ -860,3 +861,23 @@ def test_a_disk_that_was_full_from_the_start_is_a_failure(monkeypatch, tmp_path)
         asyncio.run(live_agora.capture(Client(Response(200, CRED_PAYLOAD)), username="creator_a", user_id=1,
                                        out=tmp_path / "live.mkv", stop=asyncio.Event()))
     assert not (tmp_path / "live.mkv").exists()  # --live-watch would leave an empty one at every check
+
+
+@pytest.mark.parametrize("status, joins", [(403, 1), (500, live_agora.MAX_FAILURES)])
+def test_only_a_refused_join_isnt_retried(monkeypatch, tmp_path, status, joins):
+    tried = []
+
+    async def refuse(c, user_id):
+        tried.append(user_id)
+        raise aiohttp.ClientResponseError(SimpleNamespace(real_url="join"), (), status=status)
+
+    async def at_once(waiting, timeout):
+        waiting.close()
+        raise asyncio.TimeoutError
+
+    monkeypatch.setattr(live_agora, "fetch_credentials", refuse)
+    monkeypatch.setattr(live_agora.asyncio, "wait_for", at_once)
+    with pytest.raises(live_agora.NotJoined):
+        asyncio.run(live_agora.capture(
+            None, username="creator_a", user_id=1, out=tmp_path / "a.mkv", stop=asyncio.Event()))
+    assert len(tried) == joins

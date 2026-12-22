@@ -46,6 +46,22 @@ def run_with(monkeypatch):
     return build
 
 
+@pytest.mark.parametrize("option", ["--max-media-count", "--max-post-count"])
+def test_zero_overrides_a_nonzero_configured_cap(run_with, monkeypatch, option):
+    config = {"download_options": {"max_post_count": 2}}
+    monkeypatch.setattr("ofscraper.utils.config.file.open_config", lambda: config)
+    assert run_with().max_post_count == 2
+    assert run_with(option, "0").max_post_count == 0
+    assert len(collect().get_media_to_download()) == 5
+
+
+def test_zero_disables_a_configured_speed_limit(run_with, monkeypatch):
+    config = {"performance_options": {"download_limit": 8192}}
+    monkeypatch.setattr("ofscraper.utils.config.file.open_config", lambda: config)
+    assert run_with().download_limit == 8192
+    assert run_with("--download-limit", "0").download_limit == 0
+
+
 def collect(action="download"):
     # five posts a day apart, given newest first as the API lists them
     collection = PostCollection(model_id=MODEL_ID, username=USERNAME)
@@ -102,3 +118,18 @@ def test_without_a_username_the_line_has_no_name(run_with, caplog):
     assert cap_lines(caplog) == [
         "1 media left out by max_post_count (4): only the newest 4 are kept"
     ]
+
+
+def test_text_selection_respects_the_selected_media_types(run_with):
+    options = run_with("--action", "download", "--text", "-mt", "Videos")
+    collection = PostCollection(model_id=MODEL_ID, username=USERNAME)
+    photo, video, plain = (item(i, i) for i in (1, 2, 3))
+    video["media"][0]["type"] = "video"
+    plain["media"] = []
+    collection.add_posts(
+        [posts_.Post(row, MODEL_ID, USERNAME, "Timeline") for row in (photo, video, plain)],
+        actions=["text"],
+    )
+    assert [p.id for p in collection.get_posts_for_text_download()] == [2]
+    options.mediatypes = ["Images", "Videos", "Audios"]
+    assert {p.id for p in collection.get_posts_for_text_download()} == {1, 2, 3}

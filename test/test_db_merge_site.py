@@ -28,6 +28,10 @@ FANSLY_ID = 285000000000000001
 USERNAME = "dbmodel"
 # a Fansly database merged by a version that didn't keep the site record
 UNRECORDED_FANSLY = "fansly, not recorded"
+# the same, with a site record that holds only whitespace
+BLANK_FANSLY = "fansly, blank record"
+# a database with tables and a blank site record, and nothing else
+BLANK_EMPTY = "empty, blank record"
 
 
 def media(media_id, model_id=MODEL_ID):
@@ -56,12 +60,18 @@ async def make_db(db, site, media_ids):
     model_id = MODEL_ID if site == sites.ONLYFANS else FANSLY_ID
     db.parent.mkdir(parents=True, exist_ok=True)
     await operations.create_tables(db_path=db)
+    if site == BLANK_EMPTY:
+        await modify_tables(db_path=db)
+        await write_site_flag("  ", db_path=db)
+        return
     await write_profile_table(model_id=model_id, username=USERNAME, db_path=db)
     await write_models_table(model_id=model_id, db_path=db)
     await modify_tables(db_path=db)
     if site == sites.FANSLY:
         # as a scan of a creator on that site records it
         await write_site_flag(site, db_path=db)
+    elif site == BLANK_FANSLY:
+        await write_site_flag("  ", db_path=db)
     await write_media_table_transition(
         [media(i, model_id) for i in media_ids], db_path=db
     )
@@ -230,3 +240,78 @@ def test_a_database_with_only_a_creator_in_it_is_not_open_to_the_other_site(merg
     }
     assert get_site_flag(db_path=new_db) is None
     assert media_ids(new_db) == []
+
+
+@pytest.mark.parametrize(
+    "initial, flag, expected",
+    [
+        (sites.ONLYFANS, None, sites.ONLYFANS),
+        (UNRECORDED_FANSLY, None, sites.FANSLY),
+        (UNRECORDED_FANSLY, "OnlyFans", sites.ONLYFANS),
+        (sites.ONLYFANS, "Fansly", sites.FANSLY),
+        # a blank record is no record: the creator IDs still decide
+        (UNRECORDED_FANSLY, "", sites.FANSLY),
+        (UNRECORDED_FANSLY, "  ", sites.FANSLY),
+        (sites.ONLYFANS, "  ", sites.ONLYFANS),
+    ],
+)
+def test_merge_import_and_stash_agree_on_legacy_sites(tmp_path, initial, flag, expected):
+    from ofscraper.commands import postgres_import, stash_sync
+
+    db = tmp_path / "user_data.db"
+    asyncio.run(make_db(db, initial, [1]))
+    if flag is not None:
+        asyncio.run(write_site_flag(flag, db_path=db))
+
+    assert asyncio.run(merge.MergeDatabase()._site_of(db)) == expected
+    (source,) = postgres_import.examine([db], tmp_path / "stage")
+    assert not source.problems
+    assert source.site == expected
+    assert stash_sync.site_of(db) == expected
+
+
+@pytest.mark.parametrize("flag", [None, "  "])
+def test_mixed_legacy_ids_need_a_site_flag(tmp_path, flag):
+    from ofscraper.commands import postgres_import, stash_sync
+    from ofscraper.db.creator_rows import FileRows
+
+    db = tmp_path / "user_data.db"
+    asyncio.run(make_db(db, UNRECORDED_FANSLY, [1]))
+    asyncio.run(write_profile_table(model_id=MODEL_ID, username=USERNAME, db_path=db))
+    if flag is not None:
+        asyncio.run(write_site_flag(flag, db_path=db))
+
+    with pytest.raises(ValueError, match="ambiguous"):
+        asyncio.run(merge.MergeDatabase()._site_of(db))
+    (source,) = postgres_import.examine([db], tmp_path / "stage")
+    assert any("ambiguous" in problem for problem in source.problems)
+    models, skipped = stash_sync.read_creators([FileRows(db)])
+    assert not models
+    assert "ambiguous" in skipped[0]["skipped"]
+
+
+def test_blank_site_flags_and_creator_ids_are_ignored():
+    from ofscraper import sites
+
+    # a whitespace flag is no flag; a null or blank ID says nothing about the site
+    assert sites.database_site("  ", [None, "", " ", 123]) == sites.ONLYFANS
+    assert sites.database_site(" Fansly ", []) == sites.FANSLY
+    assert sites.database_site(None, [None, 10**17]) == sites.FANSLY
+
+
+def test_an_empty_database_with_a_blank_site_record_takes_either_site(merged):
+    new_db, refused = merged([sites.FANSLY, sites.ONLYFANS], target=(BLANK_EMPTY, []))
+
+    assert list(refused) == [1]
+    assert get_site_flag(db_path=new_db) == sites.FANSLY
+    assert media_ids(new_db) == [1]
+
+
+def test_a_legacy_fansly_database_with_a_blank_site_record_gets_one(merged):
+    new_db, refused = merged(
+        [sites.FANSLY, sites.ONLYFANS], target=(BLANK_FANSLY, [50])
+    )
+
+    assert list(refused) == [1]
+    assert media_ids(new_db) == [1, 50]
+    assert get_site_flag(db_path=new_db) == sites.FANSLY

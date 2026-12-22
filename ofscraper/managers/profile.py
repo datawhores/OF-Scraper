@@ -6,6 +6,7 @@ import ofscraper.utils.config.config as config_
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.profiles.data as profile_data
+import ofscraper.utils.profiles.tools as profile_tools
 import ofscraper.utils.settings as settings
 from ofscraper.managers.model import ModelManager
 
@@ -25,8 +26,9 @@ class ProfileManager:
             permanent (bool): If True, changes the default profile in the config file.
                             If False, changes the profile for the current session only.
         """
-        # Use your get_active_profile to check against the true active profile
-        if not new_profile_name or new_profile_name == profile_data.get_active_profile():
+        # A temporary choice can still become the saved default.
+        unchanged = new_profile_name == self.active_profile
+        if not new_profile_name or (unchanged and (not permanent or new_profile_name == self.config_profile)):
             return
         args = settings.get_args()
         if permanent:
@@ -37,14 +39,24 @@ class ProfileManager:
         else:
             log.info(f"Temporarily switching active profile to '{new_profile_name}' for this session...")
             args.profile = new_profile_name
-        sites.clear_session_site()
+        if not unchanged:
+            sites.clear_session_site()
         settings.update_args(args)
         log.info(f"[green]✅ Active profile is now '{new_profile_name}'[/green]")
 
-    def delete_profile(self, profile_name: str):
-        if profile_name == self.active_profile:
-            log.error(f"Cannot delete the active profile ('{profile_name}').")
-            return
+    def delete_profile(self, profile_name: str) -> bool:
+        """Delete a profile's folder. Returns False for the active or saved default profile."""
+        # config.json can name the default without the _profile suffix
+        protected = {
+            self.active_profile,
+            profile_tools.profile_name_fixer(self.config_profile),
+        }
+        if profile_name in protected:
+            log.error(
+                f"Cannot delete the active or default profile ('{profile_name}')."
+                " Choose another one first."
+            )
+            return False
 
         for key in [k for k in self.model_managers if k[0] == profile_name]:
             self.model_managers.pop(key)
@@ -55,6 +67,7 @@ class ProfileManager:
             shutil.rmtree(profile_path)
 
         log.info(f"[green]Successfully deleted profile '{profile_name}'[/green]")
+        return True
 
     def rename_profile(self, old_name: str, new_name: str):
         """

@@ -236,6 +236,34 @@ Options = """
 
 CSS = (
     """
+    Screen.-compact .instructions_column, Screen.-compact .header_divider {
+        display: none;
+    }
+
+    Screen.-compact .header_top_row {
+        max-height: 5;
+        overflow-y: auto;
+    }
+
+    Screen.-compact #tabs_row, Screen.-compact #main_action_row,
+    Screen.-compact #post_action_row, Screen.-compact #columns_action_row,
+    Screen.-compact .pagination_row {
+        margin: 0;
+        overflow-x: auto;
+        scrollbar-size-horizontal: 1;
+    }
+
+    Screen.-compact Button {
+        width: auto;
+        min-width: 5;
+        margin: 0;
+    }
+
+    /* the rule above is more specific than .page_btn */
+    Screen.-compact .page_btn {
+        min-width: 3;
+    }
+
     #post_id, #media_id, #post_post_id, #post_min_new_media {
         column-span: 2;
     }

@@ -54,6 +54,9 @@ def check_args(args, command, usernames):
     args.force = False
     args.check_area = list(const.TIMELINE_POST_AREAS)
     args.desc = False
+    # the table's sort: the main menu's --media-sort values aren't its columns
+    args.mediasort = None
+    args.media_desc = False
     # as the check commands set it (check_mode_changes)
     args.before = arrow.now().shift(days=4)
     args.before_original = None

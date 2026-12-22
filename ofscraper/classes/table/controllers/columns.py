@@ -65,13 +65,18 @@ class ColumnPrefs:
         # next h press changes nothing
         self.show_extra = EXTRA_COLUMNS <= set(self.media)
 
-    def save(self) -> None:
+    def save(self, *, reset=False) -> bool:
         try:
-            cache.set(MEDIA_COLS_CACHE_KEY, list(self.media))
-            cache.set(POST_COLS_CACHE_KEY, list(self.post))
-            cache.set(EXTRA_COLUMNS_CACHE_KEY, self.show_extra)
+            return all(
+                cache.set(key, value) is not False
+                for key, value in (
+                    (MEDIA_COLS_CACHE_KEY, None if reset else list(self.media)),
+                    (POST_COLS_CACHE_KEY, None if reset else list(self.post)),
+                    (EXTRA_COLUMNS_CACHE_KEY, self.show_extra),
+                )
+            )
         except Exception:
-            pass
+            return False
 
     def apply(self, media_selected, post_selected, save: bool = False) -> None:
         """Show the columns picked on the Columns tab."""
@@ -81,30 +86,34 @@ class ColumnPrefs:
         if save:
             self.save()
 
-    def toggle_extra(self) -> None:
+    def toggle_extra(self) -> bool:
         """Show the extra media columns, or hide them if they're showing."""
         self.show_extra = not self.show_extra
+        self.media = self._with_extras(self.media)
+        # whether it was saved: the columns change for this session either way
         try:
-            cache.set(EXTRA_COLUMNS_CACHE_KEY, self.show_extra)
+            writes = []
+            saved = cache.get(MEDIA_COLS_CACHE_KEY)
+            if isinstance(saved, (list, tuple, set)):
+                writes.append((MEDIA_COLS_CACHE_KEY, self._with_extras(saved)))
+            writes.append((EXTRA_COLUMNS_CACHE_KEY, self.show_extra))
+            return all(cache.set(key, value) is not False for key, value in writes)
         except Exception:
-            pass
-        current = set(self.media)
+            return False
+
+    def _with_extras(self, columns):
+        current = set(columns)
         if self.show_extra:
             current |= EXTRA_COLUMNS
         else:
             current -= EXTRA_COLUMNS
-        self.media = normalize(current, list(get_col_names(show_extra=True)))
+        return normalize(current, list(get_col_names(show_extra=True)))
 
-    def reset(self) -> None:
+    def reset(self) -> bool:
         """Forget the saved default and show the default columns."""
         self.show_extra = False
-        try:
-            cache.set(EXTRA_COLUMNS_CACHE_KEY, False)
-            cache.set(MEDIA_COLS_CACHE_KEY, None)
-            cache.set(POST_COLS_CACHE_KEY, None)
-        except Exception:
-            pass
         all_media = list(get_col_names(show_extra=True))
         all_post = list(get_post_col_names(show_extra=True))
         self.media = normalize([c for c in all_media if c not in EXTRA_COLUMNS], all_media)
         self.post = normalize([c for c in all_post if c not in POST_EXTRA_COLUMNS], all_post)
+        return self.save(reset=True)

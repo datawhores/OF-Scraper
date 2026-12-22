@@ -1,6 +1,6 @@
 """Config menu size and speed prompts: a whole number, then a unit.
 
-File sizes and free space use Bytes / KB / MB / GB (1024-based); the download
+File sizes and free space use Bytes / KiB / MiB / GiB (1024-based); the download
 speed uses bits/s / Kbps / Mbps / Gbps (1000-based, 8 bits a byte). Values are
 still saved in bytes (a second). A value outside the limits, or a min file
 size above the max, is refused and asked again. The prompts are scripted:
@@ -74,7 +74,7 @@ def test_speed_units_are_bits():
 
 def test_size_units_are_1024_based():
     assert SIZE.to_bytes(5, GB) == 5 * GB
-    assert [c.name.split()[0] for c in SIZE.choices()] == ["Bytes", "KB", "MB", "GB"]
+    assert [c.name.split()[0] for c in SIZE.choices()] == ["Bytes", "KiB", "MiB", "GiB"]
 
 
 # --- ask_size -------------------------------------------------------------
@@ -119,7 +119,7 @@ def test_too_large_is_refused_and_asked_again(monkeypatch):
         monkeypatch,
         [
             ("file_size_max", 5000),
-            ("file_size_max_unit", GB),  # 5000 GB: over 1 TB
+            ("file_size_max_unit", GB),  # 5000 GiB: over 1 TB
             ("file_size_max", 4),
             ("file_size_max_unit", GB),
         ],
@@ -127,8 +127,8 @@ def test_too_large_is_refused_and_asked_again(monkeypatch):
 
     assert _ask(what="The max file size") == 4 * GB
     assert len(answers.messages) == 1
-    assert "at most 1 TB" not in answers.messages[0]  # shown in GB, exact
-    assert "The max file size can be at most 1,024 GB" in answers.messages[0]
+    assert "at most 1 TB" not in answers.messages[0]  # shown in GiB, exact
+    assert "The max file size can be at most 1,024 GiB" in answers.messages[0]
     # the second ask starts from what was typed
     assert answers.asked[2]["default"] == 5000
 
@@ -234,7 +234,7 @@ def test_content_menu_refuses_a_min_above_the_max(monkeypatch, saved):
 
     assert result["file_size_max"] == 10 * MB
     assert result["file_size_min"] == 1 * MB
-    assert "above the max (10 MB)" in answers.messages[0]
+    assert "above the max (10 MiB)" in answers.messages[0]
 
 
 def test_performance_menu_saves_the_speed_in_bytes_a_second(monkeypatch, saved):
@@ -277,3 +277,29 @@ def test_the_metadata_prompt_says_what_the_folder_is_for(monkeypatch, saved, on,
 
     asked = {q["name"]: q for q in answers.asked}
     assert asked["metadata"]["option_instruction"] == instruction
+
+
+def test_duration_prompts_retry_a_reversed_range(monkeypatch, saved):
+    answers = _Answers(monkeypatch, [
+        ("length_min", 30), ("length_max", 10), ("length_max", 0),
+    ])
+    result = config_prompts.download_config()
+    assert (result["length_min"], result["length_max"]) == (30, 0)
+    assert answers.messages
+    assert all(q["type"] == "number" and q["min_allowed"] == 0
+               for q in answers.asked if q["name"].startswith("length_"))
+
+
+@pytest.mark.parametrize("old", ["None", "invalid", [10]])
+def test_duration_prompts_allow_repairing_bad_defaults(monkeypatch, tmp_path, old):
+    config_file = config_prompts.config_file
+    monkeypatch.setattr(
+        config_file.common_paths, "get_config_path", lambda: tmp_path / "config.json"
+    )
+    config_file.write_config({"content_filter_options": {"length_min": old, "length_max": old}})
+    answers = _Answers(monkeypatch, [("length_min", 10), ("length_max", 20)])
+
+    saved = config_prompts.download_config()["content_filter_options"]
+
+    assert [q["default"] for q in answers.asked if q["name"].startswith("length_")] == [0, 0]
+    assert (saved["length_min"], saved["length_max"]) == (10, 20)

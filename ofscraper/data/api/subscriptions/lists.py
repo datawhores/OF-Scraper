@@ -111,6 +111,25 @@ async def get_lists(*, strict=False):
     return output
 
 
+def _next_offset(page, current, count, *, strict):
+    """Only a final page or a larger offset can finish a request normally."""
+    if not page.get("hasMore"):
+        return None
+    following = page.get("nextOffset")
+    # absent or null: the next page starts after this one
+    if following is None:
+        following = current + count
+    if isinstance(following, str) and following.isdecimal():
+        following = int(following)
+    if type(following) is int and following > current:
+        return following
+    message = f"Incomplete user list. Paging stopped at offset {current}."
+    if strict:
+        raise RuntimeError(message)
+    log.warning(message)
+    return None
+
+
 async def scrape_for_list(c, offset=0, *, strict=False):
     """
     Async Generator Worker for fetching user lists.
@@ -147,11 +166,9 @@ async def scrape_for_list(c, offset=0, *, strict=False):
                 # YIELD BATCH
                 yield out_list
 
-                # PAGINATION LOGIC
-                if not data.get("hasMore") or not out_list:
+                current_offset = _next_offset(data, current_offset, len(out_list), strict=strict)
+                if current_offset is None:
                     break
-
-                current_offset += len(out_list)
 
         except asyncio.TimeoutError:
             if strict:
@@ -231,15 +248,9 @@ async def scrape_list_members(c, item, offset=0, *, strict=False):
                 if users:
                     yield users
 
-                # PAGINATION LOGIC
-                if not data.get("hasMore"):
+                current_offset = _next_offset(data, current_offset, len(users), strict=strict)
+                if current_offset is None:
                     break
-
-                if "nextOffset" in data:
-                    current_offset = data["nextOffset"]
-                else:
-                    # Fallback if nextOffset isn't present but hasMore is true
-                    current_offset += len(users)
 
         except asyncio.TimeoutError:
             if strict:

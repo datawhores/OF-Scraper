@@ -1068,6 +1068,9 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                         break
                     raise
                 except Exception as e:
+                    # a stream that has to be bought first, for one: asking again won't help
+                    if not writer.started and getattr(e, "status", None) == 403:
+                        raise NotJoined("OnlyFans refused (HTTP 403)") from e
                     failures += 1
                     log.debug(f"{username}: livestream connection failed ({failures}/{MAX_FAILURES}): {e}")
                     if failures >= MAX_FAILURES:

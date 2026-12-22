@@ -387,11 +387,13 @@ class tempFilePlaceholder(basePlaceholder):
     async def init(self):
         dir = await self.gettempDir(self._ele)
         file = self._tempname
-        # remove for now
-        # if env.getattr("ALLOW_DUPE_MEDIA"):
-        #     file=f"{''.join(random.choice(string.ascii_letters + string.digits) for _ in range(6))}{file}"
         script_name = await naming_script(dir, file, self._ele, self._placeholder.templates()[1:])
-        self._tempfilepath = final_path(script_name or pathlib.Path(dir, file))
+        path = pathlib.Path(script_name or pathlib.Path(dir, file))
+        # Two media in the same post can share a long filename prefix.
+        suffix = f"_{getattr(self._ele, 'id', None)}_{getattr(self._ele, 'post_id', None)}.part"
+        self._tempfilepath = final_path(
+            path, keep_suffix=suffix if path.name.endswith(suffix) else ""
+        )
         return self
 
     @basePlaceholder.async_wrapper
@@ -479,19 +481,26 @@ class databasePlaceholder(basePlaceholder):
         log.trace(f"final database path {data_path}")
         return pathlib.Path(data_path)
 
-    def databasePathCopyHelper(self, model_id, model_username):
-        counter = (
-            cache.get(f"{model_username}_{model_id}_dbcounter", default=0) % 5
-        ) + 1
-        cache.set(f"{model_username}_{model_id}_dbcounter", counter)
-
-        return pathlib.Path(
-            re.sub(
-                "user_data.db",
-                f"/backup/user_data_copy_{counter}.db",
-                str(self.databasePathHelper(model_id, model_username)),
-            )
+    @staticmethod
+    def latest_backup(database):
+        """Find the newest periodic copy and its slot when the cache is empty."""
+        folder = database.parent / "backup"
+        copies = (
+            (path.stat().st_mtime, int(path.stem[-1]))
+            for path in folder.glob("user_data_copy_[1-5].db")
+            if path.is_file()
         )
+        return max(copies, default=(0, 0))
+
+    def databasePathCopyHelper(self, model_id, model_username):
+        database = self.databasePathHelper(model_id, model_username)
+        key = f"{model_username}_{model_id}_dbcounter"
+        previous = cache.get(key, default=None)
+        if previous is None:
+            _, previous = self.latest_backup(database)
+        counter = previous % 5 + 1
+        cache.set(key, counter)
+        return database.parent / "backup" / f"user_data_copy_{counter}.db"
 
     @property
     def metadata(self):
@@ -900,7 +909,55 @@ def _without_left_out(file_format, variables, fill):
     return name.replace(_START, "").replace(_END, "")
 
 
+def _post_id_cut(name, shortened, post_id):
+    """Whether shortening ``name`` to ``shortened`` cut off the post ID, for
+    a name a naming script made, which can't be made again with another ID.
+
+    Shortening keeps the start of a name, and an ending like
+    ``_<post_id>.txt``. Only the whole ID counts, not digits that are part of
+    a longer number. Digits elsewhere in the name, in the date or the
+    caption, can still look like it.
+    """
+    if name == shortened:
+        return False
+    whole = re.compile(rf"(?<!\d){re.escape(str(post_id))}(?!\d)")
+    stem, ending = names.split_extension(shortened)
+    if whole.search(ending):
+        return False
+    return not any(
+        match.end() <= len(stem) and shortened[: match.end()] == name[: match.end()]
+        for match in whole.finditer(name)
+    )
+
+
+def _other_id(post_id):
+    """An ID as long as post_id with a different digit in every place, or
+    None for one that isn't a number."""
+    text = str(post_id)
+    if not text.isdecimal():
+        return None
+    other = "".join("2" if digit == "1" else "1" for digit in text)
+    return type(post_id)(other) if isinstance(post_id, (int, str)) else other
+
+
+def _id_kept(shortened, other, width):
+    """Whether the whole ID is still in shortened, given the same name
+    shortened when made with an ID that differs in every digit: the two
+    differ in width places in a row where the ID is whole."""
+    if len(shortened) != len(other):
+        return False
+    run = 0
+    for mine, theirs in zip(shortened, other):
+        run = run + 1 if mine != theirs else 0
+        if run >= width:
+            return True
+    return False
+
+
 class Textholders(_ContentPlaceholder):
+    # the post ID the name is made with, when not the post's own
+    _post_id = None
+
     def type_keys(self):
         ele = self._ele
         return (ele.responsetype, ele.modified_responsetype, "text")
@@ -909,8 +966,31 @@ class Textholders(_ContentPlaceholder):
         dir = await self.getmediadir(create=create)
         file = await self.createfilename()
         script_name = await naming_script(dir, file, self._ele, self.templates()[1:])
-        self._filepath = final_path(script_name or pathlib.Path(dir, file))
+        path = pathlib.Path(script_name or pathlib.Path(dir, file))
+        self._filepath = final_path(path)
+        if path.name == self._filepath.name:
+            self.post_id_cut = False
+        elif script_name or _other_id(self._ele.id) is None:
+            self.post_id_cut = _post_id_cut(
+                path.name, self._filepath.name, self._ele.id
+            )
+        else:
+            self.post_id_cut = not await self._post_id_kept(dir)
         return self
+
+    async def _post_id_kept(self, dir):
+        """Whether the shortened name still has this post's whole ID. The
+        name is made again with an ID that differs in every digit: where the
+        two shortened names differ is where {post_id} is, so digits in the
+        date or the caption that look like the ID don't count."""
+        saved = self._variables, self._filename
+        self._post_id = _other_id(self._ele.id)
+        try:
+            other = final_path(pathlib.Path(dir, await self.createfilename())).name
+        finally:
+            self._post_id = None
+            self._variables, self._filename = saved
+        return _id_kept(self._filepath.name, other, len(str(self._ele.id)))
 
     async def add_main_variables(self, ele, username, model_id):
         # a text file is named with the same file_format as media, so it has
@@ -921,7 +1001,7 @@ class Textholders(_ContentPlaceholder):
             ele,
             username,
             model_id,
-            post_id=ele.id,
+            post_id=ele.id if self._post_id is None else self._post_id,
             media_id=ele.id,
             posted=posted,
             media_type="Text",

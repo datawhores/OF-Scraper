@@ -14,7 +14,9 @@ names, in place of user_data.db files (see POSTGRESQL.md). It is only read.
 import argparse
 import html
 import json
+import ntpath
 import os
+import posixpath
 import re
 import sys
 import time
@@ -26,6 +28,7 @@ from contextlib import closing
 
 import ofscraper.db.creator_rows as creator_rows
 import ofscraper.db.postgres as postgres
+from ofscraper.sites import AmbiguousDatabaseSite
 from ofscraper.sites.fansly.constants import ORIGIN as FANSLY_ORIGIN
 from ofscraper.sites.fansly.normalize import hashtags
 from ofscraper.utils.string import html_lines
@@ -127,7 +130,7 @@ def make_title(text, limit=100):
 
 
 def site_of(database):
-    """The site a database belongs to: Fansly databases carry a site flag."""
+    """Read the database site, including files saved before site flags."""
     with closing(creator_rows.FileRows(database)) as rows:
         return rows.site
 
@@ -143,9 +146,13 @@ def read_rows(rows, site=ONLYFANS):
     tables = rows.tables()
     username = None
     if "profiles" in tables:
-        # the one saved last, which has the highest id
-        profiles = rows.select("profiles", ["username", "id"])
-        username = max(profiles, key=lambda row: sqlite_order(row[1]))[0] if profiles else None
+        # A creator can return to a name saved earlier. Legacy files only have row IDs.
+        seen = "last_seen_at" if "last_seen_at" in rows.columns("profiles") else "NULL"
+        profiles = rows.select("profiles", ["username", "id", seen])
+        if profiles:
+            username = max(
+                profiles, key=lambda row: (sqlite_order(row[2] or None), sqlite_order(row[1]))
+            )[0]
 
     # a bought message is saved in posts too, under the message's ID
     message_ids = (
@@ -227,7 +234,11 @@ def read_creators(creators):
     skipped = []
     for rows in creators:
         with closing(rows):
-            site = rows.site
+            try:
+                site = rows.site
+            except AmbiguousDatabaseSite as error:
+                skipped.append({"database": rows.name, "skipped": str(error)})
+                continue
             if site not in SITES:
                 skipped.append({"database": rows.name, "skipped": f"{site} database; this site isn't supported"})
                 continue
@@ -505,8 +516,40 @@ def map_path(path, mappings):
             same = head == prefix
         if same and (rest == "" or rest[0] in "\\/"):
             mapped = remote.rstrip("\\/") + rest
-            return mapped.replace("\\", "/") if "/" in remote and "\\" not in remote else mapped
+            if is_windows_path(remote) and "\\" in remote:
+                return mapped.replace("/", "\\")
+            return mapped.replace("\\", "/")
     return path
+
+
+def _mapped_models(models, mappings):
+    """Resolve each file once for both the scan and the exact path lookup."""
+    mappings = tuple(mappings)
+    if any(not local.strip() or not remote.strip() for local, remote in mappings):
+        raise StashError("--path-map needs a local folder and a Stash folder")
+    return [
+        (rows, site, username, [(entry, map_path(entry["path"], mappings)) for entry in files])
+        for rows, site, username, files in models
+    ]
+
+
+def _scan_folders(models):
+    """Scan only the folders containing mapped files, in Stash's path syntax.
+
+    Only the files that are synced: audio has no Stash item, and a
+    downloaded audio row may record no folder at all.
+    """
+    folders = set()
+    for _, _, _, files in models:
+        for entry, path in files:
+            if entry["media_type"] not in KINDS:
+                continue
+            paths = ntpath if is_windows_path(path) else posixpath
+            folder = paths.dirname(path)
+            if not folder.strip():
+                raise StashError("A file has no Stash folder. Check its path and --path-map.")
+            folders.add(folder)
+    return sorted(folders)
 
 
 def scan(client, paths, timeout=3600, poll=2.0):
@@ -546,6 +589,7 @@ def sync(
     anything); the databases are then not looked at.
     """
     models, skipped = read_creators(creator_rows.files(databases)) if read is None else read
+    models = _mapped_models(models, mappings)
 
     studios = {}
     if studio is not None:
@@ -556,9 +600,7 @@ def sync(
             studios[studio.lower()] = found
 
     if do_scan and apply:
-        folders = sorted(
-            {map_path(os.path.commonpath([os.path.dirname(f["path"]) for f in files]), mappings) for _, _, _, files in models if files}
-        )
+        folders = _scan_folders(models)
         if folders:
             scan(client, folders)
 
@@ -645,12 +687,11 @@ def sync(
         performer_checked = False
         counts = defaultdict(int)
         not_found = []
-        for entry in files:
+        for entry, stash_path in files:
             kind = KINDS.get(entry["media_type"])
             if kind is None:
                 counts["unsupported_type"] += 1
                 continue
-            stash_path = map_path(entry["path"], mappings)
             item = find_item(client, kind, stash_path)
             if item is None:
                 counts["not_in_stash"] += 1

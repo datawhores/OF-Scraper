@@ -89,6 +89,36 @@ def test_successful_scrape_is_reused(profile, monkeypatch):
     profile_data.get_my_info()
     assert len(calls) == 1
 
+
+# ----------------------------------------------------------------------
+# Profile menu choices must survive a restart
+# ----------------------------------------------------------------------
+
+
+def test_promote_active_profile_to_default(tmp_path, monkeypatch):
+    from ofscraper.managers.profile import ProfileManager
+    from ofscraper.utils import settings
+    from ofscraper.utils.args import globals as args_globals
+    from ofscraper.utils.config import config, file
+    from ofscraper.utils.paths.common import get_config_home
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setattr(config, "config", None)
+    monkeypatch.setattr(settings, "settings", {})
+    args = settings.get_args(copy=True)
+    args.profile = args.config = None
+    monkeypatch.setattr(args_globals, "args", args)
+    file.make_config()
+    (get_config_home() / "alternate_profile").mkdir(exist_ok=True)
+    profiles = ProfileManager()
+    profiles.switch_profile("alternate_profile")
+    assert file.open_config()["main_profile"] == "main_profile"
+    profiles.switch_profile("alternate_profile", permanent=True)
+    assert file.open_config()["main_profile"] == "alternate_profile"
+    assert settings.get_args().profile is None
+
+
 # ----------------------------------------------------------------------
 # From test_resolve_paid_username.py
 # resolve_paid_username: the paid-content creator name, public so the GUI can reuse it.
@@ -297,3 +327,27 @@ def test_scan_starts_from_oldest_post_not_deleted(tmp_db, monkeypatch, module, s
     # and the first known chunk starts at that post, not at the deleted one
     assert tasks[1]["timestamp"] == kept
     assert all(DELETED_ID not in task["post_ids"] for task in tasks)
+
+
+@pytest.mark.parametrize("saved_default", ["main", "main_profile"])
+def test_preserve_saved_default_while_another_profile_is_active(
+    tmp_path, monkeypatch, saved_default
+):
+    from ofscraper.managers import profile
+
+    # config.json may hold the default with or without the _profile suffix
+    monkeypatch.setattr(profile.common_paths, "get_config_home", lambda: tmp_path)
+    monkeypatch.setattr(profile.profile_data, "get_active_profile", lambda: "temp_profile")
+    monkeypatch.setattr(
+        profile.profile_data, "get_current_config_profile", lambda: saved_default
+    )
+    saved = tmp_path / "main_profile"
+    other = tmp_path / "old_profile"
+    saved.mkdir()
+    other.mkdir()
+    manager = profile.ProfileManager()
+    assert manager.delete_profile(saved.name) is False
+    assert manager.delete_profile("temp_profile") is False
+    assert saved.is_dir()
+    assert manager.delete_profile(other.name) is True
+    assert not other.exists()

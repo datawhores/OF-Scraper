@@ -292,6 +292,18 @@ def test_load_with_nothing_saved_hides_the_extra_columns(store):
     assert not columns.EXTRA_COLUMNS & set(prefs.media)
 
 
+def test_toggle_preserves_saved_custom_columns(store):
+    prefs = columns.ColumnPrefs()
+    prefs.apply(["username"], [], save=True)
+    prefs.apply(["text"], [])
+    prefs.toggle_extra()
+    loaded = columns.ColumnPrefs()
+    loaded.load()
+    assert loaded.show_extra
+    assert "username" in loaded.media
+    assert "text" not in loaded.media
+
+
 def test_extra_columns_toggle_and_the_flag_is_saved(store):
     prefs = columns.ColumnPrefs()
     prefs.load()
@@ -355,6 +367,27 @@ def test_post_min_new_media_filter():
     assert filters.filter_post_rows(rows, _query(nodes)) == [rows[1]]
 
 
+def test_post_minimum_strips_whitespace_and_rejects_non_decimal():
+    minimum = SimpleNamespace(value=" 2 ")
+    query = _query({"#post_min_new_media_input": minimum})
+    rows = [{"new_media": 1}, {"new_media": 2}]
+    assert filters.filter_post_rows(rows, query) == [rows[1]]
+    minimum.value = "  "
+    assert filters.filter_post_rows(rows, query) == rows
+    minimum.value = "1.5"
+    with pytest.raises(filters.InvalidFilter, match="whole number"):
+        filters.filter_post_rows([], query)
+
+
+def test_post_id_error_uses_the_field_name_once():
+    def compare(value):
+        raise ValueError("invalid")
+
+    query = _query({"#post_post_id": SimpleNamespace(compare=compare)})
+    with pytest.raises(filters.InvalidFilter, match="Check the post id filter"):
+        filters.filter_post_rows([{"post_id": 1}], query)
+
+
 def test_media_info_counts_and_flags_an_empty_filter():
     rows = [
         {"unlocked": True, "downloaded": True, "media_id": 1, "mediatype": "images"},
@@ -370,3 +403,26 @@ def test_media_info_counts_and_flags_an_empty_filter():
 
 def test_cart_info_line():
     assert "[Queued: 2]" in info.cart_info(2, 1) and "[Active: 1]" in info.cart_info(2, 1)
+
+
+@pytest.mark.parametrize("failure", ["false", "error"])
+def test_toggle_reports_a_save_that_failed(monkeypatch, failure):
+    def refuse(key, value):
+        if failure == "error":
+            raise OSError("cache is read-only")
+        return False
+
+    monkeypatch.setattr(
+        columns, "cache", SimpleNamespace(get=lambda k, default=None: None, set=refuse)
+    )
+    prefs = columns.ColumnPrefs()
+    prefs.load()
+    assert prefs.toggle_extra() is False
+    # the columns still change for this session
+    assert prefs.show_extra and columns.EXTRA_COLUMNS <= set(prefs.media)
+
+
+def test_toggle_reports_a_save_that_worked(store):
+    prefs = columns.ColumnPrefs()
+    prefs.load()
+    assert prefs.toggle_extra() is True

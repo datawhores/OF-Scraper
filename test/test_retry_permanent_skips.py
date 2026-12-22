@@ -302,6 +302,25 @@ def marked(env):
         ).fetchall()
 
 
+@pytest.mark.parametrize(
+    "option, expected", [("--protected-only", [1]), ("--normal-only", [2])]
+)
+def test_db_download_type_limits_display_and_unmark(env, table, option, expected):
+    with contextlib.closing(sqlite3.connect(env.db)) as conn, conn:
+        conn.executemany(
+            "UPDATE medias SET link=? WHERE model_id=? AND media_id=?",
+            [("https://example.invalid/a.mpd", MODEL_ID, 1),
+             ("https://example.invalid/b.mp4", MODEL_ID, 2)],
+        )
+    before = marked(env)
+    assert table.run(option) == expected
+    assert table.run(option, "--unmark-permanent-skips") == expected
+    # Missing links cannot establish a download type.
+    assert marked(env) == [
+        row for row in before if row[0] != MODEL_ID or row[1] not in expected
+    ]
+
+
 def test_db_command_without_the_option_changes_nothing(env, table):
     before = all_rows(env)
     assert table.run() == [1, 2, 3, 4, 5, 6]
@@ -340,6 +359,17 @@ def test_db_command_media_filter(env, table, ids):
     assert state(env, 6) == NOT_DOWNLOADED
 
 
+def test_unmarking_an_ordinary_copy_leaves_the_skipped_copy_alone(env, table):
+    with contextlib.closing(sqlite3.connect(env.db)) as conn, conn:
+        conn.execute(
+            "UPDATE medias SET skip_permanent=NULL, filename='saved.jpg'"
+            " WHERE media_id=1 AND post_id=101 AND model_id=?", [MODEL_ID]
+        )
+    before = marked(env)
+    assert table.run("--unmark-permanent-skips", "--post-id", "101") == []
+    assert marked(env) == before
+
+
 def test_db_command_on_a_database_from_before_the_column(env, table):
     with contextlib.closing(sqlite3.connect(env.db)) as conn:
         conn.execute("ALTER TABLE medias DROP COLUMN skip_permanent")
@@ -368,6 +398,12 @@ def test_db_command_id_filters(env, table, cli, shown):
     before = all_rows(env)
     assert table.run(*cli) == shown
     assert all_rows(env) == before
+
+
+@pytest.mark.parametrize("areas", [ALL_AREAS, ["Timeline"]])
+def test_post_filter_can_select_either_copy_of_shared_media(table, areas):
+    assert table.run("--post-id", "100", areas=areas) == [1, 2]
+    assert table.run("--post-id", "101", areas=areas) == [1]
 
 
 def test_db_command_id_filters_parse_whole_ids():

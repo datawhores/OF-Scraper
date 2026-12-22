@@ -290,6 +290,90 @@ def test_a_row_another_run_saved_first_is_not_an_error(tmp_db, table):
     assert rows(tmp_db, table, ["post_id"]) == [(1,)]
 
 
+@pytest.mark.parametrize("where", ["read", "swap"])
+def test_upgrade_keeps_write_lock_through_schema_flag(tmp_path, monkeypatch, where):
+    db = tmp_path / "user_data.db"
+    async def upgrade(new=False):
+        if new:
+            await new_database(db)
+        await modify_tables(db_path=db, new_db=new)
+
+    asyncio.run(upgrade(new=True))
+    with contextlib.closing(sqlite3.connect(db)) as setup, setup:
+        setup.execute("DELETE FROM schema_flags WHERE flag_name='media_bool_changes'")
+        setup.execute("INSERT INTO medias(media_id, post_id, model_id) VALUES (1, 10, 11)")
+
+    insert_sql = "INSERT INTO medias(media_id, post_id, model_id) VALUES (2, 20, 11)"
+    name = "get_all_medias_transition" if where == "read" else "replace_media_table"
+    original = getattr(media, name)
+    attempts = []
+
+    async def try_another_writer(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        with contextlib.closing(sqlite3.connect(db, timeout=0)) as writer, writer:
+            try:
+                writer.execute(insert_sql)
+            except sqlite3.OperationalError as error:
+                assert error.sqlite_errorcode == sqlite3.SQLITE_BUSY
+                attempts.append("blocked")
+            else:
+                attempts.append("committed")
+        return result
+
+    monkeypatch.setattr(media, name, try_another_writer)
+    asyncio.run(upgrade())
+    assert attempts == ["blocked"]
+    with contextlib.closing(sqlite3.connect(db, timeout=0)) as writer, writer:
+        writer.execute(insert_sql)
+    assert rows(db, "medias", ["media_id"]) == [(1,), (2,)]
+    assert "media_bool_changes" in others.get_schema_changes(db_path=db)
+
+
+def test_an_inner_rollback_fails_the_whole_upgrade(tmp_path):
+    import ofscraper.db.operations_.wrapper as wrapper
+
+    db = tmp_path / "user_data.db"
+    asyncio.run(new_database(db))
+
+    @wrapper.operation_wrapper_async
+    def add_then_undo(conn=None, **kwargs):
+        with contextlib.closing(conn.cursor()) as cur:
+            cur.execute("INSERT INTO medias(media_id, post_id, model_id) VALUES (1, 10, 11)")
+        # a step that catches its own error and rolls back
+        conn.rollback()
+
+    @wrapper.operation_wrapper_async
+    def add(conn=None, **kwargs):
+        conn.execute("INSERT INTO medias(media_id, post_id, model_id) VALUES (2, 20, 11)")
+
+    async def steps():
+        await add_then_undo(db_path=db)
+        await add(db_path=db)
+
+    with pytest.raises(RuntimeError, match="rolled back"):
+        asyncio.run(wrapper.atomic_upgrade(steps, None, None, db))
+    # nothing after the rollback was committed on its own
+    assert rows(db, "medias", ["media_id"]) == []
+
+
+def test_waiting_on_the_database_worker_inside_an_upgrade_fails_fast(tmp_path):
+    import ofscraper.db.operations_.wrapper as wrapper
+
+    db = tmp_path / "user_data.db"
+    asyncio.run(new_database(db))
+
+    async def steps():
+        # work sent straight to the one database thread, which is busy
+        # running this upgrade: it would wait forever
+        await asyncio.get_running_loop().run_in_executor(wrapper._DB_POOL, lambda: None)
+
+    async def bounded():
+        await asyncio.wait_for(wrapper.atomic_upgrade(steps, None, None, db), 10)
+
+    with pytest.raises(RuntimeError, match="database worker"):
+        asyncio.run(bounded())
+
+
 def test_model_id_rebuild_keeps_every_row_and_column(tmp_path):
     db = tmp_path / "user_data.db"
 
@@ -344,6 +428,27 @@ def test_failed_rebuild_on_a_plain_connection_leaves_no_trace(tmp_path):
             )
     assert tables(db) == before
     assert rows(db, "others", OTHER_COLS) == OTHERS
+
+
+def test_failed_download_update_rolls_back_the_api_fields(tmp_path):
+    db = tmp_path / "user_data.db"
+    who = dict(model_id=MODEL_ID, db_path=db)
+    asyncio.run(new_database(db))
+    item = scene.item(18, 11, preview=1, linked=0)
+    media.write_media_table_via_api_batch([item], **who)
+    cols = ["api_type", "media_type", "preview", "linked", "downloaded"]
+    assert rows(db, "medias", cols) == [("Timeline", "Images", 1, 0, None)]
+    item.responsetype = "archived"
+    media.update_media_table_via_api_batch([item], **who)
+    with contextlib.closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute(
+            "CREATE TRIGGER stop_write BEFORE UPDATE OF downloaded ON medias "
+            "BEGIN SELECT RAISE(ABORT, 'test failure'); END"
+        )
+    item.responsetype = "pinned"
+    with pytest.raises(sqlite3.IntegrityError, match="test failure"):
+        asyncio.run(media.mark_media_as_downloaded(item, downloaded=True, **who))
+    assert rows(db, "medias", cols) == [("Archived", "Images", 1, 0, None)]
 
 
 def test_rebuild_keeps_views_on_the_table_working(tmp_path):

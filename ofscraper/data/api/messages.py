@@ -18,8 +18,8 @@ import arrow
 
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
+import ofscraper.data.api.common.pending as pending
 import ofscraper.data.api.common.scan_range as scan_range
-import ofscraper.utils.const as const
 
 # module attribute that callers and tests patch the progress screen through
 import ofscraper.utils.live.updater as progress_utils  # noqa: F401
@@ -225,11 +225,11 @@ async def scrape_messages(
     expected_missing = [p for p in required_posts]
     required_ids = {p["post_id"] for p in required_posts}
 
-    # Anchor point for the Inverted Ghost Trap
     start_anchor = start_timestamp if start_timestamp else arrow.now().float_timestamp
     all_ghosts_found = []
 
     current_message_id = message_id
+    seen_cursors = {str(message_id)}
     has_more = True
 
     try:
@@ -259,6 +259,8 @@ async def scrape_messages(
                 batch = data.get("list", [])
                 has_more = data.get("hasMore", False)
                 if not batch:
+                    if has_more:
+                        incomplete.mark_incomplete(model_id, API, "empty page with more messages")
                     break
 
                 # Extract timestamps and IDs
@@ -285,9 +287,8 @@ async def scrape_messages(
                 for ele in batch:
                     required_ids.discard(ele["id"])
 
-                # THE INVERTED GHOST TRAP:
-                # If the API returns messages that are historically OLDER than an expected message,
-                # we know the API skipped right over it.
+                # Messages arrive newest first. Check for saved messages
+                # missing from the time range covered so far.
                 ghosts_in_batch = []
                 for expected in expected_missing:
                     if min_ts is not None and (
@@ -321,12 +322,16 @@ async def scrape_messages(
                     yield batch
                     break
 
-                # Prevent stuck loop
-                new_mid = batch[-1].get("id")
-                if str(new_mid) == str(current_message_id):
+                current_message_id = batch[-1].get("id")
+                # no ID would restart from the newest messages
+                if has_more and (
+                    not current_message_id or str(current_message_id) in seen_cursors
+                ):
+                    incomplete.mark_incomplete(model_id, API, "page cursor did not advance")
+                    # The page collector keeps only new IDs.
+                    yield batch
                     break
-
-                current_message_id = new_mid
+                seen_cursors.add(str(current_message_id))
                 yield batch
 
     except Exception as E:
@@ -364,49 +369,14 @@ async def get_after(model_id, username):
     if len(curr) == 0:
         return arrow.get("2000").float_timestamp
 
-    curr_downloaded = await get_media_ids_downloaded_model(
-        model_id=model_id, username=username
+    deleted = await get_deleted_messages_ids(model_id=model_id, username=username)
+    missing = await pending.missing_rows(
+        curr, deleted, get_media_ids_downloaded_model, model_id, username
     )
-    deleted_messages = await get_deleted_messages_ids(
-        model_id=model_id, username=username
-    )
-
-    active_media = settings.get_settings().mediatypes or ["Videos", "Audios", "Images"]
-    active_media_mapped = {
-        const.MEDIA_ALIASES.get(m.lower(), m.lower()) for m in active_media
-    }
-
-    filtered_items = [
-        x
-        for x in curr
-        if x.get("downloaded") != 1
-        and x.get("media_id") not in curr_downloaded
-        and x.get("post_id") not in deleted_messages
-        and x.get("unlocked") != 0
-        and const.MEDIA_ALIASES.get(
-            str(x.get("media_type", "")).lower(), str(x.get("media_type", "")).lower()
-        )
-        in active_media_mapped
-    ]
-
-    if len(filtered_items) == 0:
+    if not missing:
         newest = await get_newest_message_date(model_id=model_id, username=username)
         return max(float(newest or 0), arrow.get("2000").float_timestamp)
-
-    unique_missing = {}
-    for item in filtered_items:
-        mid = item.get("media_id")
-        if mid not in unique_missing or arrow.get(
-            item.get("posted_at") or 0
-        ) > arrow.get(unique_missing[mid].get("posted_at") or 0):
-            unique_missing[mid] = item
-
-    missing_items = sorted(
-        list(unique_missing.values()), key=lambda x: arrow.get(x.get("posted_at") or 0)
-    )
-    return max(
-        float(missing_items[0]["posted_at"] or 0), arrow.get("2000").float_timestamp
-    )
+    return max(pending.earliest_missing(missing), arrow.get("2000").float_timestamp)
 
 
 def time_log(username, after):

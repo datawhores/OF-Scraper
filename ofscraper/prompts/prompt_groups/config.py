@@ -152,6 +152,27 @@ def config_prompt() -> int:
     return of_env.getattr("configPromptChoices")[answer]
 
 
+def _video_seconds(name, label, default):
+    try:
+        default = max(0, int(default))
+    except (TypeError, ValueError, OverflowError):
+        # Older configs can contain the string "None" for an unlimited duration.
+        default = 0
+    answer = promptClasses.batchConverter(
+        {
+            "type": "number",
+            "name": name,
+            "message": f"{label} video length in seconds (0 for no limit)",
+            "default": default,
+            "min_allowed": 0,
+            "validate": EmptyInputValidator("Enter whole seconds or 0"),
+        },
+        altx=funct,
+        more_instruction=prompt_strings.CONFIG_MENU,
+    )
+    return int(answer[name])
+
+
 def download_config():
     out = {}
     out["system_free_min"] = size_prompt.ask_size(
@@ -164,37 +185,23 @@ def download_config():
         altx=funct,
         more_instruction=prompt_strings.CONFIG_MENU,
     )
+    out["length_min"] = _video_seconds("length_min", "Minimum", data.get_min_length())
+    maximum = data.get_max_length()
+    while True:
+        maximum = _video_seconds("length_max", "Maximum", maximum)
+        if not maximum or maximum >= out["length_min"]:
+            break
+        console.get_other_console().print(
+            "Maximum duration must be at least the minimum, or 0 for no limit."
+        )
+    out["length_max"] = maximum
     answer = promptClasses.batchConverter(
         *[
-            {
-                "type": "input",
-                "name": "length_min",
-                "message": "min length: ",
-                "option_instruction": """
-Min length of media to download in seconds
-This only applies to videos
-Enter 0 to disable
-""",
-                "default": str(data.get_min_length()),
-                "filter": lambda x: int(x) if x != "None" else 0,
-            },
-            {
-                "type": "input",
-                "name": "length_max",
-                "message": "max length: ",
-                "option_instruction": """
-Max length of media to download in seconds
-This only applies to videos
-Enter 0 to disable
-""",
-                "default": str(data.get_max_length()),
-                "filter": lambda x: int(x) if x != "None" else 0,
-            },
             {
                 "type": "list",
                 "name": "auto_resume",
                 "message": "Enable auto file resume",
-                "option_instruction": "Enable this if you don't want to auto resume files, and want .part files auto cleaned",
+                "option_instruction": "Yes resumes partial files. No discards the partial file and starts over.",
                 "default": data.get_part_file_clean(),
                 "choices": [Choice(True, "Yes"), Choice(False, "No")],
             },

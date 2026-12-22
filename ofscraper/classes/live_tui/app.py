@@ -249,11 +249,14 @@ class LiveStreamApp(App):
 
         self._live_thread = shared_live.LiveThread(self.watch, self.runner)
         self._live_thread.start()
-        self.set_interval(1.0, self._on_tick)
+        self._tick_timer = self.set_interval(1.0, self._on_tick)
         self._refresh_telemetry()
         self.set_focus(self.query_one("#streams_table"))
 
     def on_unmount(self) -> None:
+        timer = getattr(self, "_tick_timer", None)
+        if timer is not None:
+            timer.stop()
         of_events.unsubscribe("live_watcher", self._ev_watcher)
         of_events.unsubscribe("live_poll", self._ev_poll)
         of_events.unsubscribe("live_stream", self._ev_stream)
@@ -268,15 +271,18 @@ class LiveStreamApp(App):
             with contextlib.suppress(RuntimeError):
                 self.call_from_thread(fn, *args, **kwargs)
 
-    def _call_watcher(self, fn, *args) -> bool:
+    def _call_watcher(self, method: str, *args) -> bool:
+        """Only commit UI changes after the watcher accepts the command."""
         loop = self._watcher_loop
-        if self._watcher is None or loop is None:
-            return False
-        try:
-            loop.call_soon_threadsafe(fn, *args)
-            return True
-        except RuntimeError:
-            return False
+        if self._watcher is not None and loop is not None and loop.is_running():
+            try:
+                loop.call_soon_threadsafe(getattr(self._watcher, method), *args)
+                return True
+            except RuntimeError:
+                # The watcher may have finished between the check and dispatch.
+                pass
+        self.notify("Watcher is not active right now.", severity="warning")
+        return False
 
     # ------------------------------------------------------------------ event handlers
 
@@ -528,6 +534,9 @@ class LiveStreamApp(App):
         self._sync_chat_pane()
 
     def _on_tick(self):
+        # Textual can remove the screen before it stops the interval timer.
+        if not self.is_running or not self.is_mounted:
+            return
         now_mono = time.monotonic()
         now_wall = time.time()
         table = self.query_one("#streams_table", DataTableExtended)
@@ -687,11 +696,9 @@ class LiveStreamApp(App):
             btn.variant = "default"
 
     def action_toggle_following(self) -> None:
-        if not self._watcher:
-            self.notify("Watcher is not active right now.", severity="warning")
+        if not self._call_watcher("set_include_following", not self._include_following):
             return
         self._include_following = not self._include_following
-        self._call_watcher(self._watcher.set_include_following, self._include_following)
         self._sync_following_button()
         scope = (
             "followed creators"
@@ -777,33 +784,28 @@ class LiveStreamApp(App):
         ]
         if not names:
             return
-        if not self._watcher:
-            self.notify("Watcher is not active right now.", severity="warning")
+        if not self._call_watcher("add_usernames", names):
             return
         self._store.restore_usernames(self._site_label.lower(), names)
         self._store.mark_explicit(self._site_label.lower(), names)
-        self._call_watcher(self._watcher.add_usernames, names)
         self.notify(
             f"Added {', '.join(names)} to live watchlist; checking now...", markup=False
         )
 
     def _remove_entry(self, entry: StreamRowState) -> None:
-        if not self._watcher:
-            self.notify("Watcher has already finished.", severity="warning")
+        missing = entry.status in {"backoff", "missing"}
+        account_id = None if missing else entry.account_id
+        if not self._call_watcher("remove_username", entry.username, account_id):
             return
-        if entry.status in {"backoff", "missing"}:
+        if missing:
             # a name the lookups can't find (a typo): stop looking it up
             site = entry.key.split(":", 1)[0]
             self._store.clear_lookup_backoff(site, entry.username)
-            self._call_watcher(self._watcher.remove_username, entry.username, None)
             self._rebuild_table()
             self._refresh_telemetry()
             self.notify(f"Stopped looking up @{entry.username}.", markup=False)
             return
         self._store.remove_entry(entry)
-        self._call_watcher(
-            self._watcher.remove_username, entry.username, entry.account_id
-        )
         self._rebuild_table()
         self._refresh_telemetry()
         self.notify(f"Removed @{entry.username} from tracking.", markup=False)
@@ -816,29 +818,25 @@ class LiveStreamApp(App):
         self._remove_entry(entry)
 
     def action_poll_now(self) -> None:
-        if self._watcher and self._call_watcher(self._watcher.request_poll):
+        if self._call_watcher("request_poll"):
             self.notify("Checking for live streams now...")
-        else:
-            self.notify("Watcher is not active right now.", severity="warning")
 
     def _stop_entry(self, entry: StreamRowState) -> None:
-        if not self._watcher:
-            self.notify("Watcher has already finished.", severity="warning")
-            return
-        if self._store.mark_stopped(entry):
+        if entry.status in STOPPABLE_STATUSES:
+            if not self._call_watcher("stop_creator", entry.account_id):
+                return
+            self._store.mark_stopped(entry)
             self._upsert_row(entry)
-            self._call_watcher(self._watcher.stop_creator, entry.account_id)
             self.notify(f"Stopping {entry.username}...", markup=False)
         else:
             self.notify(f"{entry.username} is not currently active.", markup=False)
 
     def _resume_entry(self, entry: StreamRowState) -> None:
-        if not self._watcher:
-            self.notify("Watcher has already finished.", severity="warning")
-            return
-        if self._store.mark_resumed(entry):
+        if entry.status in RESUMABLE_STATUSES:
+            if not self._call_watcher("resume_creator", entry.account_id):
+                return
+            self._store.mark_resumed(entry)
             self._upsert_row(entry)
-            self._call_watcher(self._watcher.resume_creator, entry.account_id)
             self.notify(f"Resuming {entry.username}...", markup=False)
         else:
             self.notify(f"{entry.username} is not stopped.", markup=False)
@@ -858,22 +856,18 @@ class LiveStreamApp(App):
         self._resume_entry(entry)
 
     def action_stop_all(self) -> None:
-        if not self._watcher:
-            self.notify("Watcher has already finished.", severity="warning")
+        ids = [e.account_id for e in self._store.stoppable_entries()]
+        if not self._call_watcher("stop_all", ids):
             return
-        active_entries = self._store.stop_all()
-        ids = [e.account_id for e in active_entries]
-        self._call_watcher(self._watcher.stop_all, ids)
+        self._store.stop_all()
         self._rebuild_table()
         self._refresh_telemetry()
-        self.notify(f"Stopping {len(active_entries)} active/online stream(s)...")
+        self.notify(f"Stopping {len(ids)} active/online stream(s)...")
 
     def action_start_all(self) -> None:
-        if not self._watcher:
-            self.notify("Watcher has already finished.", severity="warning")
+        if not self._call_watcher("resume_all"):
             return
         self._store.resume_all()
-        self._call_watcher(self._watcher.resume_all)
         self._rebuild_table()
         self._refresh_telemetry()
         self.notify("Resumed all creators and polling now...")
@@ -882,10 +876,9 @@ class LiveStreamApp(App):
         if not self.watch:
             self.notify("One-shot (--live) mode does not repeat polls.")
             return
-        if not self._watcher:
+        if not self._call_watcher("set_paused", not self._paused):
             return
         self._paused = not self._paused
-        self._call_watcher(self._watcher.set_paused, self._paused)
         btn = self.query_one("#btn_pause", Button)
         btn.label = "Resume Polls (Space)" if self._paused else "Pause Polls (Space)"
         btn.variant = "warning" if self._paused else "default"
@@ -901,18 +894,17 @@ class LiveStreamApp(App):
                     severity="warning",
                 )
             return
-        self._max_concurrent -= 1
-        if self._watcher:
-            self._call_watcher(self._watcher.set_max_concurrent, self._max_concurrent)
-        self._refresh_telemetry()
-        self.notify(f"Max concurrent recordings set to {self._max_concurrent}")
+        self._set_slots(self._max_concurrent - 1)
 
     def action_slots_up(self) -> None:
-        self._max_concurrent += 1
-        if self._watcher:
-            self._call_watcher(self._watcher.set_max_concurrent, self._max_concurrent)
+        self._set_slots(self._max_concurrent + 1)
+
+    def _set_slots(self, count: int) -> None:
+        if not self._call_watcher("set_max_concurrent", count):
+            return
+        self._max_concurrent = count
         self._refresh_telemetry()
-        self.notify(f"Max concurrent recordings set to {self._max_concurrent}")
+        self.notify(f"Max concurrent recordings set to {count}")
 
     def _sync_chat_button(self) -> None:
         btn = self.query_one("#btn_toggle_chat", Button)
@@ -932,9 +924,9 @@ class LiveStreamApp(App):
                 "Live chat capture is only available on Fansly.", severity="warning"
             )
             return
+        if not self._call_watcher("set_chat_enabled", not self._chat_enabled):
+            return
         self._chat_enabled = not self._chat_enabled
-        if self._watcher:
-            self._call_watcher(self._watcher.set_chat_enabled, self._chat_enabled)
         self._sync_chat_button()
         self._refresh_telemetry()
         msg = (

@@ -22,7 +22,6 @@ from ofscraper.db.operations_.media import (
     get_archived_media,
     get_highlights_media,
     get_messages_media,
-    get_permanent_skip_media_ids,
     get_pinned_media,
     get_stories_media,
     get_streams_media,
@@ -34,6 +33,16 @@ from ofscraper.utils.context.run_async import run as run_async
 from ofscraper.utils.logs.other import add_other_handler
 
 
+def _id_sort_key(value):
+    """Order numeric IDs by value, profile hashes by text, then missing IDs."""
+    if value is None or str(value).strip() == "":
+        return (2, "")
+    # a bool is an int to Python, not an ID
+    if (isinstance(value, int) and not isinstance(value, bool)) or str(value).isdecimal():
+        return (0, int(value))
+    return (1, str(value))
+
+
 def unmarking():
     """True for `ofscraper db --unmark-permanent-skips` (#354)."""
     return bool(getattr(settings.get_args(), "unmark_permanent_skips", False))
@@ -41,7 +50,7 @@ def unmarking():
 
 def is_protected(media):
     # Fansly has no DRM downloads: its .mpd links are plain DASH streams
-    return "mpd" in media["link"] and not sites.is_fansly()
+    return "mpd" in (media.get("link") or "") and not sites.is_fansly()
 
 
 class DBManager:
@@ -95,7 +104,6 @@ class DBManager:
                 "Stories" in args.download_area,
             )
         ):
-            # All conditions are true, so proceed with your logic
             self.media = await get_all_medias(
                 model_id=model_id, username=username, read_only=True
             )
@@ -132,7 +140,7 @@ class DBManager:
             self.media = (
                 timeline + messages + archived + streams + pinned + stories + highlights
             )
-            self.dedup_by_media_id()
+            # Each area has distinct rows. A media ID can occur in several posts.
             # these getters fall back to the created date, and to 0 (1970)
             # for a row with neither date: show that one as empty (#366)
             for media in self.media:
@@ -140,6 +148,33 @@ class DBManager:
                     media["posted_at"] or 0
                 ) == arrow.get(0):
                     media["posted_at"] = None
+
+    @staticmethod
+    def _within_dates(value, after, before):
+        if not after and not before:
+            return True
+        date = arrow.get(value or 0)
+        return (not after or after <= date) and (not before or date <= before)
+
+    def _matches_limits(self, row, options, all_types):
+        if not all_types and row["media_type"] not in options.mediatypes:
+            return False
+        size = row["size"] or 0
+        if options.size_max and size > options.size_max:
+            return False
+        if options.size_min and size < options.size_min:
+            return False
+        if options.length_max or options.length_min:
+            seconds = self._convert_seconds(row)
+            if options.length_max and seconds > options.length_max:
+                return False
+            if options.length_min and seconds < options.length_min:
+                return False
+        return self._within_dates(
+            row["posted_at"], options.posted_after, options.posted_before
+        ) and self._within_dates(
+            row["created_at"], options.created_after, options.created_before
+        )
 
     def filter_media(self):
         self.log.info(f"filtering media for {self.username}_{self.model_id}")
@@ -151,11 +186,15 @@ class DBManager:
         elif args.downloaded is False:
             medias = [media for media in medias if not media["downloaded"]]
 
-        # download type
-        if args.protected:
-            medias = [media for media in medias if is_protected(media)]
-        elif args.normal:
-            medias = [media for media in medias if not is_protected(media)]
+        download_type = getattr(args, "download_type", None)
+        # only the two types --protected-only and --normal-only give
+        if download_type in ("protected", "normal"):
+            # A missing link cannot establish either type for a filtered write.
+            protected = download_type == "protected"
+            medias = [
+                media for media in medias
+                if media.get("link") and is_protected(media) == protected
+            ]
         # unlocked
         if args.unlocked:
             medias = [media for media in medias if media["unlocked"]]
@@ -166,73 +205,10 @@ class DBManager:
             medias = [media for media in medias if media["preview"]]
         elif args.preview is False:
             medias = [media for media in medias if not media["preview"]]
-        # size
-        if settings.get_settings().size_max:
-            medias = [
-                media
-                for media in medias
-                if (media["size"] or 0) <= settings.get_settings().size_max
-            ]
-        if settings.get_settings().size_min:
-            medias = [
-                media
-                for media in medias
-                if (media["size"] or 0) >= settings.get_settings().size_min
-            ]
-        # length
-        if settings.get_settings().length_max:
-            medias = [
-                media
-                for media in medias
-                if self._convert_seconds(media) <= settings.get_settings().length_max
-            ]
-        if settings.get_settings().length_min:
-            medias = [
-                media
-                for media in medias
-                if self._convert_seconds(media) >= settings.get_settings().length_min
-            ]
-        # date
-        if settings.get_settings().posted_before:
-            medias = [
-                media
-                for media in medias
-                if arrow.get(media["posted_at"] or 0)
-                <= settings.get_settings().posted_before
-            ]
-        if settings.get_settings().posted_after:
-            medias = [
-                media
-                for media in medias
-                if arrow.get(media["posted_at"] or 0)
-                >= settings.get_settings().posted_after
-            ]
-        if settings.get_settings().created_after:
-            medias = [
-                media
-                for media in medias
-                if arrow.get(media["created_at"] or 0)
-                >= settings.get_settings().created_after
-            ]
-        if settings.get_settings().created_before:
-            medias = [
-                media
-                for media in medias
-                if arrow.get(media["created_at"] or 0)
-                <= settings.get_settings().created_before
-            ]
-        # media type
-        if all(
-            element in settings.get_settings().mediatypes
-            for element in ["Audios", "Videos", "Images"]
-        ):
-            pass
-        else:
-            medias = [
-                media
-                for media in medias
-                if media["media_type"] in settings.get_settings().mediatypes
-            ]
+        options = settings.get_settings()
+        all_types = {"Audios", "Videos", "Images"}.issubset(options.mediatypes)
+        medias = [row for row in medias if self._matches_limits(row, options, all_types)]
+
         # id filters
         if args.post_id:
             medias = [media for media in medias if media["post_id"] in args.post_id]
@@ -240,10 +216,8 @@ class DBManager:
             medias = [media for media in medias if media["media_id"] in args.media_id]
         # only the permanent skips are un-marked (#354)
         if unmarking():
-            skipped = get_permanent_skip_media_ids(
-                model_id=self.model_id, username=self.username, read_only=True
-            )
-            medias = [media for media in medias if media["media_id"] in skipped]
+            # A different post may have skipped the same media.
+            medias = [media for media in medias if media.get("skip_permanent")]
         self.media = medias
 
     @run_async
@@ -263,13 +237,9 @@ class DBManager:
         return changed
 
     def get_max_post(self):
-        medias = self.media
-        medias = (
-            medias[: settings.get_settings().max_post_count]
-            if settings.get_settings().max_post_count
-            else medias
-        )
-        self.media = medias
+        cap = settings.get_settings().max_post_count
+        if cap is not None and cap > 0:
+            self.media = self.media[:cap]
 
     def sort_media(self):
         medias = self.media
@@ -285,10 +255,11 @@ class DBManager:
             )
         elif sort == "filename":
             medias = sorted(medias, key=lambda x: x["filename"] or "", reverse=reversed)
-        elif sort == "postid":
-            medias = sorted(medias, key=lambda x: x["post_id"], reverse=reversed)
-        elif sort == "mediaid":
-            medias = sorted(medias, key=lambda x: x["media_id"], reverse=reversed)
+        elif sort in ("postid", "mediaid"):
+            field = "post_id" if sort == "postid" else "media_id"
+            medias = sorted(
+                medias, key=lambda x: _id_sort_key(x[field]), reverse=reversed
+            )
         elif sort == "size":
             medias = sorted(medias, key=lambda x: x["size"] or 0, reverse=reversed)
         elif sort == "length":
@@ -371,27 +342,6 @@ class DBManager:
             # Text cells, so filenames and paths aren't read as markup
             table.add_row(*(Text(value) for value in row_data))
         console.get_console().print(table)
-
-    def dedup_by_media_id(self):
-        """Deduplicates an array of dictionaries based on 'media_id'.
-
-        Args:
-            dictionaries: A list of dictionaries.
-
-        Returns:
-            A new list containing unique dictionaries based on 'media_id'.
-        """
-
-        seen_media_ids = set()
-        deduped_dictionaries = []
-        dictionaries = self.media
-        self.log.info(f"deduping media for {self.username}_{self.model_id}")
-        for dictionary in dictionaries:
-            media_id = dictionary["media_id"]
-            if media_id not in seen_media_ids:
-                seen_media_ids.add(media_id)
-                deduped_dictionaries.append(dictionary)
-        self.media = deduped_dictionaries
 
     def _convert_seconds(self, dictionary):
         if not dictionary.get("duration"):

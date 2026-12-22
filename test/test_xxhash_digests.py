@@ -30,3 +30,24 @@ def test_profile_ids_are_unchanged():
     assert xxhash.xxh128(url.encode("utf-8")).hexdigest() == (
         "4ad2069aff6afcff9d5e3b3072bdcd95"
     )
+
+
+def test_file_hash_uses_the_default_block_size_when_none_is_set(tmp_path):
+    from ofscraper.utils.digest import file_hash
+
+    path = tmp_path / "media.mp4"
+    path.write_bytes(DATA * 10_000)
+    expected = xxhash.xxh128(DATA * 10_000).hexdigest()
+    assert file_hash(path, None) == file_hash(path, 0) == expected
+
+
+def test_digest_module_imports_without_settings():
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, ofscraper.utils.digest;"
+        "sys.exit('ofscraper.utils.settings' in sys.modules)"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-2000:]

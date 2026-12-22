@@ -57,17 +57,21 @@ async def rebuild_table(read, replace, model_id=None, username=None, db_path=Non
     gets the database's one creator, if it has exactly one."""
     # imported here: profile.py imports this module
     from ofscraper.db.operations_.profile import get_single_model_via_profile
+    from ofscraper.db.operations_.wrapper import atomic_upgrade
 
-    database_model = get_single_model_via_profile(
-        model_id=model_id, username=username, db_path=db_path
-    )
-    data = await read(
-        model_id=model_id,
-        username=username,
-        database_model=database_model,
-        db_path=db_path,
-    )
-    await replace(data, model_id=model_id, username=username, db_path=db_path)
+    async def steps():
+        database_model = get_single_model_via_profile(
+            model_id=model_id, username=username, db_path=db_path
+        )
+        data = await read(
+            model_id=model_id,
+            username=username,
+            database_model=database_model,
+            db_path=db_path,
+        )
+        await replace(data, model_id=model_id, username=username, db_path=db_path)
+
+    await atomic_upgrade(steps, model_id, username, db_path)
 
 
 def replace_table(conn, table, create_sql, insert_sql, rows):

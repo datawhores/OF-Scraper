@@ -10,7 +10,7 @@ MAX_SIZE = TB
 
 
 class SizeField(Vertical):
-    """A download size limit: a whole number and a Bytes/KB/MB/GB button.
+    """A download size limit: a whole number and a Bytes/KiB/MiB/GiB button.
 
     The setting is still saved in bytes (0 for no limit), as soon as the box
     or the unit changes. Only a size over 1 TB is refused (shown as an error,
@@ -147,10 +147,12 @@ class SizeField(Vertical):
         if error:
             self._show(f"{error} Not applied.", "error")
             return
-        self.applied = size
-        args = settings.get_args()
-        setattr(args, self.SETTING, size)
-        settings.update_args(args)
+        if size != self.applied:
+            # These two limits are already in bytes. No other setting is
+            # derived from them. Initial Input.Changed leaves CLI args alone.
+            setattr(settings.get_args(), self.SETTING, size)
+            setattr(settings.get_settings(), self.SETTING, size)
+            self.applied = size
         self.show_range()
         # the warning on the other box may have changed too
         other = self._other()

@@ -503,6 +503,19 @@ def test_a_missing_file_isnt_pointed_at_a_file_this_run_moved_for_another_row(tm
     assert library.recorded() == [str(library.root / NEW / "Posts" / "x.jpg"), str(missing)]
 
 
+def test_a_rerun_leaves_a_destination_already_owned_by_another_row(tmp_path):
+    library = Library(tmp_path, names=tuple(SEEN.items()))
+    library.add(f"{OLD}/Posts/Images", content=b"abc")
+    missing = library.add(f"{FIRST}/Posts/Images", content=b"xyz", on_disk=False)
+    assert tool.on_file(library.db, apply=True)["rows_changed"] == 1
+    before = library.everything()
+    for apply in (False, True):
+        result = tool.on_file(library.db, apply=apply)
+        assert result["left"] == [{"file": str(missing), "why": tool.NOT_FOUND}]
+        assert result["rows_changed"] == 0
+        assert library.everything() == before
+
+
 def test_a_path_with_two_of_the_creators_names_is_left_and_listed(library):
     old = library.add(f"{OLD}/{NEW}/Posts", "a.jpg")
     before = library.everything()
@@ -611,3 +624,32 @@ def test_the_command_doesnt_load_the_scraper_or_the_driver(split):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.rstrip().endswith("\n[]") and json.loads(result.stdout.rsplit("\n", 2)[0])["moved"] == 4
+
+
+@pytest.mark.parametrize("at_destination", [False, True])
+def test_a_folder_is_never_moved_or_claimed_as_media(library, at_destination):
+    old = library.add(f"{OLD}/Posts/Images", on_disk=False, size=None)
+    folder = library.root / NEW / "Posts/Images" / old.name if at_destination else old
+    folder.mkdir(parents=True)
+    (folder / "notes.txt").write_text("untracked", encoding="utf-8")
+    before = library.everything()
+    for apply in (False, True):
+        result = tool.on_file(library.db, apply=apply)
+        assert result["left"] and not result["rows_changed"]
+        assert library.everything() == before
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
+def test_a_link_is_left_where_it_is(library, tmp_path):
+    old = library.add(f"{OLD}/Posts/Images", on_disk=False, size=None)
+    target = tmp_path / "elsewhere.jpg"
+    target.write_bytes(b"not the creator's")
+    old.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(target, old)
+    except OSError:
+        pytest.skip("this system doesn't allow symlinks")
+    before = library.everything()
+    result = tool.on_file(library.db, apply=True)
+    assert [entry["why"] for entry in result["left"]] == [tool.NOT_A_FILE]
+    assert library.everything() == before and os.path.islink(old)

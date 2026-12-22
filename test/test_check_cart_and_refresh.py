@@ -48,11 +48,11 @@ def batch(monkeypatch):
     monkeypatch.setattr(check.process_user_batch, "counter", 0)
     media = [_media(i) for i in range(4)]
     fresh = [_media(i) for i in range(4)]
-    collection = SimpleNamespace(find_media_item=lambda mid: media[mid])
+    collection = SimpleNamespace(find_media_item=lambda mid, post_id=None: media[mid])
     monkeypatch.setitem(check.check_user_dict, "1", {"collection": collection})
 
     def refresh(_):
-        collection.find_media_item = lambda mid: fresh[mid]
+        collection.find_media_item = lambda mid, post_id=None: fresh[mid]
     refill.side_effect = refresh
 
     def go():
@@ -88,6 +88,23 @@ def test_cart_sends_all_files_and_updates_each_row_before_batch_returns(monkeypa
     batch.refill.assert_not_called()
     batch.go()
     batch.cdm.assert_called_once()
+
+
+@pytest.mark.parametrize("typed_keys", [False, True])
+def test_cart_keeps_selected_post_for_shared_media(monkeypatch, typed_keys):
+    from ofscraper.managers.postcollection import PostCollection
+
+    collection = PostCollection()
+    for pid in (101, 202):
+        key = ("post", pid) if typed_keys else pid
+        collection._posts_map[key] = SimpleNamespace(
+            all_media=[SimpleNamespace(id=5, post_id=pid, post=SimpleNamespace(id=pid))]
+        )
+    monkeypatch.setitem(check.check_user_dict, "1", {"collection": collection})
+    models = SimpleNamespace(add_models=Mock(), get_model=lambda _: SimpleNamespace(id=1))
+    monkeypatch.setattr(check.manager, "Manager", SimpleNamespace(current_model_manager=models))
+    media, post, *_ = check._get_data_from_row(dict(username="a_creator", media_id=5, post_id=202))
+    assert (media.post_id, post.id) == (202, 202)
 
 
 def test_failed_files_retry_together_once_with_fresh_media(monkeypatch, batch):
@@ -140,6 +157,66 @@ def test_a_retried_failure_reported_again_as_skipped_isnt_counted_as_failed(
         (("3", "[skipped]", "bold bright_yellow"),),
     ]
     assert batch.totals["failed"] == 0
+
+
+def test_text_only_is_not_a_failed_media_batch(monkeypatch, batch):
+    from unittest.mock import AsyncMock
+
+    # Real batch, retry and process_dicts. Replace text I/O and network.
+    for media in batch.media:
+        media.post = SimpleNamespace(id=media.id, text_status="saved")
+    monkeypatch.setattr(
+        download.settings, "get_settings", lambda: SimpleNamespace(text=True, text_only=True)
+    )
+    write_text = AsyncMock()
+    monkeypatch.setattr(download, "textDownloader", write_text)
+    with asyncio.Runner() as runner:
+        runner.get_loop()
+        batch.go()
+    assert (
+        write_text.await_count,
+        batch.refill.call_count,
+        batch.totals["failed"],
+    ) == (1, 0, 0)
+
+
+def test_text_only_reports_failed_writes_for_every_row_of_the_post(monkeypatch, batch):
+    import ofscraper.utils.text as text
+    from ofscraper.classes.of.posts import Post
+
+    for media, pid in zip(batch.media, (10, 10, 20, 30), strict=True):
+        media.post = Post(
+            {"id": pid, "text": "caption" if pid != 30 else ""}, 1, "a_creator", "timeline"
+        )
+    monkeypatch.setattr(check.manager.Manager, "stats_manager", Mock(), raising=False)
+    monkeypatch.setattr(
+        download.settings, "get_settings",
+        lambda: SimpleNamespace(text=True, text_only=True, force_all=False, force_model_unique=False),
+    )
+    monkeypatch.setattr(text, "logging", Mock())
+    monkeypatch.setattr(text, "file_text", lambda value: value)
+    original_write = text._write_text
+
+    async def write(post):
+        if post.id == 20:
+            post.mark_text("saved")
+        else:
+            await original_write(post)
+
+    monkeypatch.setattr(text, "_write_text", write)
+    paths = Mock(side_effect=PermissionError("directory is read-only"))
+    monkeypatch.setattr(text.placeholder, "Textholders", paths)
+    with asyncio.Runner() as runner:
+        runner.get_loop()
+        batch.go()
+    paths.assert_called_once()
+    assert batch.media[0].post.text_status == "failed"
+    assert [call.args[1] for call in batch.updates.call_args_list] == [
+        "[failed]", "[failed]", "[skipped]", "[skipped]",
+    ]
+    assert batch.totals["failed"] == 2
+    batch.refill.assert_not_called()
+    batch.record.assert_not_called()
 
 
 def test_unreported_file_is_failed_after_one_refill_and_retry(monkeypatch, batch, caplog):
@@ -290,6 +367,64 @@ def test_stopped_result_is_not_downloaded_or_retried(monkeypatch, batch):
     ]
     batch.record.assert_not_called()
     batch.refill.assert_not_called()
+
+
+def test_missing_queue_row_leaves_downloading_state(monkeypatch):
+    table = check.app
+    app = table.InputApp()
+    row = dict(index=1, downloaded=False, download_cart="[added]")
+    app.table_data = [row]
+    monkeypatch.setattr(table, "app", app, raising=False)
+    monkeypatch.setattr(table, "row_queue", queue.Queue())
+    table.row_queue.put(app.cart.take_for_download()[0])
+    monkeypatch.setattr(
+        check, "_get_data_from_row", Mock(side_effect=ValueError("missing"))
+    )
+    monkeypatch.setattr(check, "log", Mock())
+    monkeypatch.setattr(check, "final_action", Mock())
+    monkeypatch.setattr(check.manager, "Manager", Mock())
+    check._process_queued_rows()
+    assert row["download_cart"] in ("[failed]", "[added]")
+
+
+def test_failed_refill_does_not_release_a_new_send_of_a_finished_row(monkeypatch, batch):
+    table = check.app
+    app = table.InputApp()
+    first, second = app.table_data = [
+        dict(index=i, downloaded=False, download_cart="[added]", unlocked=True)
+        for i in range(2)
+    ]
+    monkeypatch.setattr(table, "app", app)
+    monkeypatch.setattr(table, "row_queue", queue.Queue())
+    monkeypatch.setattr(check, "log", Mock())
+    monkeypatch.setattr(check, "final_action", Mock())
+    monkeypatch.setattr(check.manager, "Manager", Mock())
+
+    def prepare(row):
+        media = batch.media[row["index"]]
+        return media, media.post, "a_creator", 1
+
+    def process(username, model_id, media, posts, on_result):
+        on_result(media[0], "skipped")
+        on_result(media[1], "failed")
+
+    def refill(model_id):
+        # The first row can be sent again while the second is retrying.
+        assert app.cart.toggle_media(first)
+        table.row_queue.put(app.cart.take_for_download()[0])
+        raise OSError("could not refresh the second post")
+
+    monkeypatch.setattr(check, "_get_data_from_row", prepare)
+    monkeypatch.setattr(check, "process_dicts", process)
+    batch.refill.side_effect = refill
+    for entry in app.cart.take_for_download():
+        table.row_queue.put(entry)
+    check._process_queued_rows()
+    assert second["download_cart"] == "[failed]"
+    assert first["download_cart"] == "[downloading]"
+    assert not app.cart.toggle_media(first)
+    assert table.row_queue.get_nowait() == ("0", first)
+    assert table.row_queue.empty()
 
 
 def test_stop_restores_unstarted_batch_rows_without_retry(monkeypatch, batch):
@@ -685,3 +820,22 @@ def test_stop_exception_during_paid_refresh_restores_pending_rows(monkeypatch, r
         (("0", "[added]", "bold light_goldenrod2"),),
         (("1", "[added]", "bold light_goldenrod2"),),
     ]
+
+
+def test_text_only_turned_on_mid_batch_keeps_downloaded_rows(monkeypatch, batch):
+    options = SimpleNamespace(text_only=False)
+    monkeypatch.setattr(check.settings, "get_settings", lambda: options)
+    for media in batch.media:
+        media.post = SimpleNamespace(id=media.id, text_status="saved")
+
+    def process(username, model_id, media, posts, on_result=None):
+        for m in media:
+            on_result(m, "downloaded")
+        # another part of the program changes the setting while the batch runs
+        options.text_only = True
+        return (0, 0, len(media), 0, 0)
+
+    monkeypatch.setattr(check, "process_dicts", process)
+    batch.go()
+    states = [call.args[1] for call in batch.updates.call_args_list]
+    assert states == ["[downloaded]"] * 4

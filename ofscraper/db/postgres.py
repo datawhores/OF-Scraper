@@ -181,14 +181,6 @@ CREATE TABLE IF NOT EXISTS schema_flags (
     flag_value TEXT
 )""",
 }
-TABLE_COLUMNS = {
-    table: tuple(
-        line.split()[0]
-        for line in create.splitlines()[2:]
-        if line.startswith("    ") and not line.strip().startswith("UNIQUE")
-    )
-    for table, create in TABLES.items()
-}
 _COLUMN_LINES = {
     table: [
         line.split()
@@ -196,6 +188,10 @@ _COLUMN_LINES = {
         if line.startswith("    ") and not line.strip().startswith("UNIQUE")
     ]
     for table, create in TABLES.items()
+}
+TABLE_COLUMNS = {
+    table: tuple(words[0] for words in lines)
+    for table, lines in _COLUMN_LINES.items()
 }
 # each column's type, and the columns that can't be empty: what the import
 # of SQLite files converts and checks by

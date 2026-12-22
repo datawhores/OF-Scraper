@@ -35,6 +35,7 @@ from ofscraper.db.operations_.posts import (
 from ofscraper.db.operations_.profile import (
     get_all_models,
     get_all_profiles,
+    get_database_site,
     get_single_model_via_profile,
     write_models_table,
     write_profile_table_transition,
@@ -46,9 +47,6 @@ from ofscraper.db.operations_.stories import (
 from ofscraper.db.transition import modify_tables
 
 log = logging.getLogger("shared")
-
-# Fansly ids are 18-digit numbers; OnlyFans ids are far shorter
-FANSLY_IDS_FROM = 10**15
 
 
 def _keys(rows, columns):
@@ -94,7 +92,6 @@ class MergeDatabase:
         self._data_init = False
         self._media_keys = ["media_id", "model_id"]
         self._media_row_keys = ["media_id", "model_id", "post_id"]
-        self._profile_key = ["user_id", "username"]
         self._model_key = "model_id"
 
     async def __call__(self, old_db_folder, new_db_path):
@@ -110,13 +107,7 @@ class MergeDatabase:
         return await self.merge_database()
 
     def get_new_db(self, new_db_path):
-        new_db_path = pathlib.Path(new_db_path)
-        if new_db_path.name == "user_data.db":
-            return new_db_path
-        elif new_db_path.suffix == "":
-            return pathlib.Path(new_db_path, "user_data.db")
-        else:
-            return pathlib.Path(pathlib.Path(new_db_path).parent, "user_data.db")
+        return paths_db.merge_destination(new_db_path)
 
     async def _data_initializer(self):
         if not self._data_init:
@@ -126,7 +117,10 @@ class MergeDatabase:
             # the site the merged database is for. One with nothing in it,
             # and no site recorded, takes the site of the first one merged
             self._site = await self._site_of(self._new_db)
-            self._site_recorded = get_site_flag(db_path=self._new_db) is not None
+            # a blank site record counts as none, as it does for _site_of
+            self._site_recorded = bool(
+                str(get_site_flag(db_path=self._new_db) or "").strip()
+            )
             self._site_open = not self._site_recorded and await self._nothing_in(
                 self._new_db
             )
@@ -141,9 +135,6 @@ class MergeDatabase:
             for x in curr_medias:
                 if x["downloaded"]:
                     self._downloaded_medias.setdefault(self._media_key(x), x)
-            self._curr_profiles = _keys(
-                await get_all_profiles(db_path=self._new_db), self._profile_key
-            )
             self._curr_models = {
                 x[self._model_key] for x in await get_all_models(db_path=self._new_db)
             }
@@ -154,7 +145,7 @@ class MergeDatabase:
         new_db_path = pathlib.Path(self._new_db)
         new_db_path.parent.mkdir(exist_ok=True, parents=True)
         failures = {}
-        success = {}
+        success = []
         empty_list = []
         for ele in paths_db.get_all_db(old_root_folder):
             if ele == new_db_path:
@@ -178,16 +169,13 @@ class MergeDatabase:
                     await self.merge_individual(ele)
                 finally:
                     await self._keep_site(site)
-                success.update(
-                    {
-                        model_id: {
-                            "path": str(ele),
-                            "model_id": model_id,
-                            "message": "merge success",
-                        }
-                    }
+                success.append(
+                    (model_id, {
+                        "path": str(ele),
+                        "model_id": model_id,
+                        "message": "merge success",
+                    })
                 )
-
             except Exception as E:
                 failures.update({ele: {"path": str(ele), "reason": E}})
                 log.info(f"Issue getting required info for {ele}")
@@ -203,25 +191,10 @@ class MergeDatabase:
                 )
             )
         )
-        return list(failures.items()), list(success.items()), empty_list
+        return list(failures.items()), success, empty_list
 
     async def _site_of(self, db_path):
-        """The site a database is for. Only a site other than OnlyFans is
-        recorded in one, and a Fansly database merged by a version before
-        this record was kept has none: that one is told by its creators'
-        ids, which are far longer than any OnlyFans id."""
-        recorded = get_site_flag(db_path=db_path)
-        if recorded:
-            return str(recorded).lower()
-        ids = [
-            str(profile["user_id"])
-            for profile in await get_all_profiles(db_path=db_path) or []
-        ]
-        if ids and all(
-            id.isdecimal() and int(id) >= FANSLY_IDS_FROM for id in ids
-        ):
-            return sites.FANSLY
-        return sites.DEFAULT_SITE
+        return await get_database_site(db_path)
 
     async def _nothing_in(self, db_path):
         """True for a database with no rows and no creator."""
@@ -313,10 +286,8 @@ class MergeDatabase:
 
     async def merge_profiles_helper(self, old_db):
         inserts_old_db = await get_all_profiles(db_path=old_db)
-        # every name, also the ones the merged database has: such a name
-        # keeps its row there, and gets the dates of both
+        # Include existing names to keep the full date range for each name.
         await write_profile_table_transition(inserts_old_db, db_path=self._new_db)
-        self._curr_profiles.update(_keys(inserts_old_db, self._profile_key))
 
     async def merge_models_helper(self, old_db):
         inserts_old_db = get_single_model_via_profile(db_path=old_db)

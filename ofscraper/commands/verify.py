@@ -10,7 +10,6 @@ next normal run downloads it again. See VERIFY.md.
 """
 
 import argparse
-import io
 import json
 import os
 import re
@@ -34,6 +33,7 @@ from ofscraper.commands.recover_collisions import (
 )
 from ofscraper.commands.stash_sync import map_path
 from ofscraper.commands.utils.db_cli import from_another_system
+from ofscraper.utils.digest import file_hash
 from ofscraper.utils.paths.spelling import Spellings
 
 MISSING, EMPTY, SIZE_DIFFERS, HASH_DIFFERS, NO_FILE_RECORDED, OK = (
@@ -95,17 +95,6 @@ def _full_path(directory, filename, path_root, mappings):
             raise ValueError("Relative recorded paths require --path-root (the original working directory)")
         path = os.path.join(path_root, path)
     return os.path.abspath(path)
-
-
-def file_hash(path):
-    """The hash the scraper records with remove_hash_match (utils/hash.py)."""
-    import xxhash
-
-    hasher = xxhash.xxh128()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(io.DEFAULT_BUFFER_SIZE * 128), b""):
-            hasher.update(block)
-    return hasher.hexdigest()
 
 
 def _check(path, recorded_size, recorded_hash=None, hashing=False):
@@ -320,7 +309,23 @@ def _to_reset(found, options, left_alone=()):
         for path, (finding, _) in entry["paths"].items():
             if finding in wanted - {MISSING}:
                 moving.add(entry["on_disk"].get(path, path))
-    return resetting, [[path, _bad_name(path)] for path in sorted(moving)]
+    # Leave a shared file where it is if any owner still needs that path.
+    # Match the filesystem's spelling even when two rows differ in case.
+    if not moving:
+        return resetting, [], []
+    spelling = _Spellings().key
+    candidates = {spelling(path): path for path in sorted(moving)}
+    selected = set(resetting)
+    shared = set()
+    for owner, entry in found.items():
+        if owner in selected:
+            continue
+        for path in entry["paths"]:
+            disk_path = entry["on_disk"].get(path, path)
+            held = candidates.pop(spelling(disk_path), None)
+            if held:
+                shared.add(held)
+    return resetting, [[p, _bad_name(p)] for p in candidates.values()], sorted(shared)
 
 
 def _bad_name(path):
@@ -401,7 +406,10 @@ def _plan(report, found, options):
     media and files to change. The guard leaves a creator alone on its own:
     the others in the same database are still reset."""
     guards = {} if options["allow_missing"] else _guard(found)
-    resetting, moving = _to_reset(found, options, guards)
+    resetting, moving, shared = _to_reset(found, options, guards)
+    if shared:
+        report["shared_files_kept"] = len(shared)
+        report["shared_paths_kept"] = shared[:options["sample"]]
     report["media_to_reset"] = len(resetting)
     report["files_to_move_aside"] = len(moving)
     report["media_reset"] = 0
@@ -417,12 +425,12 @@ def _plan(report, found, options):
 
 
 def _move_aside(moving, renames):
-    """Rename each file to its .bad name, recording each rename as it's done."""
+    """Record each move first so an interrupt just after rename can be undone."""
     for path, target in moving:
         if os.path.lexists(target):
             raise FileExistsError(f"{target} appeared while this ran. Nothing was changed")
-        os.rename(path, target)
         renames.append([path, target])
+        os.rename(path, target)
 
 
 def _move_back(renames):
@@ -432,6 +440,9 @@ def _move_back(renames):
         try:
             if os.path.lexists(target) and not os.path.lexists(path):
                 os.rename(target, path)
+            # Keep the undo file if the original state is uncertain.
+            if not os.path.lexists(path) or os.path.lexists(target):
+                left.append(target)
         except OSError:
             left.append(target)
     return left
@@ -664,8 +675,8 @@ def _rename_back(renames):
     done = []
     try:
         for path, target in renames:
-            os.rename(target, path)
             done.append([target, path])
+            os.rename(target, path)
     except BaseException:
         _move_back(done)
         raise
@@ -766,7 +777,7 @@ def undo_postgres(database_url, creator, undo_file, site=None, apply=False):
 def _add(report, result):
     report["creators"].append(result)
     for key in (*FINDINGS, "not_recoverable", "media_checked", "media_to_reset", "media_reset",
-                "hash_not_recorded", "untracked", "not_in_database"):
+                "hash_not_recorded", "untracked", "not_in_database", "shared_files_kept"):
         if key in result:
             report["totals"][key] += result[key]
     if result.get("left_alone"):

@@ -175,6 +175,30 @@ def library(tmp_path):
     return db, media_dir
 
 
+@pytest.mark.parametrize("second_seen", [None, "2024-03-02T00:00:00+00:00"])
+def test_returning_name_is_used_for_the_performer_and_link(library, second_seen):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        original, = conn.execute("SELECT username FROM profiles").fetchone()
+        conn.execute("UPDATE profiles SET last_seen_at = '2024-03-03T00:00:00+00:00'")
+        conn.execute(
+            "INSERT INTO profiles (user_id, username, last_seen_at) VALUES (123, 'previous', ?)",
+            (second_seen,),
+        )
+    username, files = read_model(db)
+    assert username == original
+    post = next(f for f in files if f["path"].endswith("post.mp4"))
+    assert post["meta"]["url"].endswith(f"/1001/{original}")
+
+
+def test_undated_legacy_profiles_use_the_last_row(library):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("ALTER TABLE profiles DROP COLUMN last_seen_at")
+        conn.execute("INSERT INTO profiles (user_id, username) VALUES (123, 'latest')")
+    assert read_model(db)[0] == "latest"
+
+
 def test_read_model_describes_each_file(library):
     db, media_dir = library
     username, files = read_model(db)
@@ -265,6 +289,64 @@ def test_path_map_finds_files_stash_sees_elsewhere(library):
     stash = FakeStash(scenes=["/data/creator/post.mp4"])
     report = sync([db], stash, apply=True, mappings=[(str(media_dir.parent), "/data")])
     assert report["totals"]["updated"] == 1
+
+
+@pytest.mark.parametrize(
+    "local, source_sep, remote, target_sep",
+    [
+        (r"D:\dl", "\\", "/data", "/"),
+        ("/dl", "/", r"D:\data", "\\"),
+    ],
+)
+def test_scan_uses_the_parents_of_the_mapped_files(
+    library, monkeypatch, local, source_sep, remote, target_sep
+):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute(
+            "UPDATE medias SET directory = CASE WHEN media_id = 1 THEN ? ELSE ? END",
+            [local + source_sep + name for name in ("one", "two")],
+        )
+    parents = [remote + target_sep + name for name in ("one", "two")]
+    stash = FakeStash(
+        scenes=[parents[0] + target_sep + "post.mp4"],
+        images=[parents[1] + target_sep + "post.jpg"],
+    )
+    scanned = []
+    monkeypatch.setattr(stash_sync, "scan", lambda client, folders: scanned.extend(folders))
+    result = sync([db], stash, apply=True, mappings=[(local, remote)], do_scan=True)
+    assert scanned == parents
+    assert result["totals"]["updated"] == 2
+
+
+def test_missing_directory_stops_scan_before_any_mutation(library):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE medias SET directory = NULL")
+    stash = FakeStash()
+    with pytest.raises(StashError, match="folder"):
+        sync([db], stash, apply=True, do_scan=True)
+    assert not stash.mutations
+
+
+def test_a_downloaded_audio_without_a_folder_does_not_stop_the_scan(library, monkeypatch):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE medias SET directory = NULL WHERE media_type = 'Audios'")
+    scanned = []
+    monkeypatch.setattr(stash_sync, "scan", lambda client, folders: scanned.extend(folders))
+    result = sync([db], FakeStash(), apply=True, do_scan=True)
+    # audio has no Stash item: it is counted, not scanned
+    assert scanned and result["totals"]["unsupported_type"] == 1
+
+
+@pytest.mark.parametrize("mapping", [("", "/data"), ("/source", " ")])
+def test_empty_map_stops_before_scan(library, mapping):
+    db, _ = library
+    stash = FakeStash()
+    with pytest.raises(StashError, match="--path-map"):
+        sync([db], stash, apply=True, do_scan=True, mappings=[mapping])
+    assert not stash.mutations
 
 
 def test_map_path():

@@ -70,6 +70,32 @@ def _visible_usernames(app: LiveStreamApp) -> list[str]:
     return [app._streams[row.key.value].username for row in table.ordered_rows]
 
 
+def test_live_has_room_for_one_row(monkeypatch):
+    async def steps(app, pilot):
+        await pilot.resize_terminal(80, 24)
+        of_events.emit_sync(
+            "live_poll",
+            state="ok",
+            site="fansly",
+            online=[{"accountId": "101", "username": "creator_a"}],
+        )
+        await pilot.pause()
+        grid = app.query_one("#streams_table")
+        assert grid.scrollable_content_region.height > grid.header_height
+
+        await _search(app, pilot, "creator", submit=False)
+        assert _visible_usernames(app) == ["creator_a"]
+        assert grid.scrollable_content_region.height > grid.header_height
+        assert app.query_one("#keybind_footer").region.bottom <= 24
+
+        await pilot.press("escape")
+        await pilot.resize_terminal(140, 40)
+        await pilot.pause()
+        assert app.query_one("#bottom_split").region.height == 14
+
+    _run_app(monkeypatch, steps)
+
+
 def test_live_store_should_show_search_query():
     store = LiveStore()
     rec = StreamRowState(
@@ -261,3 +287,21 @@ def test_open_search_bar_does_not_block_table_or_toolbar(monkeypatch):
         assert app._search_query == "alice"
 
     _run_app(monkeypatch, body)
+
+
+def test_live_slots_need_an_active_watcher(monkeypatch):
+    async def steps(app, pilot):
+        assert app._watcher is None
+        before = app._max_concurrent
+        app.action_slots_up()
+        assert app._max_concurrent == before
+        app._watcher = object()
+        app._watcher_loop = asyncio.new_event_loop()
+        app._watcher_loop.close()
+        app.action_slots_up()
+        assert app._max_concurrent == before
+        following = app._include_following
+        app.action_toggle_following()
+        assert app._include_following == following
+
+    _run_app(monkeypatch, steps)

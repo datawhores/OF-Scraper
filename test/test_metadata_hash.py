@@ -4,14 +4,11 @@ import pytest
 import xxhash
 
 import ofscraper.commands.metadata.manager as metadata_manager
-import ofscraper.utils.hash as hash_utils
 import ofscraper.utils.settings as settings
 
 
 @pytest.fixture
 def hashing(monkeypatch):
-    monkeypatch.setattr(hash_utils, "fileHashes", {})
-
     def enable(value):
         monkeypatch.setattr(settings, "get_settings", lambda: SimpleNamespace(hash=value))
 

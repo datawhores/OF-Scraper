@@ -110,6 +110,9 @@ def _process_queued_rows():
     while not app.row_queue.empty():
         try:
             key, row_data = app.row_queue.get_nowait()
+        except queue.Empty:
+            break
+        try:
             media_item, post_item, username, model_id = _get_data_from_row(row_data)
 
             # Append all necessary data for later processing
@@ -118,10 +121,9 @@ def _process_queued_rows():
             user_cart[model_id]["rows"].append((key, row_data))
             user_cart[model_id]["username"] = username  # Store username once
 
-        except queue.Empty:
-            break
         except Exception as e:
-            log.debug(f"Error processing row from queue: {e}")
+            app.app.update_cell_state(key, "[failed]", "bold red")
+            log.warning(f"Could not prepare cart row {key}: {e}")
             log.traceback_(traceback.format_exc())
 
     # 2. PROCESS: Loop through each user's batch and process their items
@@ -132,6 +134,8 @@ def _process_queued_rows():
                 app.app.update_cell_state(key, "[added]", "bold light_goldenrod2")
             continue
         log.info(f"Processing download batch for user: {username}")
+        # A completed row can be sent again while its batch is retrying other rows.
+        sends = {key: row.get("_send_id") for key, row in data["rows"]}
         try:
             # Pass the user's entire batch to the processing function
             process_user_batch(
@@ -149,6 +153,12 @@ def _process_queued_rows():
             )
 
         except Exception as e:
+            for key, row in data["rows"]:
+                if (
+                    row.get("download_cart") == "[downloading]"
+                    and row.get("_send_id") == sends[key]
+                ):
+                    app.app.update_cell_state(key, "[failed]", "bold red")
             log.warning(
                 f"An error occurred while processing the batch for {username}."
             )
@@ -183,7 +193,9 @@ def _get_data_from_row(row: dict):
     m_id = str(model_obj.id)
 
     # Find the original, cached media object using the string key
-    cached_media = check_user_dict[m_id]["collection"].find_media_item(media_id)
+    cached_media = check_user_dict[m_id]["collection"].find_media_item(
+        media_id, row.get("post_id")
+    )
     if not cached_media:
         raise Exception(f"No media data found for media_id {media_id} from {username}")
 
@@ -238,7 +250,9 @@ def process_user_batch(
             try:
                 fresh_collection = check_user_dict[m_id]["collection"]
                 target_media[i] = (
-                    fresh_collection.find_media_item(target_media[i].id) or target_media[i]
+                    fresh_collection.find_media_item(
+                            target_media[i].id, row_list[i][1].get("post_id")
+                        ) or target_media[i]
                 )
                 target_posts[i] = target_media[i].post
             except Exception:
@@ -283,6 +297,9 @@ def process_user_batch(
         # a call that returns before downloading leaves the last batch's
         # bytes here
         common_globals.total_bytes_downloaded = 0
+        # read once: a setting changed while the batch runs doesn't change
+        # how its results are read
+        text_only = settings.get_settings().text_only
         try:
             if not stop.requested.is_set():
                 counts = process_dicts(
@@ -291,6 +308,20 @@ def process_user_batch(
                     [target_posts[i] for i in indices],
                     on_result=on_result,
                 )
+                if text_only:
+                    # textDownloader writes only the first copy of each post.
+                    # Apply its result to every selected row without retrying media.
+                    statuses = {}
+                    for i in indices:
+                        post = target_posts[i]
+                        status = statuses.setdefault(post.id, post.text_status)
+                        key = row_list[i][0]
+                        if status == "failed":
+                            app.app.update_cell_state(key, "[failed]", "bold red")
+                            totals["failed"] += 1
+                        else:
+                            app.app.update_cell_state(key, "[skipped]", "bold bright_yellow")
+                    return []
                 # not its failed count: a file failed in the first pass can
                 # download in the retry, so "failed" counts the rows left
                 for name, count in zip(

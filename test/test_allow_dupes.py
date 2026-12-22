@@ -215,6 +215,53 @@ def test_on_downloads_a_copy_per_post_and_a_later_run_fetches_the_missing_one(en
     assert todo(items) == []
 
 
+@pytest.mark.parametrize("area", ["timeline", "messages"])
+@pytest.mark.parametrize("saved", [False, True])
+def test_repeat_scan_reaches_the_oldest_missing_copy(env, monkeypatch, area, saved):
+    import arrow
+
+    from ofscraper.data.api import messages, timeline
+    from ofscraper.data.api.common import pending
+
+    source = timeline if area == "timeline" else messages
+    monkeypatch.setattr(source, "get_after_pre_checks", lambda *_: None)
+    env.stub.allow_dupe_downloads = True
+    items = [item(7, 1, area), item(7, 2, area)]
+    todo(items)
+    if saved:
+        mark(items[1], "copy.jpg")
+
+    async def anchors():
+        start = await source.get_after(MODEL_ID, USERNAME)
+        missing = await pending.get_posts_missing_media(MODEL_ID, USERNAME)
+        return start, missing
+
+    start, missing = asyncio.run(anchors())
+    assert start == arrow.get(items[0].post.date).float_timestamp
+    assert missing == ({"1"} if saved else {"1", "2"})
+    if saved:
+        env.stub.allow_dupe_downloads = False
+        assert asyncio.run(pending.get_posts_missing_media(MODEL_ID, USERNAME)) == set()
+
+
+def test_pending_reads_media_types_given_as_one_string(monkeypatch):
+    from types import SimpleNamespace
+
+    from ofscraper.data.api.common import pending
+
+    monkeypatch.setattr(pending.settings, "allow_dupes", lambda: True)
+    monkeypatch.setattr(
+        pending.settings, "get_settings", lambda: SimpleNamespace(mediatypes="Images, videos")
+    )
+    rows = [
+        {"media_id": 1, "post_id": 1, "media_type": "images"},
+        {"media_id": 2, "post_id": 1, "media_type": "videos"},
+        {"media_id": 3, "post_id": 1, "media_type": "audios"},
+    ]
+    missing = asyncio.run(pending.missing_rows(rows, set(), None, MODEL_ID, USERNAME))
+    assert [row["media_id"] for row in missing] == [1, 2]
+
+
 def test_on_force_model_unique_reads_pairs_of_this_creator(env):
     env.stub.allow_dupe_downloads = True
     env.stub.force_model_unique = True
@@ -516,6 +563,108 @@ def test_on_metadata_reads_this_posts_record(env, monkeypatch, mode, downloaded)
     assert rows(env) == [(7, 1, 1, "caption.jpg"), (7, 2, downloaded, "caption_7.jpg")]
 
 
+def test_update_does_not_claim_another_posts_template_file(env, monkeypatch):
+    items = first_post_saved(env)
+    env.stub.metadata = "update"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    for _ in range(2):
+        asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+            None, items[1], USERNAME, MODEL_ID, FakePlaceholder(env.out / "caption.jpg"),
+        ))
+        assert rows(env)[1][2] == 0
+
+
+def test_update_finds_this_posts_file_after_another_posts_recorded_one(env, monkeypatch):
+    # post 2's row still records post 1's file, from an older template
+    items = first_post_saved(env)
+    asyncio.run(
+        mark_media_as_downloaded(
+            items[1], model_id=MODEL_ID, username=USERNAME, downloaded=False,
+            filename="caption.jpg", directory=str(env.out),
+        )
+    )
+    # and the template now names post 2's own copy, which is on disk
+    own = env.out / "caption_7.jpg"
+    own.write_bytes(b"post 2's copy")
+    env.stub.metadata = "update"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[1], USERNAME, MODEL_ID, FakePlaceholder(own),
+    ))
+    assert rows(env) == [(7, 1, 1, "caption.jpg"), (7, 2, 1, "caption_7.jpg")]
+
+
+def test_update_does_not_record_another_posts_file(env, monkeypatch):
+    items = first_post_saved(env)
+    env.stub.metadata = "update"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[1], USERNAME, MODEL_ID, FakePlaceholder(env.out / "caption.jpg"),
+    ))
+    assert rows(env) == [(7, 1, 1, "caption.jpg"), (7, 2, 0, None)]
+
+
+def test_update_keeps_this_posts_file_when_post_ids_are_text(env, monkeypatch):
+    # PostgreSQL returns medias.post_id as text
+    items = first_post_saved(env)
+    env.stub.metadata = "update"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    real = metadata_manager.get_media_post_files_downloaded
+
+    def as_text(**kwargs):
+        return {(m, str(p)): v for (m, p), v in real(**kwargs).items()}
+
+    monkeypatch.setattr(metadata_manager, "get_media_post_files_downloaded", as_text)
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[0], USERNAME, MODEL_ID, FakePlaceholder(env.out / "new.jpg"),
+    ))
+    assert rows(env)[0][2] == 1
+
+
+def test_update_keeps_a_recorded_file_that_another_post_also_records(env, monkeypatch):
+    items = first_post_saved(env)
+    asyncio.run(
+        mark_media_as_downloaded(
+            items[1], model_id=MODEL_ID, username=USERNAME, downloaded=True,
+            filename="caption.jpg", directory=str(env.out),
+        )
+    )
+    env.stub.metadata = "update"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[1], USERNAME, MODEL_ID, FakePlaceholder(env.out / "caption_7.jpg"),
+    ))
+    assert rows(env)[1][2] == 1
+
+
+@pytest.mark.parametrize("directory", [True, False])
+def test_update_needs_a_regular_file_at_the_full_path(env, monkeypatch, directory):
+    items = first_post_saved(env)
+    env.stub.metadata = "update"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    monkeypatch.chdir(env.out)
+    planned = env.out / "new" / "new.jpg"
+    planned.parent.mkdir()
+    (env.out / "caption.jpg").rename(planned.parent / "old.jpg")
+    # A matching basename elsewhere must not validate the recorded directory.
+    elsewhere = env.out / "other"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    (elsewhere / "caption.jpg").write_bytes(b"unrelated")
+    if directory:
+        planned.mkdir()
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[0], USERNAME, MODEL_ID, FakePlaceholder(planned),
+    ))
+    assert rows(env)[0][2] == 0
+
+
 def test_on_the_silent_recheck_finds_this_posts_file(env):
     items = first_post_saved(env)
 
@@ -789,3 +938,51 @@ def test_fansly_skip_purchased_every_copy_gets_a_row(harness, settings_stub):
     harness.run()
     assert got == [(101, 1)]
     assert sorted(saved) == [(101, 1), (101, 2)]
+
+
+def test_check_keeps_recorded_path_after_template_change(env, monkeypatch):
+    items = first_post_saved(env)
+    before = rows(env)
+    env.stub.metadata = "check"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[0], USERNAME, MODEL_ID, FakePlaceholder(env.out / "new.jpg"),
+    ))
+    assert rows(env) == before
+
+
+def test_check_refreshes_api_fields_off_the_event_loop(env, monkeypatch):
+    import threading
+
+    items = first_post_saved(env)
+    env.stub.metadata = "check"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    threads = []
+    real = metadata_manager.update_media_table_via_api_batch
+
+    def record(*args, **kwargs):
+        threads.append(threading.current_thread())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(metadata_manager, "update_media_table_via_api_batch", record)
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[0], USERNAME, MODEL_ID, FakePlaceholder(env.out / "new.jpg"),
+    ))
+    assert threads and threads[0] is not threading.main_thread()
+
+
+def test_check_does_not_backfill_a_missing_hash(env, monkeypatch):
+    # check mode only refreshes API fields; file fields belong to update
+    items = first_post_saved(env)
+    env.stub.metadata = "check"
+    env.stub.hash = True
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[0], USERNAME, MODEL_ID, FakePlaceholder(env.out / "caption.jpg"),
+    ))
+    with contextlib.closing(sqlite3.connect(env.db)) as conn:
+        assert conn.execute(
+            "SELECT hash FROM medias WHERE post_id=1"
+        ).fetchone() == (None,)

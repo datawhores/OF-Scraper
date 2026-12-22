@@ -426,7 +426,7 @@ Show individual download progress bars
 
 #### `--downloadsem`
 
-**Also:** `-sd`, `--downloadsems`, `--download-sems`, `--download-sem`, `--sems`, `--sem` · **Type:** integer · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `performance_options.download_sems`
+**Also:** `-sd`, `--downloadsems`, `--download-sems`, `--download-sem`, `--sems`, `--sem` · **Type:** integer range · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `performance_options.download_sems`
 
 Number of downloads at the same time (overrides performance_options.download_sems).
 
@@ -534,7 +534,7 @@ Filter media based on media id
 
 #### `--max-media-count`
 
-**Also:** `-mxc` · **Type:** integer · **Default:** `0` · **Commands:** main program, `manual`, `metadata`, `db` · **Config fallback:** `download_options.max_post_count`
+**Also:** `-mxc` · **Type:** integer · **Default:** none · **Commands:** main program, `manual`, `metadata`, `db` · **Config fallback:** `download_options.max_post_count`
 
 Maximum number of media to process
 
@@ -704,7 +704,7 @@ Filter posts based on post id
 
 #### `--max-post-count`
 
-**Also:** `-xc` · **Type:** integer · **Default:** `0` · **Commands:** main program · **Config fallback:** `download_options.max_post_count`
+**Also:** `-xc` · **Type:** integer · **Default:** none · **Commands:** main program · **Config fallback:** `download_options.max_post_count`
 
 Maximum number of media items to process per creator (same setting as --max-media-count).
 

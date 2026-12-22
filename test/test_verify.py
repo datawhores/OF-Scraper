@@ -193,6 +193,24 @@ def test_reset_size_differs_moves_the_file_aside(library):
     assert (lib / "edited.jpg.bad").read_bytes() == b"abcdef"
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_verify_keeps_a_shared_file_for_an_unaffected_media(tmp_path, reverse):
+    rows = [
+        (1, 100, "same.jpg", 3, b"abc", "Timeline", {}),
+        (2, 101, "same.jpg", 6, None, "Timeline", {}),
+    ]
+    db, lib = make_library(tmp_path, rows[::-1] if reverse else rows)
+    for apply in (False, True):
+        report = verify.verify([db], apply=apply, reset_size_differs=True)
+        creator, = report["creators"]
+        assert report["totals"]["shared_files_kept"] == 1
+        assert creator["files_to_move_aside"] == 0
+        assert creator["shared_paths_kept"] == [str(lib / "same.jpg")]
+        assert creator["media_to_reset"] == 1
+        assert (lib / "same.jpg").read_bytes() == b"abc"
+    assert by_media_id(db) == {1: 1, 2: 0}
+
+
 def test_a_bad_name_that_is_taken_gets_a_number(library):
     db, lib = library
     (lib / "empty.jpg.bad").write_bytes(b"older")
@@ -287,6 +305,34 @@ def test_an_interrupted_apply_changes_nothing(library, tmp_path, monkeypatch):
         verify.verify([db], apply=True)
     monkeypatch.undo()
     assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("rollback_fails", [False, True])
+def test_stop_just_after_quarantine_preserves_file_or_undo(tmp_path, monkeypatch, rollback_fails):
+    db, lib = make_library(tmp_path, [(1, 100, "empty.jpg", 3, b"", "Timeline", {})])
+    real = os.rename
+
+    def interrupt_after_move(old, new):
+        if str(new).endswith(".bad"):
+            real(old, new)
+            raise KeyboardInterrupt
+        if rollback_fails:
+            raise OSError("in use")
+        real(old, new)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(verify.os, "rename", interrupt_after_move)
+        with pytest.raises(KeyboardInterrupt):
+            verify.verify([db], apply=True)
+    assert by_media_id(db) == {1: 1}
+    undo = list(db.parent.glob("*.verify-undo-*.json"))
+    if rollback_fails:
+        record, = undo
+        verify.undo(record, apply=True)
+    else:
+        assert not undo
+    assert (lib / "empty.jpg").is_file()
+    assert not (lib / "empty.jpg.bad").exists()
 
 
 def test_an_undo_file_left_by_a_stopped_apply_restores_the_start(library, tmp_path):

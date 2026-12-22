@@ -16,14 +16,16 @@ import logging
 
 import arrow
 
+import ofscraper.db.operations_.others as others
 import ofscraper.db.operations_.wrapper as wrapper
 import ofscraper.db.utils.columns as db_columns
 import ofscraper.db.utils.rebuild as rebuild
+import ofscraper.sites as sites
 import ofscraper.utils.of_env.of_env as of_env
 
 log = logging.getLogger("shared")
 
-# user_id==modes.id cause of legacy
+# For compatibility, profiles calls the creator ID user_id. Other tables use model_id.
 # first_seen_at and last_seen_at (#643): when the scraper first and last
 # worked on the creator under the name. In a SQLite file they are ISO text in
 # UTC, to the second (2024-03-01T09:30:00+00:00), so that the order of the
@@ -314,6 +316,13 @@ def check_profile_table_exists(model_id=None, username=None, conn=None, **kwargs
         return wrapper.backend_of(cur).table_exists(cur, "profiles")
 
 
+async def get_database_site(db_path):
+    # a blank flag is no flag: the creator IDs decide
+    recorded = str(others.get_site_flag(db_path=db_path) or "").strip()
+    profiles = [] if recorded else await get_all_profiles(db_path=db_path)
+    return sites.database_site(recorded, (p["user_id"] for p in profiles or []))
+
+
 @wrapper.operation_wrapper_async
 def get_all_profiles(
     model_id=None, username=None, conn=None, db_path=None, **kwargs
@@ -371,7 +380,12 @@ def get_all_models(
 
 
 async def rebuild_profiles_table(model_id=None, username=None, db_path=None, **kwargs):
-    data = await get_all_profiles(model_id=model_id, username=username, db_path=db_path)
-    await replace_profiles_table(
-        data, model_id=model_id, username=username, db_path=db_path
-    )
+    async def steps():
+        data = await get_all_profiles(
+            model_id=model_id, username=username, db_path=db_path
+        )
+        await replace_profiles_table(
+            data, model_id=model_id, username=username, db_path=db_path
+        )
+
+    await wrapper.atomic_upgrade(steps, model_id, username, db_path)

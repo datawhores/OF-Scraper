@@ -33,13 +33,15 @@ def sort_by_date(media):
 
 
 def is_purchased_copy(item):
-    """Whether the media is a Purchased copy (OnlyFans or Fansly): found in
-    Purchased, and its post wasn't also found in another area under the same
-    id (``PostCollection`` keeps one post per id, from whichever area came
-    first)."""
+    """A purchase counts as a separate copy only if no other area listed that post."""
     return str(item.responsetype).lower() == "paid" and not getattr(
         item.post, "found_outside_purchased", False
     )
+
+
+def download_key(media_id, post_id, *, per_post):
+    """The identity repeat scans and the download queue share for one media."""
+    return (media_id, post_id) if per_post else media_id
 
 
 def media_key(item):
@@ -47,7 +49,7 @@ def media_key(item):
     allow-dupes its id and post, so each post gets its own copy (Purchased
     copies too; --skip-purchased-dupes is applied by
     ``skip_purchased_copies`` when picking downloads, not here)."""
-    return (item.id, item.post_id) if settings.allow_dupes() else item.id
+    return download_key(item.id, getattr(item, "post_id", None), per_post=settings.allow_dupes())
 
 
 # dupe filters that prioritize viewable
@@ -142,13 +144,51 @@ def log_held_back(username, held, scanned):
     )
 
 
-def dupefilterPost(post):
-    output = defaultdict(lambda: None)
-    for item in post:
-        if not output[item.id]:
-            output[item.id] = item
-        elif item.opened and not output[item.id].opened:
-            output[item.id] = item
+def post_key(post):
+    """An ID identifies a post only within its kind, regardless of scan area.
+
+    The ID is text, so one given as a number elsewhere is the same post."""
+    area = post.responsetype
+    post_id = str(post.id)
+    if area == "Messages" or post.purchase_type == "message":
+        return "message", post_id
+    if area in {"Stories", "Highlights"}:
+        return "story", post_id
+    if area == "Profile":
+        return "profile", post_id
+    if is_untyped_purchase(post):
+        # Fansly purchases are media orders with their own IDs.
+        return "purchase", post_id
+    return "post", post_id
+
+
+def is_untyped_purchase(post):
+    """A purchase whose kind (post or message) isn't known."""
+    area = post.responsetype
+    return area == "Purchased" or (area == "Paid" and not post.purchase_type)
+
+
+def _post_rank(post):
+    # Keep the most viewable media, then prefer the post's own area and label.
+    # Ties between areas must not depend on which request finished first.
+    visible = tuple(str(m.id) for m in post.all_media if m.canview)
+    return (
+        len(visible), post.opened, post.responsetype != "Paid",
+        post.label or "", post.responsetype, visible,
+    )
+
+
+def preferred_post(current, incoming):
+    if current is None or current is incoming:
+        return incoming
+    return max(current, incoming, key=_post_rank)
+
+
+def dupefilterPost(posts):
+    output = {}
+    for item in posts:
+        key = post_key(item)
+        output[key] = preferred_post(output.get(key), item)
     return list(output.values())
 
 
@@ -171,20 +211,28 @@ def ele_count_filter(media, username=None):
     return media[-count:]
 
 
-def mediatype_type_filter(media):
-    filtersettings = settings.get_settings().mediatypes
-    if isinstance(filtersettings, str):
-        filtersettings = filtersettings.split(",")
-    if isinstance(filtersettings, list):
-        filtersettings = list(map(lambda x: x.lower().replace(" ", ""), filtersettings))
-        filtersettings = list(filter(lambda x: x != "", filtersettings))
-        if len(filtersettings) == 0:
-            return media
-        media = list(filter(lambda x: x.mediatype.lower() in filtersettings, media))
-    else:
-        log.info("The settings you picked for the filter are not valid\nNot Filtering")
-        log.debug(f"[bold]Combined Media Count Filtered:[/bold] {len(media)}")
-    return media
+def _media_types():
+    types = settings.get_settings().mediatypes
+    if isinstance(types, str):
+        types = types.split(",")
+    if isinstance(types, (list, tuple)):
+        return {item.lower().replace(" ", "") for item in types if item.strip()}
+    return set()
+
+
+def captions_by_media_type(posts):
+    types = _media_types()
+    if not types or {"images", "audios", "videos"}.issubset(types):
+        return posts
+    return [post for post in posts if mediatype_type_filter(post.media, types)]
+
+
+def mediatype_type_filter(media, types=None):
+    if types is None:
+        types = _media_types()
+    if not types:
+        return media
+    return [item for item in media if item.mediatype.lower() in types]
 
 
 def _date_filter(items, attr):
@@ -263,7 +311,7 @@ def final_media_sort(media):
     if media_sort == "date" and is_reversed:
         media = list(reversed(media))
     if media_sort == "text":
-        media = sorted(media, key=lambda x: x.text, reverse=is_reversed)
+        media = sorted(media, key=lambda x: x.text or "", reverse=is_reversed)
     elif media_sort == "filename":
         media = sorted(media, key=lambda x: x.filename, reverse=is_reversed)
     return media
@@ -386,14 +434,17 @@ def media_id_filter(media):
     return list(filter(lambda x: str(x.id) in wanted, media))
 
 
-def post_id_filter(media):
-    if not bool(settings.get_settings().post_id):
-        return media
-    wanted = set([str(x) for x in settings.get_settings().post_id])
-    return list(filter(lambda x: str(x.post_id) in wanted, media))
+def post_id_filter(items, attr="post_id"):
+    selected = getattr(settings.get_settings(), "post_id", None)
+    if not selected:
+        return items
+    wanted = {str(post_id) for post_id in selected}
+    return [item for item in items if str(getattr(item, attr)) in wanted]
 
 
-# post filters
+def selected_posts(posts):
+    """Apply post limits even when the area returned an unfiltered page."""
+    return posts_date_filter(post_id_filter(posts, attr="id"))
 
 
 def posts_date_filter(media):
