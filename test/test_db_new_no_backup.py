@@ -183,3 +183,95 @@ def test_existing_database_still_gets_the_periodic_backup(model_db):
     call(operations.table_init_create, model_id=MODEL_ID, username=USERNAME)
 
     assert backups(model_db) == ["user_data_copy_1.db"]
+
+
+def test_backup_and_restore_include_committed_wal_changes(model_db):
+    import sqlite3
+    from contextlib import closing
+
+    from ofscraper.db import backup
+
+    older_layout(model_db)
+    with closing(sqlite3.connect(model_db)) as writer:
+        assert writer.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        writer.execute("CREATE TABLE markers (n INTEGER)")
+        writer.execute("INSERT INTO markers VALUES (1)")
+        writer.commit()
+        transition_copy = backup.create_backup_transition(MODEL_ID, USERNAME)
+        periodic_copy = backup.create_backup(MODEL_ID, USERNAME, backup="periodic.db")
+        for path in transition_copy, periodic_copy:
+            with closing(sqlite3.connect(path)) as reader:
+                assert reader.execute("SELECT n FROM markers").fetchall() == [(1,)]
+
+        writer.execute("INSERT INTO markers VALUES (2)")
+        writer.commit()
+        backup.restore_backup_transition(transition_copy, MODEL_ID, USERNAME)
+        assert writer.execute("SELECT n FROM markers").fetchall() == [(1,)]
+
+
+def test_backup_failure_preserves_previous_copy(model_db):
+    import sqlite3
+
+    from ofscraper.db import backup
+
+    older_layout(model_db)
+    copy = backup.create_backup(MODEL_ID, USERNAME, backup="previous.db")
+    original = copy.read_bytes()
+    model_db.write_bytes(b"invalid database")
+
+    with pytest.raises(sqlite3.DatabaseError):
+        backup.create_backup(MODEL_ID, USERNAME, backup=copy.name)
+    assert copy.read_bytes() == original
+    assert backups(model_db) == [copy.name]
+
+
+def test_backup_copies_wait_for_a_busy_database(model_db, monkeypatch):
+    import sqlite3
+
+    from ofscraper.db import backup
+
+    older_layout(model_db)
+    timeouts = []
+    real = sqlite3.connect
+
+    def connect(*args, **kwargs):
+        timeouts.append(kwargs.get("timeout"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(backup.sqlite3, "connect", connect)
+    backup.create_backup(MODEL_ID, USERNAME, backup="busy.db")
+    # both ends of the copy wait as long as other database work does
+    wait = backup.of_env.getattr("DATABASE_TIMEOUT")
+    assert timeouts[:2] == [wait, wait]
+
+
+def test_a_damaged_database_keeps_its_last_periodic_backup_and_the_run_goes_on(model_db, caplog):
+    import sqlite3
+    from contextlib import closing
+
+    from ofscraper.db import backup
+
+    older_layout(model_db)
+    copy = backup.create_backup(MODEL_ID, USERNAME)
+    original = copy.read_bytes()
+    with closing(sqlite3.connect(model_db)) as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        size = conn.execute("PRAGMA page_size").fetchone()[0]
+        page = conn.execute("SELECT rootpage FROM sqlite_master WHERE name='labels'").fetchone()[0]
+    # one unreadable table; the others still work
+    damaged = bytearray(model_db.read_bytes())
+    damaged[(page - 1) * size : (page - 1) * size + 200] = b"\xff" * 200
+    model_db.write_bytes(damaged)
+
+    key = f"{USERNAME}_{MODEL_ID}_db_backup"
+    cache.set(key, 1)
+    with caplog.at_level("WARNING", logger="shared"):
+        assert backup.create_backup(MODEL_ID, USERNAME) is None
+    assert str(model_db) in caplog.text
+    assert copy.read_bytes() == original
+    assert backups(model_db) == [copy.name]
+    # not counted as made: the next run tries again
+    assert cache.get(key) == 1
+    # the copy made before an upgrade must still be a good one
+    with pytest.raises(sqlite3.DatabaseError):
+        backup.create_backup(MODEL_ID, USERNAME, backup="old_schema.db")

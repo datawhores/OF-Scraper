@@ -15,6 +15,7 @@ import contextlib
 import logging
 import pathlib
 import sqlite3
+import tempfile
 
 import arrow
 
@@ -23,7 +24,6 @@ import ofscraper.db.operations_.wrapper as wrapper
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.db.difference import get_group_difference
-from ofscraper.utils.paths.manage import copy_path
 
 log = logging.getLogger("shared")
 
@@ -32,7 +32,7 @@ def restore_backup_transition(backup, model_id, username, db_path=None, **kwargs
     database = db_path or placeholder.databasePlaceholder().databasePathHelper(
         model_id, username
     )
-    copy_path(backup, database)
+    _copy_database(backup, database)
     log.debug(f"restored {database} from {backup}")
 
 
@@ -52,24 +52,43 @@ def create_backup_transition(model_id=None, username=None, db_path=None, **kwarg
             model_id, username, backup=backup_name, db_path=db_path
         )
         log.info(f"transition backup created at {new_backup_path}")
-        check_backup(model_id, username, new_backup_path, db_path=db_path)
         return new_backup_path
 
 
-def check_backup(model_id, username, new_path, db_path=None, **kwargs):
-    if not new_path.absolute().exists():
-        raise Exception("Backup db was not created")
-    elif (
-        new_path.absolute().stat().st_size
-        != (
-            db_path
-            or placeholder.databasePlaceholder().databasePathHelper(model_id, username)
+def _copy_database(source, destination):
+    """Copy committed pages through SQLite so an open WAL is included."""
+    uri = wrapper._read_only_uri(pathlib.Path(source).resolve())
+    # wait for a busy database as other database work does
+    wait = of_env.getattr("DATABASE_TIMEOUT")
+    with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=wait)) as reader:
+        with contextlib.closing(sqlite3.connect(destination, timeout=wait)) as writer:
+            reader.backup(writer)
+
+
+def _snapshot(database, destination):
+    """Keep the previous backup until the replacement passes SQLite's checks."""
+    with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+        staged = pathlib.Path(staging) / "snapshot.db"
+        _copy_database(database, staged)
+        with contextlib.closing(sqlite3.connect(staged)) as conn:
+            # The backup must be readable as a single file.
+            conn.execute("PRAGMA journal_mode=DELETE")
+            if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                raise sqlite3.DatabaseError("SQLite backup failed its integrity check")
+        staged.replace(destination)
+
+
+def _periodic_snapshot(database, destination):
+    """A routine copy. One that can't be made doesn't stop the run: the
+    earlier backup stays, and the next run tries again."""
+    try:
+        _snapshot(database, destination)
+    except sqlite3.Error as E:
+        log.warning(
+            f"Couldn't back up {database}, so its earlier backup (if any) is kept: {E}"
         )
-        .absolute()
-        .stat()
-        .st_size
-    ):
-        raise Exception("backup db file should be the same size")
+        return False
+    return True
 
 
 def media_labelled_in_backups(database_path, label):
@@ -119,13 +138,14 @@ def create_backup(model_id, username, backup=None, db_path=None, **kwargs):
     if backup:
         database_copy = database_path.parent / "backup" / f"{backup}"
         database_copy.parent.mkdir(parents=True, exist_ok=True)
-        copy_path(database_path, database_copy)
+        _snapshot(database_path, database_copy)
     elif now - last > of_env.getattr("DBINTERVAL") and database_path.exists():
         database_copy = placeholder.databasePlaceholder().databasePathCopyHelper(
             model_id, username
         )
         database_copy.parent.mkdir(parents=True, exist_ok=True)
-        copy_path(database_path, database_copy)
+        if not _periodic_snapshot(database_path, database_copy):
+            return None
         cache.set(f"{username}_{model_id}_db_backup", now)
     elif (
         not pathlib.Path(database_path.parent / "backup").exists()
@@ -135,7 +155,8 @@ def create_backup(model_id, username, backup=None, db_path=None, **kwargs):
             model_id, username
         )
         database_copy.parent.mkdir(parents=True, exist_ok=True)
-        copy_path(database_path, database_copy)
+        if not _periodic_snapshot(database_path, database_copy):
+            return None
         cache.set(f"{username}_{model_id}_db_backup", now)
 
     return database_copy
