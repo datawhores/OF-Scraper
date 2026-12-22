@@ -287,3 +287,21 @@ def test_open_search_bar_does_not_block_table_or_toolbar(monkeypatch):
         assert app._search_query == "alice"
 
     _run_app(monkeypatch, body)
+
+
+def test_live_slots_need_an_active_watcher(monkeypatch):
+    async def steps(app, pilot):
+        assert app._watcher is None
+        before = app._max_concurrent
+        app.action_slots_up()
+        assert app._max_concurrent == before
+        app._watcher = object()
+        app._watcher_loop = asyncio.new_event_loop()
+        app._watcher_loop.close()
+        app.action_slots_up()
+        assert app._max_concurrent == before
+        following = app._include_following
+        app.action_toggle_following()
+        assert app._include_following == following
+
+    _run_app(monkeypatch, steps)
