@@ -43,3 +43,20 @@ async def sort_list(c) -> list:
         log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E
+
+
+def why_it_failed(error) -> str:
+    """Why a request for subscriptions or a creator failed, and what to check."""
+    # imported here: init's own imports lead back to this package
+    from ofscraper.data.api.init import unavailable_message
+
+    # a failure to connect says nothing about the login
+    why = unavailable_message(error)
+    if why:
+        return why
+    status = getattr(error, "status", None)
+    reason = f"HTTP {status}" if status else str(error) or type(error).__name__
+    return (
+        f"The request failed ({reason}). Try again, and if it keeps happening,"
+        " check that the login in auth.json is still valid"
+    )

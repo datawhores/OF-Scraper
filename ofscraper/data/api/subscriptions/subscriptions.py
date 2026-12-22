@@ -54,17 +54,17 @@ async def get_all_activive_subscriptions(subscribe_count):
         sem_count=of_env.getattr("SUBSCRIPTION_SEMS"),
     ) as c:
         # Pass the generator function as a list to the orchestrator
-        return await process_task([scrape_subscriptions_active(c)])
+        return await process_task([scrape_subscriptions_active(c, strict=True)], "active")
 
 
 async def get_all_expired_subscriptions(subscribe_count):
     async with manager.Manager.session.aget_subscription_session(
         sem_count=of_env.getattr("SUBSCRIPTION_SEMS"),
     ) as c:
-        return await process_task([scrape_subscriptions_disabled(c)])
+        return await process_task([scrape_subscriptions_disabled(c, strict=True)], "expired")
 
 
-async def _subscription_helper(c, list_keys, scrape_fn, *, strict=False):
+async def _subscription_helper(c, list_keys, scrape_fn, account, *, strict=False):
     reserved = [
         of_env.getattr("OFSCRAPER_RESERVED_LIST"),
         of_env.getattr("OFSCRAPER_RESERVED_LIST_ALT"),
@@ -78,7 +78,7 @@ async def _subscription_helper(c, list_keys, scrape_fn, *, strict=False):
         x not in user_list for x in scoped
     ):
         return []
-    return await process_task([scrape_fn(c, strict=strict)], strict=strict)
+    return await process_task([scrape_fn(c, strict=True)], account, strict=strict)
 
 
 async def activeHelper(subscribe_count, c, *, strict=False):
@@ -86,6 +86,7 @@ async def activeHelper(subscribe_count, c, *, strict=False):
         c,
         ("OFSCRAPER_ACTIVE_LIST", "OFSCRAPER_ACTIVE_LIST_ALT"),
         scrape_subscriptions_active,
+        "active",
         strict=strict,
     )
 
@@ -95,14 +96,25 @@ async def expiredHelper(subscribe_count, c, *, strict=False):
         c,
         ("OFSCRAPER_EXPIRED_LIST", "OFSCRAPER_EXPIRED_LIST_ALT"),
         scrape_subscriptions_disabled,
+        "expired",
         strict=strict,
     )
 
 
-async def process_task(generators, *, strict=False):
+def _warn_not_loaded(account, found, error):
+    what = (
+        f"The list of {account} subscriptions is incomplete: loading stopped after {found} creators"
+        if found
+        else f"Your {account} subscriptions couldn't be loaded"
+    )
+    log.warning(f"{what}. {common.why_it_failed(error)}")
+
+
+async def process_task(generators, account, *, strict=False):
     """Keep the first record for each creator.
 
-    In strict mode, raise page errors. Otherwise keep the records already received.
+    In strict mode, raise page errors. Otherwise keep the records already received
+    and warn that the account's ("active" or "expired") list isn't complete.
     """
     output = []
     seen = set()
@@ -116,7 +128,7 @@ async def process_task(generators, *, strict=False):
         except Exception as E:
             if strict:
                 raise
-            log.debug("Failed in subscription processing loop")
+            _warn_not_loaded(account, len(output), E)
             log.traceback_(E)
             log.traceback_(traceback.format_exc())
             continue

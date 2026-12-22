@@ -93,6 +93,16 @@ class _Response(refusing.Response):
         return self
 
 
+def _failure(error) -> str:
+    """Why a request failed, short enough for its log line."""
+    try:
+        text = " ".join(hide_links(error).split())[:200]
+    except AttributeError:
+        # aiohttp's error reads its request, which can be missing
+        text = ""
+    return f"{type(error).__name__}: {text}" if text else type(error).__name__
+
+
 def _run_login_guard(request):
     """httpx request event hook: runs before the first request and each redirect."""
     guard = request.extensions.get(LOGIN_GUARD)
@@ -961,7 +971,7 @@ class sessionManager:
             reraise=True,
             before_sleep=lambda retry_state: (
                 self._log.debug(
-                    f"Request failed for {hide_link(url)}. Retrying in {retry_state.next_action.sleep:.2f}s (Attempt {retry_state.attempt_number + 1})"
+                    f"Request failed for {hide_link(url)} ({_failure(retry_state.outcome.exception())}). Retrying in {retry_state.next_action.sleep:.2f}s (Attempt {retry_state.attempt_number + 1})"
                 )
             ),
         ):

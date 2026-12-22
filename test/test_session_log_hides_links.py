@@ -9,6 +9,7 @@ log filter didn't match: it only knew &Policy=.
 """
 
 import asyncio
+import re
 import logging
 from types import SimpleNamespace
 
@@ -69,6 +70,9 @@ def test_session_failed_and_retry_lines_hide_the_query(server, use_async, separa
     text = "\n".join(log.lines)
     assert "failed:" in text
     assert ("Request failed for" if use_async else "attempt: 2") in text
+    if use_async:
+        # each failed try says why, not only the last one
+        assert re.search(r"Request failed for \S+ \(\w+Error: ", text)
     _assert_hidden(text)
 
 

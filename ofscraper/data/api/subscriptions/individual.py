@@ -16,6 +16,7 @@ import logging
 import traceback
 
 import ofscraper.data.api.profile as profile
+import ofscraper.data.api.subscriptions.common as common
 import ofscraper.managers.manager as manager
 import ofscraper.utils.live.updater as progress_utils
 import ofscraper.utils.of_env.of_env as of_env
@@ -36,7 +37,14 @@ async def get_subscription(accounts=None):
     async with manager.Manager.session.aget_subscription_session(
         sem_count=of_env.getattr("SUBSCRIPTION_SEMS"),
     ) as c:
-        out = await get_subscription_helper(c, accounts)
+        # each failure is said once here; the live watcher asks again every check
+        out = await get_subscription_helper(
+            c,
+            accounts,
+            on_error=lambda account, error: log.warning(
+                f"{account} couldn't be looked up. {common.why_it_failed(error)}"
+            ),
+        )
     progress_utils.userlist.remove_overall_task(task1)
     outdict = {}
     for ele in filter(
@@ -51,7 +59,7 @@ async def get_subscription(accounts=None):
     return list(outdict.values())
 
 
-async def get_subscription_helper(c, accounts):
+async def get_subscription_helper(c, accounts, on_error=None):
     output = []
     queue = asyncio.Queue()
 
@@ -65,6 +73,8 @@ async def get_subscription_helper(c, accounts):
                 # matches the name it was looked up with too (#662)
                 await queue.put({**result, "looked_up_as": [account]})
         except Exception as E:
+            if on_error:
+                on_error(account, E)
             log.traceback_(E)
             log.traceback_(traceback.format_exc())
         finally:
