@@ -1,26 +1,8 @@
 import datetime
-import time
 from collections import defaultdict
 
 from ofscraper.db.operations_.media import get_media_ids_downloaded_model_sync
-
-
-def _to_seconds(duration) -> float:
-    if duration in (None, "", "N/A", "N\\A"):
-        return 0.0
-    if isinstance(duration, (int, float)):
-        return float(duration)
-    try:
-        parts = str(duration).split(":")
-        t = time.strptime(":".join(parts[-3:]), "%H:%M:%S")
-        sec = datetime.timedelta(
-            hours=t.tm_hour, minutes=t.tm_min, seconds=t.tm_sec
-        ).total_seconds()
-        if len(parts) > 3:
-            sec += int(parts[0]) * 3600
-        return float(sec)
-    except Exception:
-        return 0.0
+from ofscraper.utils.dates import duration_seconds as _to_seconds
 
 
 def _fmt_duration(seconds: float) -> str:
