@@ -914,7 +914,7 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
     from ofscraper.managers.model import ModelManager
     from ofscraper.managers.sessionmanager.sessionmanager import HEADERS
     from ofscraper.sites.fansly import auth as fansly_auth
-    from ofscraper.sites.fansly import live_api, live_chat
+    from ofscraper.sites.fansly import live_api, live_chat, live_socket
 
     opts = options()
     # Fansly lists aren't read: --user-list / --black-list choose nobody here
@@ -990,4 +990,17 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
             extra_usernames=init_names,
             excluded_usernames=opts["excluded"],
         )
-        await watcher.run(stop)
+        events = None
+        if watch and auth.get("authorization_token"):
+            # Fansly's own live events make the watcher check at once; the timed checks carry on
+            events = asyncio.create_task(live_socket.listen(
+                live_chat.aiohttp_connect(auth.get("user_agent"), proxy, url=live_socket.WS_URL),
+                auth.get("authorization_token"),
+                watcher.request_poll,
+            ))
+        try:
+            await watcher.run(stop)
+        finally:
+            if events is not None:
+                events.cancel()
+                await asyncio.gather(events, return_exceptions=True)

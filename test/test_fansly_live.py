@@ -25,7 +25,10 @@ import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.settings as settings
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
 from ofscraper.sites.fansly import auth as fansly_auth
-from ofscraper.sites.fansly import live, live_api, live_chat
+from ofscraper.sites.fansly import live, live_api, live_chat, live_socket
+
+# conftest swaps the socket listener for an idle one; the test that needs it puts this back
+REAL_LISTEN = live_socket.listen
 
 TOKEN = "a" * 60
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Gecko/20100101 Firefox/140.0"
@@ -2451,3 +2454,57 @@ def test_adding_a_backed_off_name_again_looks_it_up_at_once(monkeypatch, fansly_
 
     # added during poll 4: looked up on the next poll, not left until the 10th
     assert 5 in lookups
+
+
+def test_a_fansly_stream_event_makes_the_watcher_check_at_once(monkeypatch, fansly_settings):
+    fansly_settings(live_watch=True, usernames=None)
+    monkeypatch.setattr(live_socket, "listen", REAL_LISTEN)
+    stream_event = json.dumps({"t": 10000, "d": json.dumps({"serviceId": 45, "event": json.dumps({"type": 10})})})
+    opened = []
+
+    class Socket:
+        def __init__(self):
+            self.frames = [stream_event]
+
+        async def send(self, frame):
+            opened.append(frame)
+
+        async def recv(self):
+            if self.frames:
+                await asyncio.sleep(0.2)  # after the first timed check
+                return self.frames.pop()
+            await asyncio.sleep(3600)
+
+        async def close(self):
+            pass
+
+    def connector(user_agent, proxy=None, url=None):
+        assert url == live_socket.WS_URL and user_agent == UA
+
+        async def connect():
+            return Socket()
+
+        return connect
+
+    monkeypatch.setattr(live_chat, "aiohttp_connect", connector)
+    polls = 0
+    stop = asyncio.Event()
+
+    def online(url):
+        nonlocal polls
+        polls += 1
+        if polls >= 2:
+            stop.set()
+        return online_response()
+
+    install_session(monkeypatch, FakeClient({live_api.ONLINE_URL: online}))
+
+    class Hourly(live.LiveWatcher):
+        def __init__(self, fetch_online, record, **kwargs):
+            super().__init__(fetch_online, record, max_concurrent=1, interval=3600, jitter=0, once=False)
+
+    monkeypatch.setattr(live, "LiveWatcher", Hourly)
+    asyncio.run(asyncio.wait_for(live.run(watch=True, stop=stop), timeout=5))
+    # the second check came from the event: the timer would wait an hour
+    assert polls == 2
+    assert opened == [live_chat.auth_frame(TOKEN)]

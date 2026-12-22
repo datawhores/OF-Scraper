@@ -74,6 +74,22 @@ def _restore_subcommands():
 
 
 @pytest.fixture(autouse=True)
+def _no_fansly_live_socket(request, monkeypatch):
+    # Fansly --live-watch opens Fansly's real event socket; a watch-mode test
+    # would reach it. Only the socket's own tests, with a fake socket, run it.
+    if request.module.__name__.rsplit(".", 1)[-1] == "test_fansly_live_socket":
+        yield
+        return
+    from ofscraper.sites.fansly import live_socket
+
+    async def idle(*args, **kwargs):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(live_socket, "listen", idle)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_onlyfans_socket(request, monkeypatch):
     # OnlyFans --live-watch opens the site's real socket; a watch-mode test
     # would reach it. Only the socket's own tests, with a local server, run it.
