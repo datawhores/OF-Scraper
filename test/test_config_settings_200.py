@@ -242,3 +242,28 @@ def test_every_accepted_dynamic_alias_picks_its_rule(monkeypatch):
         monkeypatch.setattr(request, "last_check", None)
         picked[alias] = request.get_request_auth()
     assert picked == {alias: rules.get(alias) for alias in picked}
+
+
+def test_one_config_snapshot_per_refresh(monkeypatch):
+    import ofscraper.utils.settings as settings
+
+    events = []
+
+    def read():
+        events.append("read")
+        return {"download_options": {"max_post_count": len(events)}}
+
+    monkeypatch.setattr(config_file, "open_config", read)
+    monkeypatch.setattr(settings, "load_env_files", lambda files: events.append("env"))
+    monkeypatch.setattr(settings, "settings", {})
+    args = settings.get_args(copy=True)
+    args.max_count = args.env_files = None
+    monkeypatch.setattr(settings.read_args, "retriveArgs", lambda: args)
+    # One read picks the env files. The merge reads again after they load,
+    # because they can change which config file is used.
+    assert settings.setup_settings().max_post_count == 3
+    assert events == ["read", "env", "read"]
+    assert settings.setup_settings().max_post_count == 6
+    assert events.count("read") == 4
+    assert data.get_max_post_count(config={"max_post_count": 5}) == 5
+    assert data.get_max_post_count() == 7
