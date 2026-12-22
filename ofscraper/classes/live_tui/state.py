@@ -555,10 +555,11 @@ class LiveStore:
         entry.reason = reason
         return True
 
+    def stoppable_entries(self) -> list[StreamRowState]:
+        return [e for e in self.streams.values() if e.status in STOPPABLE_STATUSES]
+
     def stop_all(self) -> list[StreamRowState]:
-        active_entries = [
-            e for e in self.streams.values() if e.status in STOPPABLE_STATUSES
-        ]
+        active_entries = self.stoppable_entries()
         for entry in active_entries:
             self.mark_stopped(
                 entry,
