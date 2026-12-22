@@ -93,18 +93,19 @@ def usernames(root):
     """{username: {ids}} from every users.db"""
     found = defaultdict(set)
     for path in sorted(root.rglob("users.db")):
-        with closing(_read_only(path)) as conn:
+        # one that can't be read leaves its creators without an id, which `sources` reports
+        with contextlib.suppress(sqlite3.Error), closing(_read_only(path)) as conn:
             for row in _rows(conn, "users"):
                 if row.get("username") and _id(row.get("user_id")):
                     found[str(row["username"]).lower()].add(_id(row["user_id"]))
     return found
 
 
-def sources(root, given):
-    """({id: [(username, database)]}, [skipped]) for OF-DL's creators."""
-    known = usernames(root)
+def sources(folder, given):
+    """({id: [(username, database)]}, [skipped]) for OF-DL's creators in `folder`."""
+    known = usernames(ofdl_root(folder))
     found, skipped = defaultdict(list), []
-    for path in sorted(root.rglob(f"Metadata/{DATABASE}")):
+    for path in sorted(folder.rglob(f"Metadata/{DATABASE}")):
         name = path.parent.parent.name
         ids = {given[name.lower()]} if name.lower() in given else None
         try:

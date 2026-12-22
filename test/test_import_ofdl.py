@@ -338,3 +338,21 @@ def test_the_command_reports_as_json(ofdl, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["applied"] is False
     assert tool.main([str(ofdl.data), "--data-dir", str(ofdl.data)]) == 1
     assert "No OF-DL databases" in capsys.readouterr().err
+
+
+def test_one_creators_folder_is_enough(ofdl):
+    """users.db, which has their id, is in the folder OF-DL ran in."""
+    ofdl.users(alice=ALICE)
+    ofdl.media("alice", 1)
+    ofdl.media("bob", 2)
+    folder = ofdl.db("alice").parent.parent
+    report = tool.run(folder, ofdl.data)
+    assert [c["usernames"] for c in report["creators"]] == [["alice"]] and report["skipped"] == []
+
+
+def test_a_damaged_users_db_doesnt_stop_the_import(ofdl):
+    ofdl.users(alice=ALICE)
+    users = next(ofdl.root.rglob("users.db"))
+    users.write_bytes(b"not a database, and longer than a header would be " * 40)
+    ofdl.media("alice", 1)
+    assert ofdl.run(given={"alice": ALICE})["creators"][0]["marked_downloaded"] == 1
