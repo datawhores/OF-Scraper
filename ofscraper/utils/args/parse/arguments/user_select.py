@@ -40,7 +40,7 @@ user_list_option = click.option(
     "--userlists",
     "--user-lists",
     "userlist",
-    help="Filter by userlist. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OF",
+    help="Filter by userlist. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OnlyFans or Fansly (on Fansly, a list is matched by its name, case ignored)",
     default=None,
     multiple=True,
     callback=lambda ctx, param, value: list(
@@ -65,7 +65,7 @@ black_list_option = click.option(
     "--blacklists",
     "--black-list",
     "blacklist",
-    help="Remove all users from selected list. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OF",
+    help="Remove all users from selected list. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OnlyFans or Fansly (on Fansly, a list is matched by its name, case ignored)",
     default=None,
     multiple=True,
     callback=lambda ctx, param, value: list(

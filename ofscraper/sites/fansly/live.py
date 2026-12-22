@@ -655,6 +655,9 @@ class _LiveTargets:
         self.allowed = {}
         self.following_ids = None
         self.following_targets = None
+        # the creators Fansly lists choose (ids to keep, ids to leave out), kept once read, as -u
+        # names are. Until they can be read a check fails, so nobody on a --black-list is recorded
+        self.list_ids = None
 
     def _begin_poll(self, watcher):
         self.poll += 1
@@ -770,7 +773,8 @@ class _LiveTargets:
                 selected.setdefault(target["accountId"], target)
         return [
             t for t in selected.values()
-            if not matches_account(t["username"], t["accountId"], skip)
+            if t["accountId"] not in self.list_ids[1]
+            and not matches_account(t["username"], t["accountId"], skip)
         ]
 
     async def _streams_for_targets(self, targets):
@@ -844,6 +848,23 @@ class _LiveTargets:
             warn_streak(self.streaks, "fallback", f"Fansly: checking extra creators failed: {e}")
         return monitored
 
+    async def _read_lists(self):
+        from ofscraper.sites.fansly import scrape
+
+        if self.list_ids is None:
+            try:
+                self.list_ids = await scrape.list_scope(self.client)
+            except Exception as e:
+                raise RuntimeError(f"couldn't read the lists --user-list and --black-list name: {e}") from e
+
+    def _in_lists(self, account_id, followed):
+        """Whether the lists let this creator be recorded. A --user-list list narrows
+        the followed creators; -u names are recorded anyway."""
+        keep, leave_out = self.list_ids
+        return str(account_id) not in leave_out and (
+            keep is None or not followed or str(account_id) in keep
+        )
+
     async def _select(self, following, names, active, excluded):
         from ofscraper.sites.fansly import live_api
 
@@ -852,6 +873,7 @@ class _LiveTargets:
             self._emit_lookup_backoffs(())
             return []
 
+        await self._read_lists()
         skip = username_keys(excluded)
         mode = self.opts["username_search"]
         if not following and mode == "individual":
@@ -879,7 +901,9 @@ class _LiveTargets:
             if missing:
                 monitored = await self._check_extra(missing, skip, selected)
         selected = select_streams(await self._filter_online(selected), active, excluded)
+        selected = [s for s in selected if self._in_lists(s["accountId"], following)]
         watchlist = await self._following_targets() if following and self.opts["tui"] else []
+        watchlist = [t for t in watchlist if self._in_lists(t["accountId"], True)]
         runtime.emit_targets("fansly", watchlist, monitored, selected, excluded=excluded)
         self._emit_lookup_backoffs(missing)
         return selected
@@ -917,10 +941,8 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
     from ofscraper.sites.fansly import live_api, live_chat
 
     opts = options()
-    # Fansly lists aren't read: --user-list / --black-list choose nobody here
+    # --user-list / --black-list are Fansly lists, read once below (list_scope), not model filters
     opts["has_filters"] = ModelManager.has_active_filters(lists=False)
-    if ModelManager.has_list_filters():
-        log.warning("--user-list and --black-list don't apply to Fansly livestreams; creators on those lists are still recorded")
     auth = fansly_auth.read_auth()
     save_location = common_paths.get_save_location()
     ffmpeg = ffmpeg_finder.get_ffmpeg()
