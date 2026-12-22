@@ -73,19 +73,19 @@ def funct(prompt_):
     forbidden_characters: remove the characters a file name can't hold, or replace them with look-alikes
     date: date format for placeholders
     text_type_default: toggle for word count type
-    trunication_default: toggle for trunicating filenames
+    truncation_default controls whether long filenames are shortened.
+    filename_collision controls how to handle an existing name.
+    Live path overrides are saved under live_options. Blank values use the live defaults.
+    Edit per-media path overrides in type_options in config.json.
     -----------------------------------
     [Download Options]
-    file_size_max: max size allowed for download
-    file_size_min: min size required for download
-    length_min: min length of media, only applies to videos
-    length_max: max length of media, only applies to videos
-    filter: which media types to download
+    Video duration limits are stored in content_filter_options.length_min and length_max.
+    max_post_count limits the number of media items per creator.
     auto_resume: toggle for resuming downloads
     verify_all_integrity: checks video integrity for all downloads, protected are always checked
     photo_preview_fallback: saves a photo's preview when its full-size file is empty
     nfo: writes an .nfo file next to each downloaded video, for Jellyfin, Kodi and Emby
-    system_free_min: stops downloads when bypass
+    system_free_min stops downloads when free space is too low.
     -----------------------------------
     [Binary Options]
     ffmeg: path to ffmpeg binary
@@ -120,6 +120,8 @@ def funct(prompt_):
     -----------------------------------
     [Content Filter Options]
     block_ads: use common key words to block ads
+    File size limits are stored in content_filter_options.
+    The media type selection is stored in download_options.filter.
     --------------------------------------------------
     [Advanced Options]
     code-execution: allow eval on custom_val
@@ -239,12 +241,30 @@ def download_config():
                 "default": data.get_nfo(),
                 "choices": [Choice(True, "Yes"), Choice(False, "No")],
             },
+            {
+                "type": "number",
+                "name": "max_post_count",
+                "message": "Maximum media items per creator (0 for no limit)",
+                "option_instruction": "Keep the newest items after filtering.",
+                "default": max(0, data.get_max_post_count()),
+                "min_allowed": 0,
+                "validate": EmptyInputValidator(),
+            },
         ],
         altx=funct,
         more_instruction=prompt_strings.CONFIG_MENU,
     )
     out.update(answer)
     return _apply_config_updates(out)
+
+
+def _live_fields():
+    """The live_options asked for: (key, label, current value)."""
+    return (
+        ("save_location", "root folder", data.get_live_save_location()),
+        ("dir_format", "folder format", data.get_live_dirformat()),
+        ("file_format", "filename format", data.get_live_fileformat()),
+    )
 
 
 def _is_valid_save_location(text):
@@ -254,7 +274,6 @@ def _is_valid_save_location(text):
 
 
 def file_config():
-    out = {}
     answer = promptClasses.batchConverter(
         *[
             {
@@ -332,12 +351,33 @@ def file_config():
                 ],
                 "option_instruction": "Truncation is based on operating system",
             },
+            {
+                "type": "list",
+                "name": "filename_collision",
+                "message": "If a different file already has this name",
+                "default": str(data.get_filename_collision()).lower(),
+                "choices": [
+                    Choice("media_id", "Keep both using a unique name"),
+                    Choice("overwrite", "Keep the larger file"),
+                ],
+            },
+            *[
+                {
+                    "type": "input",
+                    "name": f"live_{key}",
+                    "message": f"Live recording {label} (blank for default)",
+                    "default": default,
+                }
+                for key, label, default in _live_fields()
+            ],
         ],
         altx=funct,
         more_instruction=prompt_strings.CONFIG_MENU,
     )
-    out.update(answer)
-    return _apply_config_updates(out)
+    answer["live_options"] = {
+        key: answer.pop(f"live_{key}") for key, _label, _default in _live_fields()
+    }
+    return _apply_config_updates(answer)
 
 
 def binary_config():
