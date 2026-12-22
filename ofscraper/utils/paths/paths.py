@@ -3,6 +3,7 @@ import pathlib
 import platform
 import re
 import shutil
+import tempfile
 
 import ofscraper.utils.config.data as data
 import ofscraper.utils.console as console_
@@ -26,18 +27,35 @@ def temp_cleanup():
     if not of_env.getattr("BATCH_TEMPFILE_CLEANUP"):
         return
     if not settings.get_settings().auto_resume:
-        log.info("Cleaning up temp files\n\n")
         root = data.get_TempDir()
-        if not root:
+        if not root or not str(root).strip():
             return
-        root = common_paths.expand_config_path(root)
-        for folder in pathlib.Path(root).glob("**/.*.part.segments"):
+        try:
+            root = pathlib.Path(common_paths.expand_config_path(root))
+            # Windows can collapse "missing/.." before strict resolution.
+            if ".." in root.parts:
+                return
+            root = root.resolve(strict=True)
+            protected = (
+                pathlib.Path.cwd().resolve(),
+                pathlib.Path.home().resolve(),
+                pathlib.Path(tempfile.gettempdir()).resolve(),
+            )
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return
+        if not root.is_dir() or root == root.parent:
+            return
+        if any(path.is_relative_to(root) for path in protected):
+            return
+        # logged only once the folder is known to be safe to clean
+        log.info("Cleaning up temp files\n\n")
+        for folder in root.glob("**/.*.part.segments"):
             if folder.is_dir():
                 shutil.rmtree(folder, ignore_errors=True)
         for file in filter(
             lambda x: x.is_file()
             and re.search(r"\.part$|^temp_", x.name) is not None,
-            pathlib.Path(root).glob("**/*"),
+            root.glob("**/*"),
         ):
             file.unlink(missing_ok=True)
 
