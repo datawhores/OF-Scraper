@@ -1,1 +1,4 @@
 .git_archival.json  export-subst
+# the image runs these, and Linux does not start a script with Windows line endings
+*.sh text eol=lf
+Dockerfile text eol=lf
