@@ -789,3 +789,51 @@ def test_fansly_skip_purchased_every_copy_gets_a_row(harness, settings_stub):
     harness.run()
     assert got == [(101, 1)]
     assert sorted(saved) == [(101, 1), (101, 2)]
+
+
+def test_check_keeps_recorded_path_after_template_change(env, monkeypatch):
+    items = first_post_saved(env)
+    before = rows(env)
+    env.stub.metadata = "check"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[0], USERNAME, MODEL_ID, FakePlaceholder(env.out / "new.jpg"),
+    ))
+    assert rows(env) == before
+
+
+def test_check_refreshes_api_fields_off_the_event_loop(env, monkeypatch):
+    import threading
+
+    items = first_post_saved(env)
+    env.stub.metadata = "check"
+    env.stub.hash = False
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    threads = []
+    real = metadata_manager.update_media_table_via_api_batch
+
+    def record(*args, **kwargs):
+        threads.append(threading.current_thread())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(metadata_manager, "update_media_table_via_api_batch", record)
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[0], USERNAME, MODEL_ID, FakePlaceholder(env.out / "new.jpg"),
+    ))
+    assert threads and threads[0] is not threading.main_thread()
+
+
+def test_check_does_not_backfill_a_missing_hash(env, monkeypatch):
+    # check mode only refreshes API fields; file fields belong to update
+    items = first_post_saved(env)
+    env.stub.metadata = "check"
+    env.stub.hash = True
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("shared"))
+    asyncio.run(metadata_manager.MetaDataManager()._change_metadata(
+        None, items[0], USERNAME, MODEL_ID, FakePlaceholder(env.out / "caption.jpg"),
+    ))
+    with contextlib.closing(sqlite3.connect(env.db)) as conn:
+        assert conn.execute(
+            "SELECT hash FROM medias WHERE post_id=1"
+        ).fetchone() == (None,)
