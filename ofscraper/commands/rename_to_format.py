@@ -43,7 +43,6 @@ import logging
 import os
 import re
 import sqlite3
-import stat
 import sys
 import unicodedata
 import uuid
@@ -563,10 +562,7 @@ def _same_file(old, new):
 
 
 def _is_file(path):
-    try:
-        return stat.S_ISREG(os.stat(path).st_mode)
-    except OSError:
-        return False
+    return mover.is_regular_file(path)
 
 
 def _two_names(old, new, listdir=os.listdir):

@@ -611,3 +611,32 @@ def test_the_command_doesnt_load_the_scraper_or_the_driver(split):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.rstrip().endswith("\n[]") and json.loads(result.stdout.rsplit("\n", 2)[0])["moved"] == 4
+
+
+@pytest.mark.parametrize("at_destination", [False, True])
+def test_a_folder_is_never_moved_or_claimed_as_media(library, at_destination):
+    old = library.add(f"{OLD}/Posts/Images", on_disk=False, size=None)
+    folder = library.root / NEW / "Posts/Images" / old.name if at_destination else old
+    folder.mkdir(parents=True)
+    (folder / "notes.txt").write_text("untracked", encoding="utf-8")
+    before = library.everything()
+    for apply in (False, True):
+        result = tool.on_file(library.db, apply=apply)
+        assert result["left"] and not result["rows_changed"]
+        assert library.everything() == before
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
+def test_a_link_is_left_where_it_is(library, tmp_path):
+    old = library.add(f"{OLD}/Posts/Images", on_disk=False, size=None)
+    target = tmp_path / "elsewhere.jpg"
+    target.write_bytes(b"not the creator's")
+    old.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(target, old)
+    except OSError:
+        pytest.skip("this system doesn't allow symlinks")
+    before = library.everything()
+    result = tool.on_file(library.db, apply=True)
+    assert [entry["why"] for entry in result["left"]] == [tool.NOT_A_FILE]
+    assert library.everything() == before and os.path.islink(old)
