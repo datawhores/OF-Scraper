@@ -812,6 +812,61 @@ def test_fractional_lengths_above_maximum_are_excluded(table_env):
     _drive(rows, steps, post_rows=[], size=(250, 60))
 
 
+def test_disabled_cache_does_not_claim_columns_were_saved(table_env, monkeypatch):
+    # table_env stubs cache reads. The cache writer is real.
+    monkeypatch.setattr(table_app.settings, "get_settings", lambda: _Settings(cached_disabled=True))
+
+    async def steps(app, pilot):
+        notices = []
+        app.notify = lambda msg, **kwargs: notices.append(msg)
+        app._save_columns_as_default()
+        assert "Column visibility saved as default" not in notices
+
+    _drive([_row(1)], steps)
+
+
+@pytest.mark.parametrize("reset", [True, False])
+@pytest.mark.parametrize("failure", ["rejected", "exception"])
+def test_column_write_failures_keep_session_layout_and_warn(
+    table_env, monkeypatch, tmp_path, reset, failure
+):
+    from diskcache import Cache
+
+    writes = []
+
+    def fail_write(self, key, value):
+        writes.append(key)
+        if failure == "exception":
+            raise OSError("cache unavailable")
+        return False
+
+    # Exercise the real cache wrapper, including its return value.
+    with Cache(str(tmp_path / "cache")) as disk:
+        monkeypatch.setattr(columns.cache, "cache", disk)
+        monkeypatch.setattr(columns.cache.common_paths, "getcachepath", lambda: disk.directory)
+        monkeypatch.setattr(Cache, "set", fail_write)
+
+        async def steps(app, pilot):
+            notices = []
+            app.notify = lambda msg, **kwargs: notices.append((msg, kwargs.get("severity")))
+            field = next(iter(columns.EXTRA_COLUMNS))
+            assert field in app.column_prefs.media
+            if reset:
+                app._reset_columns_ui()
+            else:
+                app.query_one("#media_columns_list", SelectionList).deselect(field)
+                app._save_columns_as_default()
+            assert field not in app.column_prefs.media
+            assert field not in app.table.ordered_columns_keys
+            assert writes == [columns.MEDIA_COLS_CACHE_KEY]
+            assert len(notices) == 1
+            message, severity = notices[0]
+            assert severity == "warning"
+            assert ("reset for this session" if reset else "applied for this session") in message
+
+        _drive([_row(1)], steps)
+
+
 def test_fractional_length_fills_integer_inputs(table_env):
     async def steps(app, pilot, field):
         field.update_table_val("0:01:30.900000")
