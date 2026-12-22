@@ -29,7 +29,7 @@ from ofscraper.classes.table.sections.table import get_post_styled, get_styled
 from ofscraper.classes.table.utils.lock import mutex
 from ofscraper.classes.table.utils.names import (
     PINNED_COLUMNS,
-    POST_EXTRA_COLUMNS,
+    POST_AUDIO_COLUMNS,
     get_input_names,
 )
 from ofscraper.commands.scraper.actions.download import stop
@@ -380,11 +380,11 @@ class InputApp(App):
     def _toggle_post_audio_columns(self) -> None:
         p_sel = self.query_one("#post_columns_list", SelectionList)
         current = set(p_sel.selected)
-        if POST_EXTRA_COLUMNS <= current:
-            for col in POST_EXTRA_COLUMNS:
+        if POST_AUDIO_COLUMNS <= current:
+            for col in POST_AUDIO_COLUMNS:
                 p_sel.deselect(col)
         else:
-            for col in POST_EXTRA_COLUMNS:
+            for col in POST_AUDIO_COLUMNS:
                 p_sel.select(col)
         self._apply_columns_from_ui(return_to_prev=False)
 
