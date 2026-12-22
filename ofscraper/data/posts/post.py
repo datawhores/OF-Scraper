@@ -40,8 +40,8 @@ from ofscraper.commands.utils.strings import all_paid_model_id_str, all_paid_str
 from ofscraper.data.api.common.cache.write import set_after_checks
 from ofscraper.db.operations_.media import (
     batch_mediainsert,
-    batch_set_media_downloaded,
     get_unlocked_media_ids,
+    lock_media_rows,
 )
 from ofscraper.db.operations_.profile import (
     check_profile_table_exists,
@@ -95,28 +95,23 @@ async def clean_stray_media(username, model_id, postcollection):
     """
     Silently finds and locks partially deleted media items during normal scraping runs.
     """
-    # 1. Get the exact post and media IDs the API just returned
-    scraped_post_ids = {post.id for post in postcollection.posts}
-    scraped_media_ids = {media.id for media in postcollection.all_media}
-
-    # 2. Grab all undownloaded/unlocked media from the DB
+    # Compared as text: PostgreSQL returns post_id as text
+    scanned = {str(post.id) for post in postcollection.posts}
+    observed = {
+        (str(media.post_id), str(media.id)) for media in postcollection.all_media
+    }
     db_media = await get_unlocked_media_ids(model_id=model_id, username=username)
-
-    strays_to_lock = []
-    for row in db_media:
-        # If the DB media belongs to a post we JUST scraped...
-        if row["post_id"] in scraped_post_ids:
-            # ...but the media ID is NOT in the API response, it's a ghost.
-            if row["media_id"] not in scraped_media_ids:
-                strays_to_lock.append({"media_id": row["media_id"]})
-
-    # 3. Lock the strays permanently
+    strays_to_lock = [
+        row
+        for row in db_media
+        if str(row["post_id"]) in scanned
+        and (str(row["post_id"]), str(row["media_id"])) not in observed
+    ]
     if strays_to_lock:
         log.info(
             f"Auto-Stray Cleanup: Found {len(strays_to_lock)} partially deleted media items. Locking them in database."
         )
-        # Note: batch_set_media_downloaded is a synchronous wrapper in your codebase, so we call it directly without 'await'
-        batch_set_media_downloaded(strays_to_lock, model_id=model_id, username=username)
+        lock_media_rows(strays_to_lock, model_id=model_id, username=username)
 
 
 async def _process_area(
