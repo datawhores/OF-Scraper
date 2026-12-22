@@ -371,7 +371,12 @@ def get_all_models(
 
 
 async def rebuild_profiles_table(model_id=None, username=None, db_path=None, **kwargs):
-    data = await get_all_profiles(model_id=model_id, username=username, db_path=db_path)
-    await replace_profiles_table(
-        data, model_id=model_id, username=username, db_path=db_path
-    )
+    async def steps():
+        data = await get_all_profiles(
+            model_id=model_id, username=username, db_path=db_path
+        )
+        await replace_profiles_table(
+            data, model_id=model_id, username=username, db_path=db_path
+        )
+
+    await wrapper.atomic_upgrade(steps, model_id, username, db_path)
