@@ -110,13 +110,7 @@ class MergeDatabase:
         return await self.merge_database()
 
     def get_new_db(self, new_db_path):
-        new_db_path = pathlib.Path(new_db_path)
-        if new_db_path.name == "user_data.db":
-            return new_db_path
-        elif new_db_path.suffix == "":
-            return pathlib.Path(new_db_path, "user_data.db")
-        else:
-            return pathlib.Path(pathlib.Path(new_db_path).parent, "user_data.db")
+        return paths_db.merge_destination(new_db_path)
 
     async def _data_initializer(self):
         if not self._data_init:

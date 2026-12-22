@@ -52,6 +52,34 @@ def post_ids(db):
         return [row[0] for row in conn.execute("SELECT post_id FROM posts")]
 
 
+@pytest.mark.parametrize("target_kind", ["new", "existing", "file"])
+def test_dotted_folder_is_the_confirmed_merge_target(tmp_path, monkeypatch, target_kind):
+    from ofscraper.prompts.prompt_groups import merge as prompts
+
+    source = tmp_path / "source"
+    asyncio.run(make_db(source / "user_data.db"))
+    folder = tmp_path / "archive.2026"
+    target = folder / "user_data.db"
+    parent = tmp_path / "user_data.db"
+    parent.write_bytes(b"leave this file alone")
+    if target_kind == "existing":
+        folder.mkdir()
+    choice = target if target_kind == "file" else folder
+    shown = []
+
+    def confirm(question):
+        shown.append(question["instruction"])
+        return {"continue": True}
+
+    monkeypatch.setattr(prompts.promptClasses, "batchConverter", confirm)
+    assert prompts.confirm_prompt_db(source, choice)
+    assert shown[0].endswith(str(target))
+    failures, _, _ = asyncio.run(merge.MergeDatabase()(source, choice))
+    assert failures == []
+    assert post_ids(target) == [POST["post_id"]]
+    assert parent.read_bytes() == b"leave this file alone"
+
+
 @pytest.fixture
 def sources(tmp_path, monkeypatch):
     """A folder with a corrupt source first, then a good one, and the log."""
