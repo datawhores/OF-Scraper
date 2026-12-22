@@ -107,6 +107,10 @@ class Chromium:
         assert (path, method) == ("/browser", "Storage.getCookies")
         self.looks += 1
         if self.looks == 2 and not self.logs_in:
+            self.tabs = False
+            if self.quits:
+                self.closed.set()
+        if self.looks == 30:  # so that a wait without an end fails the test
             self.closed.set()
         if self.looks == 6:
             self.tabs = False
@@ -161,10 +165,12 @@ def test_a_chromium_that_restarts_itself_is_still_read(chromium, monkeypatch):
     assert browser_login.log_in("Chrome", "chrome")["auth_id"] == LOGIN["auth_id"]
 
 
-def test_a_window_closed_early_says_so(chromium):
-    chromium(logs_in=False)
+@pytest.mark.parametrize("quits", [True, False], ids=["browser ends", "only its window closes"])
+def test_a_window_closed_early_says_so(chromium, quits):
+    started = chromium(logs_in=False, quits=quits)
     with pytest.raises(browser_login.LoginError, match="before you were logged in"):
         browser_login.log_in("Edge", "edge")
+    assert started[0].looks < 10, "it kept waiting after the window was closed"
 
 
 # ------------------------------------------------------------------ Firefox
