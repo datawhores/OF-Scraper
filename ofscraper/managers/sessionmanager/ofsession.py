@@ -96,7 +96,6 @@ class OFSessionManager(sessionManager):
         )
         # --- Apply specialized defaults for this subclass ---
         limit = limit if limit is not None else of_env.getattr("API_MAX_CONNECTION")
-        # Assuming API_INDVIDIUAL_NUM_TRIES is a valid key in your config
         retries = (
             retries
             if retries is not None

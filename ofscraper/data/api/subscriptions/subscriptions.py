@@ -100,25 +100,19 @@ async def expiredHelper(subscribe_count, c, *, strict=False):
 
 
 async def process_task(generators, *, strict=False):
-    """
-    Fixed Orchestrator: Consumes async generators and returns a final LIST.
-    This satisfies the 'await' in retriver.py.
+    """Keep the first record for each creator.
+
+    In strict mode, raise page errors. Otherwise keep the records already received.
     """
     output = []
     seen = set()
-
-    # Iterate through the provided generator workers
     for gen in generators:
         try:
-            # Consuming the AsyncGenerator using 'async for'
             async for batch in gen:
-                if batch:
-                    users = [
-                        user
-                        for user in batch
-                        if user["id"] not in seen and not seen.add(user["id"])
-                    ]
-                    output.extend(users)
+                for user in batch or ():
+                    if user["id"] not in seen:
+                        seen.add(user["id"])
+                        output.append(user)
         except Exception as E:
             if strict:
                 raise

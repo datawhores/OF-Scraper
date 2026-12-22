@@ -12,7 +12,7 @@ _FANSLY_IDS = r"fansly-client-id|fansly-session-id"
 
 # --- Default Patterns (Regex or Plain Text) ---
 _DEFAULT_PATTERNS = {
-    # Redacts API keys and session tokens (Fixed to stop at whitespace).
+    # Hide signed URL keys and session tokens, up to the next separator or space.
     # First in the query too: a DRM link gets them as separate params, so its
     # query starts with ?Policy=
     r"([?&])Policy=[^&\"'\s]+": r"\g<1>Policy={hidden}",

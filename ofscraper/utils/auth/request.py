@@ -396,8 +396,6 @@ def generate_xbc():
         int(time.time() * 1000),  # Milliseconds since epoch
         int(1e12 * random.random()),
         int(1e12 * random.random()),
-        # Assuming you have a way to get the user agent string
-        # Replace this with your logic to retrieve the user agent
         of_env.getattr("ANON_USERAGENT"),
     ]
     msg = ".".join(

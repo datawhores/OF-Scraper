@@ -3,7 +3,7 @@ import math
 from textual.containers import Container, Horizontal
 from textual.widgets import Label
 
-import ofscraper.utils.settings as settings  # Reconnect to the source of truth
+import ofscraper.utils.settings as settings
 from ofscraper.classes.table.inputs.intergerinput import IntegerInput
 
 

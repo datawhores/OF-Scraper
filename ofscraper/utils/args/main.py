@@ -24,25 +24,15 @@ main.program.add_command(live_tui.live_tui, "live_tui")
 
 
 class AutoDotDict(dict):
-    """
-    Class that automatically converts a dictionary to an object-like structure
-    with dot notation access for top-level keys.
+    """A dict whose top-level keys can also be read and set as attributes.
+
+    A missing key reads as None instead of raising AttributeError.
     """
 
     def __getattr__(self, attr):
-        """
-        Overrides getattr to access dictionary keys using dot notation.
-        Raises AttributeError if the key is not found.
-        """
-        try:
-            return self.get(attr)
-        except KeyError:
-            raise AttributeError(f"Attribute '{attr}' not found")
+        return self.get(attr)
 
     def __setattr__(self, attr, value):
-        """
-        Overrides setattr to set values using dot notation.
-        """
         self[attr] = value
 
 

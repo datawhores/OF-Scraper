@@ -205,10 +205,7 @@ class StatsManager:
         A convenience method that updates the stats for an activity and then
         immediately prints the summary for that specific activity.
         """
-        # Step 1: Call the unified update method to process the data
         self.update_stats(username, activity, data_list)
-
-        # Step 2: Immediately call the print method for that same activity
         self.print_user_activity_summary(
             username, activity, ignore_missing=ignore_missing
         )
@@ -220,7 +217,6 @@ class StatsManager:
         stats_by_activity = defaultdict(list)
         for username, activity_dict in self._stats.items():
             for activity, stat_obj in activity_dict.items():
-                # We no longer filter here; we include all stats
                 stats_by_activity[activity].append((username, stat_obj))
 
         if not stats_by_activity:

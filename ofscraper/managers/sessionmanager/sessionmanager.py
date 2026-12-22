@@ -205,9 +205,8 @@ class SessionSleep:
         self._last_date = arrow.now()
         self._last_error = arrow.get(0)
         self._last_raise = arrow.now()
-        self._last_request_time = arrow.get(
-            0
-        )  # <-- NEW: Tracks when the API was last hit
+        # When the API was last called
+        self._last_request_time = arrow.get(0)
         # One asyncio.Lock per event loop: ofscraper runs async code in several
         # loops, and a single asyncio.Lock binds to the first loop that waits on it
         self._alocks = {}

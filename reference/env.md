@@ -217,7 +217,7 @@ How often, in days, a Fansly download run scans a creator's timeline and message
 
 | Variable / Key | Description |
 |---|---|
-| <a id="response_type_default"></a>`OFSC_RESPONSE_TYPE_DEFAULT`<br>Key: `RESPONSE_TYPE_DEFAULT` | **Default:** a dict of 9 entries (see the source). Default for the `responsetype` map in `config.json` (accepts a JSON object via `OFSC_RESPONSE_TYPE_DEFAULT`). |
+| <a id="response_type_default"></a>`OFSC_RESPONSE_TYPE_DEFAULT`<br>Key: `RESPONSE_TYPE_DEFAULT` | **Default:** a dict of 9 entries (see the source). Default for the `responsetype` map in `config.json`. `OFSC_RESPONSE_TYPE_DEFAULT` can replace it with a JSON object. |
 | <a id="filter_default"></a>`OFSC_FILTER_DEFAULT`<br>Key: `FILTER_DEFAULT` | **Default:** `['Images', 'Audios', 'Videos']`. Default for `download_options.filter` (media types to download; accepts a comma-separated list via `OFSC_FILTER_DEFAULT`). |
 | <a id="ssl_validation_default"></a>`OFSC_SSL_VALIDATION_DEFAULT`<br>Key: `SSL_VALIDATION_DEFAULT` | **Default:** `'custom'`. The default for `advanced_options.ssl_verify`, used when the config has no usable value. |
 

@@ -157,7 +157,6 @@ ENV_GROUPS = [
 # Anything not listed has a trailing " Configuration" removed.
 ENV_SECTION_TITLES = {
     "Format String Defaults (These are often user-configurable, but have internal defaults)": "Format strings",
-    "Complex Defaults (Better as Python Constants, not environment variables)": "Fixed values",
     "Force Key Configuration (Booleans)": "Forced keys",
     "Miscellaneous": "Other",
     "Proxy Configuration": "Proxies",
