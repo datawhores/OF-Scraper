@@ -314,13 +314,13 @@ When true, posts whose text matches a built-in advertising regex (#ad, giveaway,
 
 **Default:** `0` · **CLI override:** `--size-max` · **Env default:** [`FILE_SIZE_MAX_DEFAULT`](env.md#file_size_max_default) · **Also reads:** `download_options`, `file_size_limit` · **Read by:** `get_filesize_max()` in `ofscraper/utils/config/data.py`
 
-Media larger than this are skipped at download time. The `db` command and the table view also apply it. It accepts bytes or a size string such as `500MB`. 0 means no limit, and an unparseable value is treated as 0. The `-sx`/`--size-max` option overrides it.
+Media larger than this are skipped at download time. The `db` command filters by known size. Check tables keep rows visible because sizes are unknown until download. It accepts bytes or a size string such as `500MB`. 0 means no limit, and an unparseable value is treated as 0. The `-sx`/`--size-max` option overrides it.
 
 ### `content_filter_options.file_size_min`
 
 **Default:** `0` · **CLI override:** `--size-min` · **Env default:** [`FILE_SIZE_MIN_DEFAULT`](env.md#file_size_min_default) · **Also reads:** `download_options` · **Read by:** `get_filesize_min()` in `ofscraper/utils/config/data.py`
 
-Media smaller than this are skipped at download time. The `db` command and the table view also apply it. It accepts bytes or a size string. 0 means no limit, and an unparseable value is treated as 0. The `-sm`/`--size-min` option overrides it.
+Media smaller than this are skipped at download time. The `db` command filters by known size. Check tables keep rows visible because sizes are unknown until download. It accepts bytes or a size string. 0 means no limit, and an unparseable value is treated as 0. The `-sm`/`--size-min` option overrides it.
 
 ### `content_filter_options.length_max`
 

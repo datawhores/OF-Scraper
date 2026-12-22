@@ -207,7 +207,9 @@ class PostCollection:
             )
             return []
 
-        like_candidates = [post for post in self.posts if post.is_like_candidate]
+        like_candidates = helpers.selected_posts(
+            [post for post in self.posts if post.is_like_candidate]
+        )
         log.info(f"Found {len(like_candidates)} posts in areas eligible for liking.")
 
         actionable_posts = []
@@ -234,7 +236,9 @@ class PostCollection:
             return []
         if not settings.get_settings().text:
             return []
-        text_candidates = [post for post in self.posts if post.is_text_candidate]
+        text_candidates = helpers.selected_posts(
+            [post for post in self.posts if post.is_text_candidate]
+        )
         log.info(
             f"Found {len(text_candidates)} posts in areas eligible for text download."
         )
@@ -246,13 +250,8 @@ class PostCollection:
         posts_for_text = helpers.post_neg_text_filter(posts_for_text)
         posts_for_text = helpers.mass_msg_filter(posts_for_text)
 
-        # --- NEW LOGIC: Strict Media Linkage ---
-        # By default, mediatypes contains all 3: ['Images', 'Audios', 'Videos']
-        # If the length is less than 3, the user explicitly filtered for a specific media type.
-        # We drop any posts that don't actually contain surviving media matching their filter!
-        active_media_types = settings.get_settings().mediatypes or []
-        if len(active_media_types) < 3:
-            posts_for_text = [p for p in posts_for_text if len(p.media) > 0]
+        # With a type filter, keep captions only for posts with a matching item.
+        posts_for_text = helpers.captions_by_media_type(posts_for_text)
 
         posts_for_text = helpers.final_post_sort(posts_for_text)
 
@@ -274,7 +273,12 @@ class PostCollection:
     def times_media_id_found(self, id):
         return len(list(filter(lambda x: x.id == id, self.all_media)))
 
-    def find_media_item(self, id):
+    def find_media_item(self, id, post_id=None):
+        if post_id is not None:
+            return next(
+                (media for media in self.find_all_media_with_id(id) if media.post_id == post_id),
+                None,
+            )
         found = self.find_all_media_with_id(id)
         if len(found) > 0:
             return found[0]

@@ -225,11 +225,11 @@ async def scrape_messages(
     expected_missing = [p for p in required_posts]
     required_ids = {p["post_id"] for p in required_posts}
 
-    # Anchor point for the Inverted Ghost Trap
     start_anchor = start_timestamp if start_timestamp else arrow.now().float_timestamp
     all_ghosts_found = []
 
     current_message_id = message_id
+    seen_cursors = {str(message_id)}
     has_more = True
 
     try:
@@ -259,6 +259,8 @@ async def scrape_messages(
                 batch = data.get("list", [])
                 has_more = data.get("hasMore", False)
                 if not batch:
+                    if has_more:
+                        incomplete.mark_incomplete(model_id, API, "empty page with more messages")
                     break
 
                 # Extract timestamps and IDs
@@ -285,9 +287,8 @@ async def scrape_messages(
                 for ele in batch:
                     required_ids.discard(ele["id"])
 
-                # THE INVERTED GHOST TRAP:
-                # If the API returns messages that are historically OLDER than an expected message,
-                # we know the API skipped right over it.
+                # Messages arrive newest first. Check for saved messages
+                # missing from the time range covered so far.
                 ghosts_in_batch = []
                 for expected in expected_missing:
                     if min_ts is not None and (
@@ -321,12 +322,16 @@ async def scrape_messages(
                     yield batch
                     break
 
-                # Prevent stuck loop
-                new_mid = batch[-1].get("id")
-                if str(new_mid) == str(current_message_id):
+                current_message_id = batch[-1].get("id")
+                # no ID would restart from the newest messages
+                if has_more and (
+                    not current_message_id or str(current_message_id) in seen_cursors
+                ):
+                    incomplete.mark_incomplete(model_id, API, "page cursor did not advance")
+                    # The page collector keeps only new IDs.
+                    yield batch
                     break
-
-                current_message_id = new_mid
+                seen_cursors.add(str(current_message_id))
                 yield batch
 
     except Exception as E:

@@ -387,12 +387,16 @@ def entry_setup(area, monkeypatch):
 
 def test_few_post_ids_are_fetched_individually(area, monkeypatch, event_loop):
     saved, checked = entry_setup(area, monkeypatch)
-    found = [{"id": 1}]
-    monkeypatch.setattr(area.module, "process_posts_as_individual", lambda: found)
+    from ofscraper.data.api.common import timeline as lookup
+
+    found = [{"id": 1, "author": {"id": str(MODEL_ID)}}]
+    replies = {1: found[0], 2: {"id": 2, "author": {"id": 999}}, 3: {"id": 3}}
+    area.settings.post_id = list(replies)
+    monkeypatch.setattr(lookup, "get_individual_timeline_post", replies.__getitem__)
     split = AsyncMock()
     monkeypatch.setattr(area.module, "get_split_array", split)
 
-    data = getattr(area.module, area.entry)(MODEL_ID, USER, c=None, post_id=[1, 2])
+    data = getattr(area.module, area.entry)(MODEL_ID, USER, c=None, post_id=area.settings.post_id)
 
     assert data == found
     split.assert_not_awaited()

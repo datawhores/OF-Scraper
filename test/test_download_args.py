@@ -33,3 +33,10 @@ def test_check_mode_hides_download_sem(command):
     hide_check_mode(command)
     assert command.params[0].name == "download_sem"
     assert command.params[0].hidden is True
+
+
+@pytest.mark.parametrize("count", ["-1", "0"])
+def test_concurrency_must_be_positive(command, count):
+    result = CliRunner().invoke(command, ["--download-sem", count])
+    assert result.exit_code == 2
+    assert "--download-sem" in result.output

@@ -353,6 +353,6 @@ max_post_count_option = click.option(
     "--max-post-count",
     "max_count",
     help="Maximum number of media items to process per creator (same setting as --max-media-count).",
-    default=0,
+    default=None,
     type=int,
 )

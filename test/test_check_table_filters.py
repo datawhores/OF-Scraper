@@ -119,6 +119,50 @@ def test_response_cell_semicolon_selects_its_option():
     _drive([rows[0]], steps)
 
 
+def test_unknown_response_shortcut_keeps_all_types_selected(table_env):
+    async def steps(app, pilot):
+        options = app.query_one("#responsetype").query_one(SelectionList)
+        app.table.move_cursor(row=0, column=app.table.ordered_columns_keys.index("responsetype"))
+        app.table.focus()
+        await pilot.press(";")
+        app.filter_table()
+        assert len(options.selected) == options.option_count
+        assert app.table.row_count == 2
+
+    _drive([_row(1, responsetype="Unknown"), _row(2)], steps)
+
+
+def test_purchased_visible_with_all_post_types_selected(table_env):
+    from ofscraper.classes.of.posts import Post
+
+    kind = Post(
+        {"id": 5, "responseType": "purchased", "media": []},
+        1,
+        "a_creator",
+        purchased=True,
+    ).responsetype
+    rows = [_row(1), _row(2, responsetype=kind)]
+
+    async def steps(app, pilot):
+        posts = [dict(row, new_media=1) for row in rows]
+        app.post_data = posts
+        app._post_filter_runner()
+        assert (len(app._filtered_rows), len(app._filtered_post_rows)) == (2, 2)
+
+    _drive(rows, steps)
+
+
+def test_purchased_alone_shows_only_purchased_rows(table_env):
+    rows = [_row(1), _row(2, responsetype="Purchased")]
+
+    async def steps(app, pilot):
+        app.query_one("#responsetype").update_table_val("purchased")
+        app.filter_table()
+        assert [row["index"] for row in app._filtered_rows] == [2]
+
+    _drive(rows, steps)
+
+
 @pytest.mark.usefixtures("table_env")
 def test_response_filter_lists_every_type_checked_in_order():
     async def steps(app, pilot):
@@ -126,13 +170,13 @@ def test_response_filter_lists_every_type_checked_in_order():
         values = [options.get_option_at_index(i).value for i in range(options.option_count)]
         assert values == [
             "Timeline", "Archived", "Pinned", "Streams", "Stories", "Highlights",
-            "Messages",
+            "Messages", "Purchased",
         ]
         assert options.selected == values
         assert [options.get_option_at_index(i).id for i in range(options.option_count)] == [
             "responsetype_timeline", "responsetype_archived", "responsetype_pinned",
             "responsetype_stream", "responsetype_stories", "responsetype_highlights",
-            "responsetype_message",
+            "responsetype_message", "responsetype_purchased",
         ]
 
     _drive([_row(1)], steps)
@@ -172,6 +216,18 @@ def test_length_filter_includes_bounds():
 # ----------------------------------------------------------------------
 
 
+def test_hidden_sidebar_does_not_block_other_tabs(table_env):
+    async def steps(app, pilot):
+        app.action_toggle_options_sidebar()
+        await pilot.pause()
+        assert await pilot.click("#post_tab")
+        await pilot.pause()
+        assert app.query_one(table_app.ContentSwitcher).current == "post_table_page"
+        assert app._active_page() == "post_table_page"
+
+    _drive([_row(1)], steps)
+
+
 def test_clear_filters_empties_the_username_box(table_env):
     async def steps(app, pilot):
         await pilot.press("ctrl+s")
@@ -197,11 +253,29 @@ def test_clear_filters_empties_the_username_box(table_env):
 # ----------------------------------------------------------------------
 
 
+def test_inspect_limits_to_selected_creator(table_env):
+    from textual.widgets import ContentSwitcher
+
+    rows = [
+        _row(1, username="first", post_id=33),
+        _row(2, username="first_extra", post_id=33),
+    ]
+
+    async def steps(app, pilot):
+        app.query_one(ContentSwitcher).current = "post_table_page"
+        await pilot.pause()
+        app.action_inspect_post_media()
+        assert [r["username"] for r in app._filtered_rows] == ["first"]
+
+    _drive(rows, steps, post_rows=[dict(r, new_media=1) for r in rows])
+
+
 def test_username_box_matches_part_of_a_name(table_env):
     cases = [
         ("first", ["first_creator"]),  # the start of a name
         ("ST_CRE", ["first_creator"]),  # the middle, any case
         (" creator ", ["first_creator", "second_creator"]),
+        (" =FIRST_CREATOR ", ["first_creator"]),
         ("first_creator", ["first_creator"]),  # a whole name still works
         ("nobody", []),
         ("", ["first_creator", "second_creator"]),
@@ -471,6 +545,31 @@ def test_saved_lengths_leave_zero_parts_empty(table_env):
     _drive_lenunits(steps)
 
 
+def test_extra_columns_shortcut_preserves_pending_audio_choice(table_env):
+    async def steps(app, pilot):
+        await pilot.press("v")
+        assert await pilot.click("#toggle_post_audio_cols")
+        await pilot.press("h")
+        assert "audios" in app.query_one("#post_columns_list", SelectionList).selected
+        assert "audios" not in app.column_prefs.post
+        await pilot.press("v")
+        assert "audios" in app.column_prefs.post
+
+    _drive([_row(1)], steps)
+
+
+def test_select_all_waits_for_apply(table_env):
+    async def steps(app, pilot):
+        app.action_open_columns_tab()
+        previous = list(app.column_prefs.post)
+        app._select_all_columns_ui()
+        assert app.column_prefs.post == previous
+        app.action_open_columns_tab()
+        assert "audios" in app.column_prefs.post
+
+    _drive([_row(1)], steps)
+
+
 def test_a_picked_length_leaves_zero_parts_empty(table_env):
     async def steps(app, pilot, field):
         field.update_table_val("0:01:30")
@@ -482,6 +581,22 @@ def test_a_picked_length_leaves_zero_parts_empty(table_env):
         assert not field.compare("0:02:00")
 
     _drive_lenunits(steps)
+
+
+def test_audio_toggle_does_not_change_post_date(table_env):
+    from ofscraper.classes.table.utils.names import POST_AUDIO_COLUMNS
+
+    async def steps(app, pilot):
+        selected = app.query_one("#post_columns_list", SelectionList)
+        previous = "post_date" in selected.selected
+        app._toggle_post_audio_columns()
+        assert ("post_date" in selected.selected) == previous
+        # and turning the audio columns off again leaves it too
+        app._toggle_post_audio_columns()
+        assert ("post_date" in selected.selected) == previous
+        assert not POST_AUDIO_COLUMNS & set(selected.selected)
+
+    _drive([_row(1)], steps)
 
 
 def test_a_two_part_length_fills_hours_and_minutes(table_env):
@@ -547,6 +662,23 @@ def test_post_date_filter_excludes_undated_posts_only_with_a_bound(table_env):
         assert [row["index"] for row in app._filtered_post_rows] == [1]
 
     _drive([], steps, post_rows=post_rows, size=(250, 60))
+
+
+def test_date_bounds_parsed_once_per_filter(table_env, monkeypatch):
+    from unittest.mock import Mock
+
+    async def steps(app, pilot):
+        field = app.query_one("#post_date")
+        app.query_one("#minDate").value = "2023-01-01"
+        parse = Mock(wraps=field._parse_day)
+        monkeypatch.setattr(field, "_parse_day", parse)
+        app.filter_table()
+        assert sum(c.args == ("2023-01-01",) for c in parse.call_args_list) == 1
+        app.query_one("#minDate").value = "2025-01-01"
+        app.filter_table()
+        assert not app._filtered_rows
+
+    _drive([_row(i) for i in range(5)], steps)
 
 
 @pytest.mark.parametrize(
@@ -636,3 +768,11 @@ def test_fractional_length_cell_filter_keeps_its_source_row():
             assert [r["index"] for r in app._filtered_rows] == [idx + 1]
 
     _drive([rows[0]], steps)
+
+
+def test_a_new_date_field_starts_with_no_cached_bounds():
+    from ofscraper.classes.table.fields.datefield import DateField
+
+    field = DateField("post_date")
+    # set before it is mounted, so nothing reads a missing attribute
+    assert (field._date_inputs, field._last_bounds, field._days) == ((), None, (None, None))

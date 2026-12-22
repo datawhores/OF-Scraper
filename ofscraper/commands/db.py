@@ -22,7 +22,6 @@ from ofscraper.db.operations_.media import (
     get_archived_media,
     get_highlights_media,
     get_messages_media,
-    get_permanent_skip_media_ids,
     get_pinned_media,
     get_stories_media,
     get_streams_media,
@@ -41,7 +40,7 @@ def unmarking():
 
 def is_protected(media):
     # Fansly has no DRM downloads: its .mpd links are plain DASH streams
-    return "mpd" in media["link"] and not sites.is_fansly()
+    return "mpd" in (media.get("link") or "") and not sites.is_fansly()
 
 
 class DBManager:
@@ -151,11 +150,15 @@ class DBManager:
         elif args.downloaded is False:
             medias = [media for media in medias if not media["downloaded"]]
 
-        # download type
-        if args.protected:
-            medias = [media for media in medias if is_protected(media)]
-        elif args.normal:
-            medias = [media for media in medias if not is_protected(media)]
+        download_type = getattr(args, "download_type", None)
+        # only the two types --protected-only and --normal-only give
+        if download_type in ("protected", "normal"):
+            # A missing link cannot establish either type for a filtered write.
+            protected = download_type == "protected"
+            medias = [
+                media for media in medias
+                if media.get("link") and is_protected(media) == protected
+            ]
         # unlocked
         if args.unlocked:
             medias = [media for media in medias if media["unlocked"]]
@@ -240,10 +243,8 @@ class DBManager:
             medias = [media for media in medias if media["media_id"] in args.media_id]
         # only the permanent skips are un-marked (#354)
         if unmarking():
-            skipped = get_permanent_skip_media_ids(
-                model_id=self.model_id, username=self.username, read_only=True
-            )
-            medias = [media for media in medias if media["media_id"] in skipped]
+            # A different post may have skipped the same media.
+            medias = [media for media in medias if media.get("skip_permanent")]
         self.media = medias
 
     @run_async

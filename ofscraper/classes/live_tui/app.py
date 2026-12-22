@@ -249,11 +249,14 @@ class LiveStreamApp(App):
 
         self._live_thread = shared_live.LiveThread(self.watch, self.runner)
         self._live_thread.start()
-        self.set_interval(1.0, self._on_tick)
+        self._tick_timer = self.set_interval(1.0, self._on_tick)
         self._refresh_telemetry()
         self.set_focus(self.query_one("#streams_table"))
 
     def on_unmount(self) -> None:
+        timer = getattr(self, "_tick_timer", None)
+        if timer is not None:
+            timer.stop()
         of_events.unsubscribe("live_watcher", self._ev_watcher)
         of_events.unsubscribe("live_poll", self._ev_poll)
         of_events.unsubscribe("live_stream", self._ev_stream)
@@ -528,6 +531,9 @@ class LiveStreamApp(App):
         self._sync_chat_pane()
 
     def _on_tick(self):
+        # Textual can remove the screen before it stops the interval timer.
+        if not self.is_running or not self.is_mounted:
+            return
         now_mono = time.monotonic()
         now_wall = time.time()
         table = self.query_one("#streams_table", DataTableExtended)

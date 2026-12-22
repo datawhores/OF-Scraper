@@ -10,7 +10,6 @@ import json
 import math
 import os
 import pathlib
-import re
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -39,6 +38,7 @@ def _main_profile(config_home, paths):
     """The profile config.json names as main_profile, read without loading
     the app, as the profile folder's name."""
     from ofscraper.utils.of_env.values.main import load_main_config
+    from ofscraper.utils.profiles.names import profile_name_fixer
 
     name = None
     try:
@@ -49,7 +49,7 @@ def _main_profile(config_home, paths):
     except Exception:
         pass
     name = str(name or load_main_config()["PROFILE_DEFAULT"])
-    return f"{re.sub('_profile', '', name)}_profile"
+    return profile_name_fixer(name)
 
 
 def _running_daemon(path):

@@ -121,6 +121,21 @@ async def still_live(c, username):
         return None
 
 
+async def _price_to_join(c, username) -> str | None:
+    """What a stream that isn't paid for costs, from the site; None when that
+    isn't why it can't be joined, or the site doesn't say."""
+    try:
+        async with c.requests_async(url=_stream_active_url(username)) as r:
+            data = await r.json_()
+            # not canJoin: that one is about streaming together with the creator
+            if data.get("isOpened") is not False or not float(data.get("price") or 0) > 0:
+                return None
+            return f"{float(data['price']):.2f}".removesuffix(".00")
+    except Exception as e:
+        log.debug(f"{username}: couldn't check the stream's price: {e}")
+        return None
+
+
 async def _list_members(names) -> list:
     """Members of custom lists or built-in subscription lists, read strictly."""
     import ofscraper.data.api.subscriptions.lists as lists
@@ -671,10 +686,12 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                         ),
                     )
                 except live_agora.NotJoined as e:
+                    price = await _price_to_join(checks, username)
+                    why = f"this stream costs ${price} to join" if price else str(e)
                     # once per creator: --live-watch tries again at every check
                     shared.warn_streak(streaks, f"join {stream['accountId']}",
-                                       f"{username}: couldn't join the livestream: {e}")
-                    emit(stream, "failed", reason=f"Couldn't join: {e}")
+                                       f"{username}: couldn't join the livestream: {why}")
+                    emit(stream, "failed", reason=f"Couldn't join: {why}")
                 except Exception as e:
                     log.warning(f"{username}: livestream recording failed: {e}")
                     log.debug("", exc_info=True)

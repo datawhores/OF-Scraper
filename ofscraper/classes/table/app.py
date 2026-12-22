@@ -16,7 +16,7 @@ import ofscraper.utils.settings as settings
 from ofscraper.classes.table.compose import composer
 from ofscraper.classes.table.const import AMOUNT_PER_PAGE
 from ofscraper.classes.table.controllers import filters, info
-from ofscraper.classes.table.controllers.cart import CartController
+from ofscraper.classes.table.controllers.cart import CartController, post_key
 from ofscraper.classes.table.controllers.columns import ColumnPrefs
 from ofscraper.classes.table.controllers.pagination import Pager
 from ofscraper.classes.table.controllers.sorting import (
@@ -29,7 +29,7 @@ from ofscraper.classes.table.sections.table import get_post_styled, get_styled
 from ofscraper.classes.table.utils.lock import mutex
 from ofscraper.classes.table.utils.names import (
     PINNED_COLUMNS,
-    POST_EXTRA_COLUMNS,
+    POST_AUDIO_COLUMNS,
     get_input_names,
 )
 from ofscraper.commands.scraper.actions.download import stop
@@ -380,18 +380,16 @@ class InputApp(App):
     def _toggle_post_audio_columns(self) -> None:
         p_sel = self.query_one("#post_columns_list", SelectionList)
         current = set(p_sel.selected)
-        if POST_EXTRA_COLUMNS <= current:
-            for col in POST_EXTRA_COLUMNS:
+        if POST_AUDIO_COLUMNS <= current:
+            for col in POST_AUDIO_COLUMNS:
                 p_sel.deselect(col)
         else:
-            for col in POST_EXTRA_COLUMNS:
+            for col in POST_AUDIO_COLUMNS:
                 p_sel.select(col)
-        self._apply_columns_from_ui(return_to_prev=False)
 
     def _select_all_columns_ui(self) -> None:
         self.query_one("#media_columns_list", SelectionList).select_all()
         self.query_one("#post_columns_list", SelectionList).select_all()
-        self._apply_columns_from_ui(return_to_prev=False)
 
     def _reset_columns_ui(self) -> None:
         self.column_prefs.reset()
@@ -412,7 +410,8 @@ class InputApp(App):
             self.set_active_tab("columns_tab")
 
     def action_toggle_extra_columns(self) -> None:
-        if self.is_sidebar_open:
+        # Reloading the selectors here would discard pending column edits.
+        if self._active_page() in {None, "columns_page"}:
             return
         self.column_prefs.toggle_extra()
         self._sync_column_selectors()
@@ -993,6 +992,7 @@ class InputApp(App):
         prow = next((r for r in self.post_data if str(r["index"]) == str(key)), None)
         if not prow:
             return
+        self.query_one("#username").select_exact(post_key(prow)[1])
         self.query_one("#post_id").update_table_val(str(prow["post_id"]))
         self.filter_table()
         self.query_one(ContentSwitcher).current = "media_table_page"
@@ -1081,10 +1081,8 @@ class InputApp(App):
     @property
     def is_sidebar_open(self) -> bool:
         """Checks if any sidebar is currently visible."""
-        try:
-            return len(self.query("Sidebar.-show")) > 0
-        except Exception:
-            return False
+        page = self.query_one(ContentSwitcher).current
+        return bool(page and self.query(f"#{page} Sidebar.-show"))
 
 
 app = InputApp()

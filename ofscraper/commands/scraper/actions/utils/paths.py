@@ -8,8 +8,6 @@ import tempfile
 import time
 from collections.abc import Iterable
 
-import xxhash
-
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
 import ofscraper.utils.config.data as config_data
 import ofscraper.utils.dates as dates
@@ -18,6 +16,7 @@ import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.paths.paths as path_utils
 import ofscraper.utils.settings as settings
 from ofscraper.commands.scraper.actions.utils.log import get_medialog
+from ofscraper.utils.digest import file_hash
 
 try:
     from win32_setctime import setctime  # pylint: disable=import-error
@@ -200,13 +199,7 @@ def _same_content(a, b):
 
 
 def _file_hash(path):
-    # not hash.get_hash: that caches by path, and these files are replaced
-    hasher = xxhash.xxh128()
-    size = of_env.getattr("BUF_SIZE")
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(size), b""):
-            hasher.update(block)
-    return hasher.hexdigest()
+    return file_hash(path, of_env.getattr("BUF_SIZE"))
 
 
 def _resolve(path):

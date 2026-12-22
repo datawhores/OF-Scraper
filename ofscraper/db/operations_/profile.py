@@ -23,7 +23,7 @@ import ofscraper.utils.of_env.of_env as of_env
 
 log = logging.getLogger("shared")
 
-# user_id==modes.id cause of legacy
+# For compatibility, profiles calls the creator ID user_id. Other tables use model_id.
 # first_seen_at and last_seen_at (#643): when the scraper first and last
 # worked on the creator under the name. In a SQLite file they are ISO text in
 # UTC, to the second (2024-03-01T09:30:00+00:00), so that the order of the
@@ -371,7 +371,12 @@ def get_all_models(
 
 
 async def rebuild_profiles_table(model_id=None, username=None, db_path=None, **kwargs):
-    data = await get_all_profiles(model_id=model_id, username=username, db_path=db_path)
-    await replace_profiles_table(
-        data, model_id=model_id, username=username, db_path=db_path
-    )
+    async def steps():
+        data = await get_all_profiles(
+            model_id=model_id, username=username, db_path=db_path
+        )
+        await replace_profiles_table(
+            data, model_id=model_id, username=username, db_path=db_path
+        )
+
+    await wrapper.atomic_upgrade(steps, model_id, username, db_path)

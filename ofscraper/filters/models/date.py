@@ -45,6 +45,9 @@ def _apply_date_filter(
 
     def filter_func(x):
         model_value = getattr(x, model_attr)
+        if model_value is None or model_value == "":
+            # An unknown date cannot satisfy an explicit date bound.
+            return False
         if requires_arrow_parse:
             # If the model's date is a string, parse it with Arrow and get the float timestamp
             value_to_compare = arrow.get(model_value).float_timestamp

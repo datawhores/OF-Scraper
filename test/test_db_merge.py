@@ -52,6 +52,34 @@ def post_ids(db):
         return [row[0] for row in conn.execute("SELECT post_id FROM posts")]
 
 
+@pytest.mark.parametrize("target_kind", ["new", "existing", "file"])
+def test_dotted_folder_is_the_confirmed_merge_target(tmp_path, monkeypatch, target_kind):
+    from ofscraper.prompts.prompt_groups import merge as prompts
+
+    source = tmp_path / "source"
+    asyncio.run(make_db(source / "user_data.db"))
+    folder = tmp_path / "archive.2026"
+    target = folder / "user_data.db"
+    parent = tmp_path / "user_data.db"
+    parent.write_bytes(b"leave this file alone")
+    if target_kind == "existing":
+        folder.mkdir()
+    choice = target if target_kind == "file" else folder
+    shown = []
+
+    def confirm(question):
+        shown.append(question["instruction"])
+        return {"continue": True}
+
+    monkeypatch.setattr(prompts.promptClasses, "batchConverter", confirm)
+    assert prompts.confirm_prompt_db(source, choice)
+    assert shown[0].endswith(str(target))
+    failures, _, _ = asyncio.run(merge.MergeDatabase()(source, choice))
+    assert failures == []
+    assert post_ids(target) == [POST["post_id"]]
+    assert parent.read_bytes() == b"leave this file alone"
+
+
 @pytest.fixture
 def sources(tmp_path, monkeypatch):
     """A folder with a corrupt source first, then a good one, and the log."""
@@ -85,6 +113,20 @@ def test_failed_source_is_reported_and_the_rest_merged(sources):
     # the last log line lists the failed database and why
     assert repr(str(bad)) in logged[-1]
     assert repr(failure["reason"]) in logged[-1]
+
+
+def test_success_counts_each_input_file_for_the_same_creator(tmp_path):
+    folder = tmp_path / "source"
+    first, second = [folder / name / "user_data.db" for name in ("first", "second")]
+    for path in (first, second):
+        asyncio.run(make_db(path))
+
+    failed, merged, empty = asyncio.run(merge.MergeDatabase()(folder, tmp_path / "target"))
+    assert failed == empty == []
+    assert sorted((key, row["path"]) for key, row in merged) == [
+        (MODEL_ID, str(first)),
+        (MODEL_ID, str(second)),
+    ]
 
 
 def test_menu_merge_returns_the_summary_with_a_failure(sources):

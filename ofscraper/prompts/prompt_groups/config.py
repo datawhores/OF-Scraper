@@ -194,7 +194,7 @@ Enter 0 to disable
                 "type": "list",
                 "name": "auto_resume",
                 "message": "Enable auto file resume",
-                "option_instruction": "Enable this if you don't want to auto resume files, and want .part files auto cleaned",
+                "option_instruction": "Yes resumes partial files. No discards the partial file and starts over.",
                 "default": data.get_part_file_clean(),
                 "choices": [Choice(True, "Yes"), Choice(False, "No")],
             },

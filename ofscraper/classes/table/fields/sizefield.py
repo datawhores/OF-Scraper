@@ -147,10 +147,12 @@ class SizeField(Vertical):
         if error:
             self._show(f"{error} Not applied.", "error")
             return
-        self.applied = size
-        args = settings.get_args()
-        setattr(args, self.SETTING, size)
-        settings.update_args(args)
+        if size != self.applied:
+            # These two limits are already in bytes. No other setting is
+            # derived from them. Initial Input.Changed leaves CLI args alone.
+            setattr(settings.get_args(), self.SETTING, size)
+            setattr(settings.get_settings(), self.SETTING, size)
+            self.applied = size
         self.show_range()
         # the warning on the other box may have changed too
         other = self._other()

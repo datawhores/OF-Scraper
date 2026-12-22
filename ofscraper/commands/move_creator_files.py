@@ -45,6 +45,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import sys
 from collections import Counter
 from contextlib import closing
@@ -64,6 +65,7 @@ SEPARATORS = EITHER if os.name == "nt" else re.compile(r"(/+)")
 # why a recorded file is left where it is
 TAKEN = "something is already at the new place"
 NOT_FOUND = "not at the old place, and not at the new one"
+NOT_A_FILE = "the recorded item is not a regular file"
 OTHER_SIZE = "not at the old place; the file at the new place doesn't have the size the row records"
 TWICE = "more than one folder in its path is one of the creator's names"
 LEFT = {
@@ -200,6 +202,14 @@ def _full(path, path_root):
     return os.path.abspath(path)
 
 
+def is_regular_file(path):
+    """Moving a folder would take its contents too. Leave links in place."""
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
 def _remove_emptied(gone):
     """Remove the old folders the move left empty, up to the old name's own.
     rmdir can't remove a folder that still holds anything."""
@@ -231,6 +241,9 @@ def move(rows, model_id, apply=False, to=None, path_root=None):
         columns = [getattr(rows, "row_id", "id"), "directory", "filename", "size"]
         media = rows.select("medias", columns, "directory IS NOT NULL AND filename IS NOT NULL")
     left = []
+    # Reserve files under the current name too. A previous run may have
+    # moved one there for a different row with the same size.
+    claimed = set()
     # each file once, with every row that records it
     files = {}
     for row_id, directory, filename, size in media:
@@ -240,6 +253,10 @@ def move(rows, model_id, apply=False, to=None, path_root=None):
         # one that names the creator is refused (_full) and not passed over
         foreign = os.name != "nt" and db_cli.from_another_system(Path(directory))
         what, new_directory, top = _under(directory, folders, target, EITHER if foreign else SEPARATORS)
+        if what == "target" and filename:
+            path = Path(directory, filename)
+            if path.is_absolute() or (path_root is not None and not foreign):
+                claimed.add(os.path.normcase(_full(path, path_root)))
         if what in LEFT:
             left.append({"file": str(Path(directory, filename)), "why": LEFT[what]})
         if what != "former" or not filename:
@@ -254,12 +271,13 @@ def move(rows, model_id, apply=False, to=None, path_root=None):
     # the files that are no longer at their old places, each with the old
     # name's folder
     gone = []
-    # the new places of the files handled so far: a preview moves nothing
-    claimed = set()
     try:
         for (old, new, top), recorded in sorted(files.items()):
             there = os.path.lexists(new)
             if os.path.lexists(old):
+                if not is_regular_file(old):
+                    left.append({"file": old, "why": NOT_A_FILE})
+                    continue
                 # the new place must be free: elsewhere than on Windows a
                 # rename replaces the file that has the name
                 if there or os.path.normcase(new) in claimed:
@@ -281,6 +299,9 @@ def move(rows, model_id, apply=False, to=None, path_root=None):
             elif not there or os.path.normcase(new) in claimed:
                 # a file this run moved or took there is another row's
                 left.append({"file": old, "why": NOT_FOUND})
+                continue
+            elif not is_regular_file(new):
+                left.append({"file": old, "why": NOT_A_FILE, "new_place": new})
                 continue
             elif {size for *_row, size in recorded if size is not None} - {os.lstat(new).st_size}:
                 left.append({"file": old, "why": OTHER_SIZE, "new_place": new})

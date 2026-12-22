@@ -464,3 +464,15 @@ def test_a_stopped_run_removes_nothing(env):
     run_download(env)
 
     assert files(env) == ["copy.jpg", "first.jpg"]
+
+
+def test_later_media_keeps_per_post_copies_even_if_another_media_was_first(env):
+    env.stub.allow_dupe_downloads = True
+    save(env, 9, 12, "repost.jpg")
+    first = save(env, 7, 10, "seven.jpg")
+    second = save(env, 7, 11, "seven_11.jpg")
+    clean()
+    assert first.is_file() and second.is_file()
+    paths = named(env)
+    assert paths[(7, 10)] == str(first)
+    assert paths[(7, 11)] == str(second)

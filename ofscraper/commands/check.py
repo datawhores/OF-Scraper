@@ -183,7 +183,9 @@ def _get_data_from_row(row: dict):
     m_id = str(model_obj.id)
 
     # Find the original, cached media object using the string key
-    cached_media = check_user_dict[m_id]["collection"].find_media_item(media_id)
+    cached_media = check_user_dict[m_id]["collection"].find_media_item(
+        media_id, row.get("post_id")
+    )
     if not cached_media:
         raise Exception(f"No media data found for media_id {media_id} from {username}")
 
@@ -238,7 +240,9 @@ def process_user_batch(
             try:
                 fresh_collection = check_user_dict[m_id]["collection"]
                 target_media[i] = (
-                    fresh_collection.find_media_item(target_media[i].id) or target_media[i]
+                    fresh_collection.find_media_item(
+                            target_media[i].id, row_list[i][1].get("post_id")
+                        ) or target_media[i]
                 )
                 target_posts[i] = target_media[i].post
             except Exception:

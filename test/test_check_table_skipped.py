@@ -128,7 +128,7 @@ def _fake_download(monkeypatch, rows, results):
         )
         for row in rows
     }
-    collection = SimpleNamespace(find_media_item=lambda mid: media.get(mid))
+    collection = SimpleNamespace(find_media_item=lambda mid, post_id=None: media.get(mid))
     monkeypatch.setitem(check.check_user_dict, "1", {"collection": collection})
 
     def fake_get_data(row):

@@ -525,12 +525,11 @@ class DownloadManager:
         if not pathlib.Path(path).exists():
             s = f"{get_medialog(ele)} {path} was not created"
             raise Exception(s)
-        elif total - pathlib.Path(path).absolute().stat().st_size > 500:
-            s = f"{get_medialog(ele)} {name} size mixmatch target: {total} vs current file: {pathlib.Path(path).absolute().stat().st_size}"
-            raise Exception(s)
-        elif (total - pathlib.Path(path).absolute().stat().st_size) < 0:
-            s = f"{get_medialog(ele)} {path} size mixmatch target item too large: {total} vs current file: {pathlib.Path(path).absolute().stat().st_size}"
-            raise Exception(s)
+        actual = pathlib.Path(path).stat().st_size
+        if actual != total:
+            raise ValueError(
+                f"{get_medialog(ele)} {name} size mismatch, expected {total} bytes, got {actual}"
+            )
 
     async def _force_download(self, ele, username, model_id, skip_permanent=None):
         """Save the item as downloaded with no file. skip_permanent marks a

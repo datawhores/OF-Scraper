@@ -221,6 +221,7 @@ def test_clear_filters_resets_every_filter_and_keeps_the_sidebar_open():
 import asyncio
 import queue
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from textual.widgets import Button, Input, Static
@@ -262,14 +263,15 @@ def args(monkeypatch, tmp_path, request):
     start = getattr(request, "param", {})
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.setattr(
-        table_app.settings,
-        "get_settings",
-        lambda *a, **k: _Settings_sizeunits(db_sort="number", desc=False, **start),
+    # one settings object, as the real cache is: a field that changes it is seen
+    current = _Settings_sizeunits(db_sort="number", desc=False, **start)
+    monkeypatch.setattr(table_app.settings, "get_settings", lambda *a, **k: current)
+    saved = SimpleNamespace(
+        text=False, text_only=False, size_min=None, size_max=None,
+        current=current, update_args=Mock(),
     )
-    saved = SimpleNamespace(text=False, text_only=False, size_min=None, size_max=None)
     monkeypatch.setattr(table_app.settings, "get_args", lambda *a, **k: saved)
-    monkeypatch.setattr(table_app.settings, "update_args", lambda *a, **k: None)
+    monkeypatch.setattr(table_app.settings, "update_args", saved.update_args)
     monkeypatch.setattr(table_app, "row_queue", queue.Queue())
     return saved
 
@@ -551,3 +553,22 @@ def test_note_says_when_the_limits_apply(width):
             assert note.region.y >= box.bottom
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("args", [{"size_max": 1024}], indirect=True)
+def test_mount_keeps_size_override_unset(args):
+    async def steps(app, pilot):
+        assert app.query_one("#download_size_max_input").value == "1"
+        assert args.size_max is None
+
+    _drive_sizeunits(steps)
+
+
+def test_applying_a_size_updates_the_cached_settings_only(args):
+    async def steps(app, pilot):
+        await _set(pilot, app, "download_size_max", "50", MB)
+        assert args.current.size_max == args.size_max == 50 * MB
+        # the other settings derived from the args aren't rebuilt
+        args.update_args.assert_not_called()
+
+    _drive_sizeunits(steps)

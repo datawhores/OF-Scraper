@@ -48,11 +48,11 @@ def batch(monkeypatch):
     monkeypatch.setattr(check.process_user_batch, "counter", 0)
     media = [_media(i) for i in range(4)]
     fresh = [_media(i) for i in range(4)]
-    collection = SimpleNamespace(find_media_item=lambda mid: media[mid])
+    collection = SimpleNamespace(find_media_item=lambda mid, post_id=None: media[mid])
     monkeypatch.setitem(check.check_user_dict, "1", {"collection": collection})
 
     def refresh(_):
-        collection.find_media_item = lambda mid: fresh[mid]
+        collection.find_media_item = lambda mid, post_id=None: fresh[mid]
     refill.side_effect = refresh
 
     def go():
@@ -88,6 +88,23 @@ def test_cart_sends_all_files_and_updates_each_row_before_batch_returns(monkeypa
     batch.refill.assert_not_called()
     batch.go()
     batch.cdm.assert_called_once()
+
+
+@pytest.mark.parametrize("typed_keys", [False, True])
+def test_cart_keeps_selected_post_for_shared_media(monkeypatch, typed_keys):
+    from ofscraper.managers.postcollection import PostCollection
+
+    collection = PostCollection()
+    for pid in (101, 202):
+        key = ("post", pid) if typed_keys else pid
+        collection._posts_map[key] = SimpleNamespace(
+            all_media=[SimpleNamespace(id=5, post_id=pid, post=SimpleNamespace(id=pid))]
+        )
+    monkeypatch.setitem(check.check_user_dict, "1", {"collection": collection})
+    models = SimpleNamespace(add_models=Mock(), get_model=lambda _: SimpleNamespace(id=1))
+    monkeypatch.setattr(check.manager, "Manager", SimpleNamespace(current_model_manager=models))
+    media, post, *_ = check._get_data_from_row(dict(username="a_creator", media_id=5, post_id=202))
+    assert (media.post_id, post.id) == (202, 202)
 
 
 def test_failed_files_retry_together_once_with_fresh_media(monkeypatch, batch):

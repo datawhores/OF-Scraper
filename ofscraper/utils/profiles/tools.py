@@ -12,10 +12,10 @@ r"""
 """
 
 import logging
-import re
 
 import ofscraper.utils.profiles.data as profile_data
 from ofscraper.utils.markup import escape_text
+from ofscraper.utils.profiles.names import profile_name_fixer as profile_name_fixer
 
 log = logging.getLogger("shared")
 currentData = None
@@ -57,8 +57,3 @@ def print_default_profile(console=None):
     console = console or console_.get_console()
     current_profile = profile_data.get_current_config_profile()
     console.print("Default config profile: [cyan]{}[/cyan]".format(escape_text(current_profile)))
-
-
-def profile_name_fixer(input):
-    input = str(input)
-    return f"{re.sub('_profile','', input)}_profile" if input else None
