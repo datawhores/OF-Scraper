@@ -28,10 +28,10 @@ from ofscraper.commands.utils.strings import (
 )
 from ofscraper.data.posts.post import post_media_process
 from ofscraper.db.operations_.media import (
-    batch_set_media_downloaded,
     get_archived_media,
     get_messages_media,
     get_timeline_media,
+    lock_media_rows,
 )
 from ofscraper.main.close.final.final import final_action
 from ofscraper.managers.postcollection import PostCollection
@@ -186,7 +186,7 @@ class MetadataCommandManager(CommandManager):
         if filtered_media:
             log.info(f"Found {len(filtered_media)} stray items to mark as locked")
             # a sync database call: awaiting its None result raised TypeError (#376)
-            batch_set_media_downloaded(
+            lock_media_rows(
                 filtered_media, model_id=model_id, username=username
             )
 

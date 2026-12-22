@@ -433,7 +433,7 @@ def test_open_failure_is_not_retried(tmp_path, monkeypatch, read_only):
     else:
         calls = [
             lambda: asyncio.run(media_ops.create_media_table(db_path=path)),
-            lambda: media_ops.batch_set_media_downloaded(
+            lambda: media_ops.lock_media_rows(
                 [], model_id=5, db_path=path
             ),
         ]
@@ -458,7 +458,7 @@ def test_not_a_database_is_not_retried_on_write(tmp_path, monkeypatch):
     with pytest.raises(sqlite3.DatabaseError, match="file is not a database"):
         asyncio.run(media_ops.create_media_table(db_path=path))
     with pytest.raises(sqlite3.DatabaseError, match="file is not a database"):
-        media_ops.batch_set_media_downloaded([], model_id=5, db_path=path)
+        media_ops.lock_media_rows([], model_id=5, db_path=path)
     assert len(attempts) == 2
 
 

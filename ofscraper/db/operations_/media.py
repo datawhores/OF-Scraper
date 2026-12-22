@@ -112,7 +112,8 @@ mediaDownloadForce = """
 Update medias
 SET
 unlocked=FALSE
-WHERE media_id=(?) and model_id=(?);
+WHERE media_id=(?) AND model_id=(?) AND post_id=(?)
+AND (downloaded IS NULL OR downloaded=FALSE);
 """
 _mediaDownloadSelect = """
 SELECT
@@ -222,7 +223,7 @@ postPriceText = """
 SELECT post_id, price, text FROM {table}
 """
 unlockedMediaCheck = """
-SELECT media_id, post_id FROM medias WHERE model_id=(?) AND unlocked=TRUE AND downloaded=FALSE
+SELECT media_id, post_id FROM medias WHERE model_id=(?) AND unlocked=TRUE AND (downloaded IS NULL OR downloaded=FALSE)
 """
 
 # Before #326 a file skipped by a size limit was saved as downloaded with no
@@ -857,20 +858,13 @@ def prev_download_media_data(media, model_id=None, username=None, conn=None, **k
 
 
 @wrapper.operation_wrapper
-def batch_set_media_downloaded(medias, model_id=None, conn=None, **kwargs):
-    """Lock these media (set unlocked = 0); it doesn't mark them downloaded.
-    A sync call, so it's not awaited (#376)."""
+def lock_media_rows(medias, model_id=None, conn=None, **kwargs):
+    """Lock only the observed post copies that still have no download."""
     with contextlib.closing(conn.cursor()) as curr:
-        insertData = list(
-            map(
-                lambda media: [
-                    media["media_id"],
-                    model_id,
-                ],
-                medias,
-            )
+        curr.executemany(
+            mediaDownloadForce,
+            [(row["media_id"], model_id, row["post_id"]) for row in medias],
         )
-        curr.executemany(mediaDownloadForce, insertData)
         conn.commit()
 
 

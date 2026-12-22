@@ -346,7 +346,7 @@ async def scenario():
         item(8, 22), filename="d.jpg", directory="/two", downloaded=True,
         hashdata="same", size=5, **two,
     )
-    media.batch_set_media_downloaded([{"media_id": 6}], **one)
+    media.lock_media_rows([{"media_id": 6, "post_id": 41}], **one)
 
     out["previous download"] = await media.prev_download_media_data(item(1, 10), **one)
     out["previous download, none"] = await media.prev_download_media_data(
