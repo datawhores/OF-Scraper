@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import http.server
 import json
+import os
 import plistlib
 import shutil
 import sqlite3
@@ -436,6 +437,21 @@ def test_a_login_is_saved_and_a_failed_one_goes_back_to_the_menu(monkeypatch, tm
     monkeypatch.setattr(prompt.browser_login, "log_in", lambda name, path: dict(LOGIN))
     make._make_auth_attempt(None, "Log In With Edge")
     assert json.loads(file.read_text(encoding="utf-8")) == LOGIN
+
+
+def test_a_profile_left_by_a_login_that_was_cut_off_is_deleted(monkeypatch, tmp_path):
+    """Closing the terminal ends the app before it can delete the profile, which holds the login."""
+    monkeypatch.setattr(browser_login.tempfile, "tempdir", str(tmp_path))
+    old = time.time() - 3600
+    for name in ("ofscraper-login-left", "ofscraper-login-open", "ofscraper-login-new", "other"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "cookies.sqlite").touch()
+        if not name.endswith("new"):
+            os.utime(tmp_path / name, (old, old))
+    monkeypatch.setattr(browser_login, "_using", lambda p: ["it"] if str(p).endswith("open") else [])
+    monkeypatch.setattr(browser_login, "_chromium", lambda path, profile: dict(LOGIN))
+    assert browser_login.log_in("Edge", "edge") == LOGIN
+    assert {p.name for p in tmp_path.iterdir()} == {"ofscraper-login-open", "ofscraper-login-new", "other"}
 
 
 def test_no_browser_is_offered_without_a_screen(monkeypatch):

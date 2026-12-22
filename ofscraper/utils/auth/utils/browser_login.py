@@ -46,6 +46,7 @@ CHOICE = "Log In With "  # the auth menu's entry, followed by the browser's name
 SITE = "https://onlyfans.com/"
 TOKEN = "bcTokenSha"  # the site's name for x-bc in its localStorage
 START_TIMEOUT = 30
+PROFILE = "ofscraper-login-"  # how the name of a login's temporary folder starts
 CLOSE_TIMEOUT = 10
 
 # name: (Windows program, macOS app, Linux commands)
@@ -112,9 +113,10 @@ def _find(windows, mac, linux):
 def log_in(name: str, path: str) -> dict:
     """Open the browser, wait for the user to log in, and return the
     ``auth.json`` values. Raises ``LoginError`` when there are none to read."""
+    _delete_leftovers()
     if name == "Safari":
         return _safari(path)
-    profile = tempfile.mkdtemp(prefix="ofscraper-login-")
+    profile = tempfile.mkdtemp(prefix=PROFILE)
     try:
         if name in FIREFOX:
             return _firefox(path, pathlib.Path(profile))
@@ -122,6 +124,15 @@ def log_in(name: str, path: str) -> dict:
     finally:
         _end(profile)
         _delete(profile)
+
+
+def _delete_leftovers():
+    """Delete the profiles of logins that were cut off, such as by closing
+    the terminal. A recent one may belong to a login that's just starting."""
+    for profile in pathlib.Path(tempfile.gettempdir()).glob(f"{PROFILE}*"):
+        with contextlib.suppress(OSError):
+            if time.time() - profile.stat().st_mtime > 600 and not _using(profile):
+                shutil.rmtree(profile, ignore_errors=True)
 
 
 def _using(profile) -> list:
