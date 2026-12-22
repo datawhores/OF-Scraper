@@ -213,7 +213,7 @@ def test_clear_filters_resets_every_filter_and_keeps_the_sidebar_open():
 # Check table download sidebar (Ctrl+D): size limits as a number and a unit.
 #
 # The Min/Max size boxes took a raw byte count. They now take a whole number
-# and a Bytes/KB/MB/GB button (1024-based); the setting is still saved in bytes.
+# and a Bytes/KiB/MiB/GiB button (1024-based); the setting is still saved in bytes.
 # Every change is applied at once; only over 1 TB is refused. A min above the
 # max is applied with a warning. These tests drive the real InputApp headless.
 # ----------------------------------------------------------------------
@@ -342,7 +342,7 @@ def test_parse_whole_number(text, expected):
 
 def test_format_size():
     assert format_size(0) == "0"
-    assert format_size(10 * MB) == "10 MB"
+    assert format_size(10 * MB) == "10 MiB"
     assert format_size(1500) == "1,500 Bytes"
 
 
@@ -397,7 +397,7 @@ def test_more_than_a_terabyte_is_refused_and_not_applied(args):
         await _set(pilot, app, "download_size_max", "2", GB)
         await _set(pilot, app, "download_size_max", "5000")
         text, error = _hint(app, "download_size_max")
-        assert error and "At most 1,024 GB" in text and "Not applied" in text
+        assert error and "At most 1,024 GiB" in text and "Not applied" in text
         assert args.size_max == 2 * GB  # the last good value stays
 
     _drive_sizeunits(steps)
@@ -416,7 +416,7 @@ def test_min_above_max_is_applied_at_once_with_a_warning(args):
         assert args.size_min == 20 * MB
         text, error = _hint(app, "download_size_min")
         assert not error and _warning(app, "download_size_min")
-        assert "above the max (10 MB)" in text and "Not applied" not in text
+        assert "above the max (10 MiB)" in text and "Not applied" not in text
 
         # raising the max clears the warning
         await _set(pilot, app, "download_size_max", "30")
@@ -431,7 +431,7 @@ def test_min_above_max_is_applied_at_once_with_a_warning(args):
 
 
 def test_number_typed_before_its_unit_is_applied_at_each_step(args):
-    """Min 2 GB, then typing a max of 10 GB: "1", "10" (MB), then GB."""
+    """Min 2 GiB, then typing a max of 10 GiB: "1", "10" (MiB), then GiB."""
 
     async def steps(app, pilot):
         await _set(pilot, app, "download_size_min", "2", GB)
