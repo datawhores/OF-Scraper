@@ -110,6 +110,9 @@ def _process_queued_rows():
     while not app.row_queue.empty():
         try:
             key, row_data = app.row_queue.get_nowait()
+        except queue.Empty:
+            break
+        try:
             media_item, post_item, username, model_id = _get_data_from_row(row_data)
 
             # Append all necessary data for later processing
@@ -118,10 +121,9 @@ def _process_queued_rows():
             user_cart[model_id]["rows"].append((key, row_data))
             user_cart[model_id]["username"] = username  # Store username once
 
-        except queue.Empty:
-            break
         except Exception as e:
-            log.debug(f"Error processing row from queue: {e}")
+            app.app.update_cell_state(key, "[failed]", "bold red")
+            log.warning(f"Could not prepare cart row {key}: {e}")
             log.traceback_(traceback.format_exc())
 
     # 2. PROCESS: Loop through each user's batch and process their items
@@ -132,6 +134,8 @@ def _process_queued_rows():
                 app.app.update_cell_state(key, "[added]", "bold light_goldenrod2")
             continue
         log.info(f"Processing download batch for user: {username}")
+        # A completed row can be sent again while its batch is retrying other rows.
+        sends = {key: row.get("_send_id") for key, row in data["rows"]}
         try:
             # Pass the user's entire batch to the processing function
             process_user_batch(
@@ -149,6 +153,12 @@ def _process_queued_rows():
             )
 
         except Exception as e:
+            for key, row in data["rows"]:
+                if (
+                    row.get("download_cart") == "[downloading]"
+                    and row.get("_send_id") == sends[key]
+                ):
+                    app.app.update_cell_state(key, "[failed]", "bold red")
             log.warning(
                 f"An error occurred while processing the batch for {username}."
             )
