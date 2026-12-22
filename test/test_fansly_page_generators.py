@@ -166,14 +166,16 @@ def test_timeline_pages_with_post_ids_give_one_page(fansly):
         assert path == "post"
         posts = [
             {"id": "11", "createdAt": BASE_TIME, "attachments": []},
-            {"id": "12", "createdAt": BASE_TIME, "attachments": []},
+            {"id": "12", "accountId": str(CREATOR_ID), "createdAt": BASE_TIME},
+            {"id": "13", "accountId": str(OTHER_ID), "createdAt": BASE_TIME},
+            {"id": "14", "accountId": str(CREATOR_ID), "createdAt": BASE_TIME},
         ]
         return envelope({"posts": posts, "accountMedia": [], "accountMediaBundles": []})
 
     c = FakeSession(route)
 
     async def go():
-        gen = scrape.timeline_pages(CREATOR_ID, "a creator", c=c, post_id=["12"])
+        gen = scrape.timeline_pages(CREATOR_ID, "a creator", c=c, post_id=["11", "12", "13"])
         return [[p["id"] for p in page] async for page in gen]
 
     assert asyncio.run(go()) == [[12]]

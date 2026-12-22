@@ -70,7 +70,8 @@ async def timeline_pages(model_id, username, c=None, post_id=None):
     With ``--before`` the first page asked for is the one at that date."""
     async with _session(c) as c:
         if post_id:
-            yield _only(await api.posts_by_id(c, post_id), post_id)
+            posts = await api.posts_by_id(c, post_id, model_id=model_id)
+            yield _only(posts, post_id)
             return
         before = start_before()
         if before is not None:

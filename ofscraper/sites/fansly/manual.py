@@ -88,11 +88,7 @@ async def _posts_by_account(c, ids):
             for raw in response.get("posts") or []
             if raw.get("id") is not None
         )
-        authors = {
-            str(raw.get("id")): str(raw.get("accountId"))
-            for raw in response.get("posts") or []
-            if raw.get("id") is not None and raw.get("accountId")
-        }
+        authors = normalize.post_authors(response)
         found = normalize.posts(response, await api.missing_media(c, response))
         for post in found:
             account_id = authors.get(str(post["id"]))
