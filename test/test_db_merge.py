@@ -115,6 +115,20 @@ def test_failed_source_is_reported_and_the_rest_merged(sources):
     assert repr(failure["reason"]) in logged[-1]
 
 
+def test_success_counts_each_input_file_for_the_same_creator(tmp_path):
+    folder = tmp_path / "source"
+    first, second = [folder / name / "user_data.db" for name in ("first", "second")]
+    for path in (first, second):
+        asyncio.run(make_db(path))
+
+    failed, merged, empty = asyncio.run(merge.MergeDatabase()(folder, tmp_path / "target"))
+    assert failed == empty == []
+    assert sorted((key, row["path"]) for key, row in merged) == [
+        (MODEL_ID, str(first)),
+        (MODEL_ID, str(second)),
+    ]
+
+
 def test_menu_merge_returns_the_summary_with_a_failure(sources):
     old, bad, new_db, _ = sources
     loop = asyncio.new_event_loop()

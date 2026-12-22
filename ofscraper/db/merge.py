@@ -148,7 +148,7 @@ class MergeDatabase:
         new_db_path = pathlib.Path(self._new_db)
         new_db_path.parent.mkdir(exist_ok=True, parents=True)
         failures = {}
-        success = {}
+        success = []
         empty_list = []
         for ele in paths_db.get_all_db(old_root_folder):
             if ele == new_db_path:
@@ -172,16 +172,13 @@ class MergeDatabase:
                     await self.merge_individual(ele)
                 finally:
                     await self._keep_site(site)
-                success.update(
-                    {
-                        model_id: {
-                            "path": str(ele),
-                            "model_id": model_id,
-                            "message": "merge success",
-                        }
-                    }
+                success.append(
+                    (model_id, {
+                        "path": str(ele),
+                        "model_id": model_id,
+                        "message": "merge success",
+                    })
                 )
-
             except Exception as E:
                 failures.update({ele: {"path": str(ele), "reason": E}})
                 log.info(f"Issue getting required info for {ele}")
@@ -197,7 +194,7 @@ class MergeDatabase:
                 )
             )
         )
-        return list(failures.items()), list(success.items()), empty_list
+        return list(failures.items()), success, empty_list
 
     async def _site_of(self, db_path):
         """The site a database is for. Only a site other than OnlyFans is
