@@ -2,6 +2,7 @@ import logging
 import shutil
 
 import ofscraper.sites as sites
+import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.config.config as config_
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
@@ -64,6 +65,7 @@ class ProfileManager:
         profile_path = common_paths.get_config_home() / profile_name
         if profile_path.exists():
             log.info(f"Removing profile directory: {profile_path}")
+            cache.invalidate()
             shutil.rmtree(profile_path)
 
         log.info(f"[green]Successfully deleted profile '{profile_name}'[/green]")
@@ -89,6 +91,9 @@ class ProfileManager:
 
             # --- 2. Update Filesystem ---
             try:
+                # Renaming the default profile can change the cache directory
+                # without replacing the settings object.
+                cache.invalidate()
                 shutil.move(str(old_folder), str(new_folder))
                 log.debug(f"Moved profile folder to '{new_folder}'")
             except Exception as e:
