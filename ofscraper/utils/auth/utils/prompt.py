@@ -13,11 +13,10 @@ r"""
 
 import logging
 
-import browser_cookie3
-
 import ofscraper.prompts.prompts as prompts
 import ofscraper.utils.console as console
 from ofscraper.utils.markup import escape_text
+from ofscraper.vendor import browser_cookie3
 
 log = logging.getLogger("shared")
 
