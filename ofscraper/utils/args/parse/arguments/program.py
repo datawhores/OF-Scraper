@@ -1,8 +1,7 @@
-import re
-
 import cloup as click
 
 from ofscraper.__version__ import __version__
+from ofscraper.utils.profiles.names import profile_name_fixer
 
 version_option = click.version_option(
     __version__, "-v", "--version", package_name="OF-Scraper"
@@ -26,9 +25,7 @@ If not set, the default profile from config.json is used.
 Profiles are always inside the config.json parent directory.
 """,
     default=None,
-    callback=lambda ctx, param, value: (
-        f"{re.sub('_profile','', value)}_profile" if value else None
-    ),
+    callback=lambda ctx, param, value: profile_name_fixer(value),
 )
 site_option = click.option(
     "--site",

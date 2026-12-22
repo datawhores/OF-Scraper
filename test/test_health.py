@@ -346,3 +346,17 @@ def test_idle_daemon_with_no_heartbeat_says_idle():
     data = {"mode": "daemon", "state": "idle", "next_pass_at": None, "auth": "ok"}
     healthy, reason = health.evaluate(data, now=NOW)
     assert healthy is False and reason == "unhealthy: daemon is idle with no valid heartbeat"
+
+
+@pytest.mark.parametrize("name", ["work_profile_2", "work_profile_2_profile"])
+def test_interior_profile_suffix_survives_in_every_reader(tmp_path, name):
+    from ofscraper.utils.args.parse.commands.main import program
+    from ofscraper.utils.profiles.tools import profile_name_fixer
+
+    (tmp_path / "config.json").write_text(json.dumps({"main_profile": name}))
+    expected = "work_profile_2_profile"
+    with program.make_context("ofscraper", ["--profile", name]) as ctx:
+        assert ctx.params["profile"] == expected
+    assert health._main_profile(tmp_path, {"configFile": "config.json", "mainProfile": "main_profile"}) == expected
+    assert profile_name_fixer(name) == expected
+    assert profile_name_fixer(None) is None
