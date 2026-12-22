@@ -52,6 +52,7 @@ from pathlib import Path
 
 import psutil
 
+import ofscraper.commands.utils.undo_records as undo_records
 import ofscraper.db.postgres as postgres
 import ofscraper.sites as sites
 from ofscraper.commands import move_creator_files as mover
@@ -744,13 +745,6 @@ def _same_folder(folder, root):
     return os.path.normcase(folder) == os.path.normcase(root) or _same_file(folder, root)
 
 
-def _write_undo(undo_file, record):
-    with undo_file.open("x", encoding="utf-8") as output:
-        json.dump(record, output, indent=1)
-        output.flush()
-        os.fsync(output.fileno())
-
-
 def _connect(database, apply):
     uri = Path(database).resolve(strict=True).as_uri()
     conn = sqlite3.connect(f"{uri}?mode={'rw' if apply else 'ro'}", uri=True, isolation_level=None)
@@ -780,7 +774,7 @@ def rename(database, apply=False, username=None, path_root=None, config=None, pr
             "files": [{"from": old, "to": new, "rows": [list(change[:5]) for change in changes]}
                       for _what, old, new, changes in to_do],
         }
-        _write_undo(undo_file, record)
+        undo_records.write(undo_file, record, indent=1)
         moved = []
         try:
             for what, old, new, changes in to_do:

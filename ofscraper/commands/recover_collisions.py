@@ -18,6 +18,7 @@ from contextlib import closing
 from pathlib import Path
 
 import ofscraper.commands.utils.db_cli as db_cli
+import ofscraper.commands.utils.undo_records as undo_records
 import ofscraper.db.creator_rows as creator_rows
 import ofscraper.db.postgres as postgres
 import ofscraper.sites as sites
@@ -124,13 +125,9 @@ def recover(database, apply=False, path_root=None):
                 undo_file = database.with_name(
                     f"{database.name}.collision-undo-{uuid.uuid4().hex}.json"
                 )
-                # Persist the small undo record before committing any flag changes.
-                with undo_file.open("x", encoding="utf-8") as output:
-                    undo_created = True
-                    json.dump({"version": 1, "database": str(database),
-                               "rows": sorted(changed_rows)}, output)
-                    output.flush()
-                    os.fsync(output.fileno())
+                record = {"version": 1, "database": str(database), "rows": sorted(changed_rows)}
+                undo_records.write(undo_file, record)
+                undo_created = True
                 result["undo_file"] = str(undo_file)
                 for owner in pending:
                     result["rows_marked"] += conn.execute(
@@ -145,7 +142,7 @@ def recover(database, apply=False, path_root=None):
             # nothing was kept, so the undo file is of no use
             conn.rollback()
             if undo_created:
-                _remove_unused(undo_file, error)
+                undo_records.remove_unused(undo_file, error)
             raise
         # From here on the undo file is never removed, as with PostgreSQL:
         # once the commit has begun, the undo file is the only way back.
@@ -241,22 +238,13 @@ def recover_postgres(rows, apply=False, path_root=None, undo_dir=None, database=
     if database:
         record["database"] = database
     record["rows"] = [dict(zip(MEDIA[1:], row[1:], strict=True)) for row in marking]
-    undo_created = False
+    undo_records.write(undo_file, record)
     try:
-        # Persist the small undo record before any flag is changed. "x": a
-        # file that is there already is another run's, and is never replaced.
-        with undo_file.open("x", encoding="utf-8") as output:
-            undo_created = True
-            json.dump(record, output)
-            output.flush()
-            os.fsync(output.fileno())
         for row in marking:
             if not rows.change("medias", row[0], dict(zip(MEDIA[3:], row[3:], strict=True)), {"downloaded": 0}):
                 raise postgres.ChangedMeanwhile(MEANWHILE)
     except BaseException as error:
-        # nothing was kept, so the undo file is of no use
-        if undo_created:
-            _remove_unused(undo_file, error)
+        undo_records.remove_unused(undo_file, error)
         raise
     # From here on the undo file is never removed. Once the server is asked
     # to keep the changes, only it knows whether it did, whatever happens to
@@ -272,26 +260,6 @@ def recover_postgres(rows, apply=False, path_root=None, undo_dir=None, database=
     result["undo_file"] = str(undo_file)
     result["rows_marked"] = len(marking)
     return result
-
-
-def _remove_unused(undo_file, error):
-    """Remove the undo file of changes that were not kept, after `error`. If
-    it can't be removed, what went wrong first stays what is said, with the
-    file that is left."""
-    try:
-        undo_file.unlink(missing_ok=True)
-    except OSError as left:
-        if not isinstance(error, Exception):
-            # an interrupt goes on as it is
-            return
-        said = str(error)
-        if "Nothing was changed" not in said:
-            said = f"{said.rstrip('.')}. Nothing was changed."
-        raise ValueError(
-            f"{said} The undo file {undo_file} could not be removed"
-            f" ({left.strerror or left}): nothing needs it, and it is safe to"
-            " delete."
-        ) from error
 
 
 def _unconfirmed(error, then, saved_to="PostgreSQL"):

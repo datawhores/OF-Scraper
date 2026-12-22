@@ -22,12 +22,12 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
 
+import ofscraper.commands.utils.undo_records as undo_records
 import ofscraper.db.creator_rows as creator_rows
 import ofscraper.db.postgres as postgres
 import ofscraper.sites as sites
 from ofscraper.commands.recover_collisions import (
     MEANWHILE,
-    _remove_unused,
     _unconfirmed,
     _undo_folder,
 )
@@ -445,13 +445,6 @@ def _move_back(renames):
     return left
 
 
-def _write_undo(undo_file, record):
-    with undo_file.open("x", encoding="utf-8") as output:
-        json.dump(record, output)
-        output.flush()
-        os.fsync(output.fileno())
-
-
 class _WritableFile(creator_rows.FileRows):
     """A user_data.db opened for changes, locked for this run."""
 
@@ -495,7 +488,7 @@ def _apply_file(path, options):
         try:
             # the undo file names every rename before it's done
             record["renames"] = moving
-            _write_undo(undo_file, record)
+            undo_records.write(undo_file, record)
             undo_created = True
             _move_aside(moving, renames)
             for row_id, *_ in changed:
@@ -504,7 +497,7 @@ def _apply_file(path, options):
             conn.rollback()
             left = _move_back(renames)
             if undo_created and not left:
-                _remove_unused(undo_file, error)
+                undo_records.remove_unused(undo_file, error)
             raise
         try:
             conn.commit()
@@ -578,7 +571,7 @@ def _apply_postgres(rows, options, undo_dir, database):
     undo_created = False
     try:
         record["renames"] = moving
-        _write_undo(undo_file, record)
+        undo_records.write(undo_file, record)
         undo_created = True
         _move_aside(moving, renames)
         for row in marking:
@@ -588,7 +581,7 @@ def _apply_postgres(rows, options, undo_dir, database):
     except BaseException as error:
         left = _move_back(renames)
         if undo_created and not left:
-            _remove_unused(undo_file, error)
+            undo_records.remove_unused(undo_file, error)
         raise
     try:
         rows.commit()
