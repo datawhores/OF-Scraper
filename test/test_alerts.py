@@ -20,7 +20,7 @@ def sent(monkeypatch, tmp_path):
     """Alerts as they'd reach Discord and alert_script."""
     script = tmp_path / "alert.py"
     script.write_text("", encoding="utf-8")
-    s = SimpleNamespace(discord_level="LOW", alert_script=str(script), site="onlyfans", system_free_min=0)
+    s = SimpleNamespace(discord_level="LOW", alert_script=str(script), site="onlyfans", system_free_min=0, anon=False)
     monkeypatch.setattr(alerts.settings, "get_settings", lambda: s)
     monkeypatch.setattr(free.settings, "get_settings", lambda: s)
     import ofscraper.utils.profiles.data as profile_data
@@ -301,7 +301,7 @@ def _me_answers(sent, monkeypatch, status):
     def scrape_user():
         raise error
 
-    sent.settings.anon = False
+    monkeypatch.setattr(checkers.auth_file, "read_auth", lambda: {})
     monkeypatch.setattr(checkers.sites, "is_fansly", lambda: False)
     monkeypatch.setattr(checkers.init.auth_requests, "get_request_auth", lambda: None)
     monkeypatch.setattr(checkers.init.me, "scrape_user", scrape_user)

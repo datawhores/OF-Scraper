@@ -41,7 +41,7 @@ def handle_auth_errors(e: Exception,include_main_menu:bool=False) -> str | None:
     # auth messages show even while a screen has quieted the shared console
     console = console_.get_other_console()
     if isinstance(e, FileNotFoundError):
-        console.print("You don't seem to have an `auth.json` file. Creating one for you.")
+        console.print("You haven't logged in yet.")
         # make_auth will guide the user. It returns "quit" or "main" if the user backs out.
         _,result = make.make_auth(include_main_menu=include_main_menu)
         if result and result in {"quit", "main"}:

@@ -337,7 +337,7 @@ def test_rejected_login_without_a_console_exits_3(monkeypatch, tmp_path):
     monkeypatch.setattr(init, "auth_status", lambda: ("DOWN", None))
     monkeypatch.setattr(checkers.auth_file, "read_auth", lambda: {})
     monkeypatch.setattr(
-        checkers.make.settings, "get_settings", lambda: SimpleNamespace(auth_fail=False)
+        checkers.make.settings, "get_settings", lambda: SimpleNamespace(auth_fail=False, anon=False)
     )
     monkeypatch.setattr(checkers.make.common_paths, "get_auth_file", lambda: tmp_path / "auth.json")
     monkeypatch.setattr(fansly_auth, "auth_path", lambda: tmp_path / "fansly_auth.json")

@@ -5,6 +5,7 @@ import ofscraper.sites as sites
 import ofscraper.utils.auth.file as auth_file
 import ofscraper.utils.auth.make as make
 import ofscraper.utils.interactive as interactive
+import ofscraper.utils.settings as settings
 
 log = logging.getLogger("shared")
 
@@ -75,6 +76,25 @@ def _site_label():
     return "Fansly" if sites.is_fansly() else "OnlyFans"
 
 
+def _need_login():
+    """Ask for the login when none is saved yet; end the run when no one can answer."""
+    try:
+        if auth_file.read_auth() is None:  # "Quit" in the login menu
+            raise SystemExit(0)
+    except interactive.NoConsoleError as e:
+        import ofscraper.main.close.alerts as alerts
+        import ofscraper.main.close.exit_status as exit_status
+        import ofscraper.main.close.status_file as status_file
+
+        status_file.set_auth("failed")
+        alerts.failing(alerts.LOGIN, "There's no complete OnlyFans login saved; run ofscraper in a terminal to log in")
+        log.error(
+            "There's no complete OnlyFans login saved, and no interactive console to ask for"
+            " it. Run ofscraper in a terminal to log in."
+        )
+        raise SystemExit(exit_status.AUTH) from e
+
+
 def check_auth(include_main_menu=False):
     status = None
     log.info("checking auth status")
@@ -82,6 +102,10 @@ def check_auth(include_main_menu=False):
         import ofscraper.sites.fansly.auth as fansly_auth
 
         fansly_auth.load()
+    elif not settings.get_settings().anon:
+        # ask for a missing login here: inside the check it's asked again with
+        # every retry, and the site gets the blame
+        _need_login()
     while status != "UP":
         status, message = init.auth_status()
         if status == "UNAVAILABLE":
