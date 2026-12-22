@@ -253,11 +253,29 @@ def test_clear_filters_empties_the_username_box(table_env):
 # ----------------------------------------------------------------------
 
 
+def test_inspect_limits_to_selected_creator(table_env):
+    from textual.widgets import ContentSwitcher
+
+    rows = [
+        _row(1, username="first", post_id=33),
+        _row(2, username="first_extra", post_id=33),
+    ]
+
+    async def steps(app, pilot):
+        app.query_one(ContentSwitcher).current = "post_table_page"
+        await pilot.pause()
+        app.action_inspect_post_media()
+        assert [r["username"] for r in app._filtered_rows] == ["first"]
+
+    _drive(rows, steps, post_rows=[dict(r, new_media=1) for r in rows])
+
+
 def test_username_box_matches_part_of_a_name(table_env):
     cases = [
         ("first", ["first_creator"]),  # the start of a name
         ("ST_CRE", ["first_creator"]),  # the middle, any case
         (" creator ", ["first_creator", "second_creator"]),
+        (" =FIRST_CREATOR ", ["first_creator"]),
         ("first_creator", ["first_creator"]),  # a whole name still works
         ("nobody", []),
         ("", ["first_creator", "second_creator"]),
