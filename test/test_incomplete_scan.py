@@ -330,8 +330,8 @@ def _undated_scans():
 def test_run_whose_undated_scan_fails_exits_partial(monkeypatch, cache, area, failure):
     import ofscraper.main.close.exit_status as exit_status
     import ofscraper.main.open.run as run
-    from ofscraper.data.api import labels, paid
     import ofscraper.utils.live.updater as progress_utils
+    from ofscraper.data.api import labels, paid
 
     fetch, pages_before = _undated_scans()[area]
     monkeypatch.setattr(
@@ -422,3 +422,49 @@ def test_area_saves_fetched_messages_and_keeps_rescan(monkeypatch, cache, explic
     assert sorted(p.id for p in posts) == [2001, 2002]
     saved.assert_awaited_once()
     assert cache.get(incomplete._cache_key(MODEL_ID, messages.API)) == AFTER
+
+
+@pytest.mark.parametrize("second", [[], [2001], [2002, 2001]])
+def test_messages_stalled_page_preserves_earliest_start(
+    monkeypatch, cache, explicit_after, second
+):
+    entry = setup_area(monkeypatch, "messages")
+    client = FakeClient([page([2001]), page(second)])
+    found = scan(entry, client)
+    assert ids(found) == sorted({2001, *second})
+    write.set_after_checks(MODEL_ID, messages.API)
+    assert incomplete.start_scan(MODEL_ID, messages.API, 2001) == AFTER
+    assert not client.pages
+
+
+@pytest.mark.parametrize("missing", [None, "", 0])
+def test_a_later_chunk_whose_last_message_has_no_id_stops_instead_of_restarting(
+    monkeypatch, cache, missing
+):
+    setup_area(monkeypatch, "messages")
+    urls = []
+    client = FakeClient(
+        [
+            {"list": [item(2001), {"id": missing, "createdAt": 2000}], "hasMore": True},
+            page([3000]),
+        ]
+    )
+    real = client.requests_async
+
+    def record(url, **kwargs):
+        urls.append(url)
+        return real(url, **kwargs)
+
+    client.requests_async = record
+
+    async def go():
+        return [
+            batch
+            async for batch in messages.scrape_messages(
+                client, MODEL_ID, "a creator", message_id=2500, is_last_chunk=True
+            )
+        ]
+
+    asyncio.run(go())
+    # the newest messages aren't fetched again from the start
+    assert len(urls) == 1
