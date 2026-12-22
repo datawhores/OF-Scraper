@@ -79,23 +79,63 @@ def test_the_easiest_way_to_log_in_comes_first(monkeypatch):
     assert shown["default"] in shown["choices"]
 
 
-def test_the_login_isnt_shown_on_the_screen(monkeypatch, tmp_path, printed):
-    file = tmp_path / "auth.json"
-    monkeypatch.setattr(make.common_paths, "get_auth_file", lambda: file)
-    monkeypatch.setattr(make.browser_login, "installed", lambda: {"Edge": "edge"})
-    monkeypatch.setattr(make.auth_prompt, "browser_window_login", lambda name: dict(LOGIN))
-    monkeypatch.setattr(
-        shown_login.settings, "get_settings", lambda *a, **k: SimpleNamespace(dynamic_rules="x")
-    )
-
-    def confirm(auth):
-        shown_login.print_auth_warning(auth)
-        return True
-
-    monkeypatch.setattr(make, "check_auth_warning", confirm)
-    make._make_auth_attempt(None, "Log In With Edge")
+def test_the_login_isnt_shown_on_the_screen(printed):
+    shown_login.print_auth_warning(LOGIN)
     text = "\n".join(printed)
     assert LOGIN["sess"] not in text and LOGIN["x-bc"] not in text
     # still enough to compare it with the browser's
     assert "abc...xyz (34 characters)" in text and LOGIN["user_agent"] in text
+
+
+def test_the_check_says_what_each_value_is(printed):
+    shown_login.print_auth_warning(LOGIN)
+    text = "\n".join(printed)
+    assert "{" not in text  # not the file's JSON
+    assert "auth_uid" in text and "not set (only needed with 2FA)" in text
+    printed.clear()
+    shown_login.print_auth_warning({**LOGIN, "auth_uid": "88", "user_agent": "[/b] odd"})
+    assert "not set" not in "".join(printed) and "88" in "".join(printed)
+
+
+def test_a_login_from_a_browser_window_needs_no_check(monkeypatch, tmp_path, printed):
+    """It was read from the browser, so there's nothing the user can have mistyped."""
+    file = tmp_path / "auth.json"
+    monkeypatch.setattr(make.common_paths, "get_auth_file", lambda: file)
+    monkeypatch.setattr(make.auth_prompt, "browser_window_login", lambda name: dict(LOGIN))
+    monkeypatch.setattr(make, "check_auth_warning", lambda auth: pytest.fail("asked"))
+    assert make._make_auth_attempt(None, "Log In With Edge") == LOGIN
     assert json.loads(file.read_text(encoding="utf-8")) == LOGIN
+
+
+def test_a_failed_login_is_the_last_thing_above_the_menu(monkeypatch, tmp_path, printed):
+    above, choices = [], iter(["Log In With Edge", "quit"])
+
+    def menu(**_):
+        above.append(list(printed))
+        printed.clear()
+        return next(choices)
+
+    def closed(name, path):
+        raise browser_login.LoginError("The window was closed before you were logged in.")
+
+    monkeypatch.setattr(make.common_paths, "get_auth_file", lambda *a: tmp_path / "auth.json")
+    monkeypatch.setattr(make.settings, "get_settings", lambda: SimpleNamespace(auth_fail=False))
+    monkeypatch.setattr(make.prompts, "prompt_for_browser_auth", menu)
+    monkeypatch.setattr(browser_login, "installed", lambda: {"Edge": "edge"})
+    monkeypatch.setattr(browser_login, "log_in", closed)
+    assert make.make_auth() == (None, "quit")
+    assert "Help with logging in" in above[0][-1]
+    assert "You're not logged in yet" in above[1][-1]
+    assert "The window was closed before you were logged in." in above[1][-1]
+
+
+def test_a_rejected_login_is_explained_above_the_menu(monkeypatch, printed):
+    monkeypatch.setattr(checkers.settings, "get_settings", lambda: SimpleNamespace(anon=False))
+    monkeypatch.setattr(checkers.auth_file, "read_auth", lambda: LOGIN)
+    monkeypatch.setattr(checkers.init, "auth_status", lambda: ("DOWN", None))
+    monkeypatch.setattr(alerts, "failing", lambda *a: None)
+    monkeypatch.setattr(status_file, "set_auth", lambda status: None)
+    monkeypatch.setattr(checkers.make, "make_auth", lambda **k: (None, "quit"))
+    with pytest.raises(SystemExit):
+        checkers.check_auth()
+    assert "OnlyFans didn't accept the saved login" in "".join(printed)

@@ -22,8 +22,9 @@ def make_auth(auth=None,include_main_menu=False):
     if settings.get_settings().auth_fail:
         logging.getLogger("shared").info("auth failed quitting on error")
         raise SystemExit(exit_status.AUTH)
+    # once: after a login that failed, the reason is what should be above the menu
+    authwarning(common_paths.get_auth_file())
     while True:
-        authwarning(common_paths.get_auth_file())
         browserSelect = prompts.prompt_for_browser_auth(include_main_menu=include_main_menu)
         if browserSelect in {"quit","main"}:
             return None,browserSelect
@@ -64,7 +65,8 @@ def _make_auth_attempt(auth, browserSelect):
         auth[key] = newitem
     authFile = common_paths.get_auth_file()
     auth = auth_schema.auth_schema(auth)
-    if not check_auth_warning(auth):
+    # what a browser window gave can't have been mistyped
+    if not browserSelect.startswith(browser_login.CHOICE) and not check_auth_warning(auth):
         return None
     with open(authFile, "w", encoding="utf-8") as f:
         f.write(json.dumps(auth, indent=4))

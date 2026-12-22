@@ -71,6 +71,9 @@ user_pref("termsofuse.bypassNotification", true);
 """
 
 
+CLOSED = "The window was closed before you were logged in."
+
+
 class LoginError(Exception):
     """The login couldn't be read; the message says why."""
 
@@ -254,7 +257,7 @@ async def _chromium(path, profile):
                     await asyncio.sleep(1)
         if login:
             return login
-        raise LoginError("the window was closed before you were logged in")
+        raise LoginError(CLOSED)
     finally:
         await asyncio.to_thread(_end, profile)
         browser.wait()
@@ -269,7 +272,7 @@ async def _devtools(http, base, profile) -> str:
             async with http.get(f"{base}/json/version") as r:
                 return (await r.json())["webSocketDebuggerUrl"]
         await asyncio.sleep(0.25)
-    raise LoginError("the browser didn't start in a way OF-Scraper can read")
+    raise LoginError("The browser didn't start in a way OF-Scraper can read.")
 
 
 # ------------------------------------------------------------------ Firefox
@@ -366,7 +369,7 @@ def _firefox(path, profile: pathlib.Path):
             time.sleep(0.5)
     auth = _auth(_firefox_cookies(profile), _firefox_token(profile), seen[0] if seen else None)
     if not auth:
-        raise LoginError("the window was closed before you were logged in")
+        raise LoginError(CLOSED)
     return auth
 
 
@@ -403,9 +406,9 @@ def _safari(path):
     )
     if window.returncode:
         log.debug(f"Safari login window: {window.stderr.strip()}")
-        raise LoginError("macOS couldn't show the login window")
+        raise LoginError("macOS couldn't show the login window.")
     found = json.loads(window.stdout)
     auth = _auth(found["cookies"], found["token"], found["agent"])
     if not auth:
-        raise LoginError("the window was closed before you were logged in")
+        raise LoginError(CLOSED)
     return auth

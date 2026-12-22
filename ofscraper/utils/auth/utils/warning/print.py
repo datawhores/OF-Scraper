@@ -1,10 +1,6 @@
-import json
-import textwrap
-
 import ofscraper.utils.auth.request as auth_requests
 import ofscraper.utils.console as console
-import ofscraper.utils.of_env.of_env as of_env
-import ofscraper.utils.settings as settings
+from ofscraper.utils.markup import escape_text
 
 
 def _shortened(value):
@@ -14,34 +10,22 @@ def _shortened(value):
 
 
 def print_auth_warning(auth=None):
-    auth = dict(auth or auth_requests.auth_file.read_auth())
-    auth.update({"app-token": of_env.getattr("APP_TOKEN")})
+    """The login as it was entered, to compare with the browser's."""
+    auth = auth or auth_requests.auth_file.read_auth()
     # people post screenshots of this when they ask for help
-    auth.update({key: _shortened(auth.get(key)) for key in ("sess", "x-bc")})
-
+    rows = {
+        "sess": _shortened(auth.get("sess")),
+        "auth_id": auth.get("auth_id"),
+        "auth_uid": auth.get("auth_uid") or "not set (only needed with 2FA)",
+        "x-bc": _shortened(auth.get("x-bc")),
+        "user agent": auth.get("user_agent"),
+    }
     console.get_console().print(
-        textwrap.dedent(
-            """
-        [bold red]This info is only printed to console[/bold red]
-        """
+        "\n[bold]Check your login[/bold]\n"
+        "Compare these with your logged-in browser. They must all come from the same one.\n\n"
+        + "\n".join(
+            f"  [bold blue]{name:<10}[/bold blue]  {escape_text(value or 'missing')}"
+            for name, value in rows.items()
         )
-    )
-    console.get_console().print_json(json.dumps(auth))
-    console.get_console().print(
-        f"[bold] Dynamic Rule: {settings.get_settings().dynamic_rules}"
-    )
-    console.get_console().print(
-        textwrap.dedent(
-            """
-        ==============================================================
-        Double check to make sure the [bold blue]\\[x-bc,user-agent][/bold blue] info is correct
-
-        Double check to make sure the [bold blue]\\[sess, auth_id][/bold blue] info is correct
-
-        If 2fa is enabled double check that [bold blue]\\[auth_uid_][/bold blue] is set and not the same as auth_id
-
-        Double check to make sure [bold blue]dynamic rule[/bold blue] is as desired
-        ================================================
-        """
-        )
+        + "\n"
     )
