@@ -801,10 +801,16 @@ class InputApp(App):
         sort_media_rows(self.table_data, self.media_sort.key, self.media_sort.reverse)
 
     def init_sort(self):
-        self.media_sort = SortState(
-            settings.get_settings().db_sort or "number",
-            settings.get_settings().desc or False,
+        from ofscraper.classes.table.utils.names import get_col_names
+
+        options = settings.get_settings()
+        # the first that names a column: the main menu's --media-sort ("date")
+        # and --db-sort values aren't table columns
+        columns = set(get_col_names(show_extra=True))
+        key = next(
+            (k for k in (options.mediasort, options.db_sort) if k in columns), "number"
         )
+        self.media_sort = SortState(key, bool(options.media_desc))
         self._sort_media()
 
     def reset_sort(self):
@@ -851,6 +857,9 @@ class InputApp(App):
     def reset_table(self):
         self.reset_all_inputs()
         self.reset_sort()
+        self._insert_visible_table()
+        self.init_cart_table()
+        self.update_cart_table()
         self.set_filtered_rows()
         self.pagers["main"].page = 1
         self.set_page()
@@ -878,8 +887,8 @@ class InputApp(App):
             self._render_table_page("main", self.table, self._filtered_rows, get_styled)
 
     def init_table(self):
-        self._insert_visible_table()
         self.init_sort()
+        self._insert_visible_table()
         self.set_filtered_rows()
         self.init_download_filter()
         self.set_page()
