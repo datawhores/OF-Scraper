@@ -29,6 +29,7 @@ from ofscraper.commands.scraper.actions.utils.general import extension_for
 from ofscraper.commands.scraper.actions.utils.log import get_medialog
 from ofscraper.commands.scraper.actions.utils.retries import get_download_retries
 from ofscraper.db.operations_.media import (
+    get_media_post_files_downloaded,
     mark_media_as_downloaded,
     prev_download_media_data,
 )
@@ -64,35 +65,49 @@ class MetaDataManager:
                 or {}
             )
             recorded = self._metadata_recorded_file(prevData)
-            if recorded:
-                # this media's file can be under another name than the
-                # template's when that name held a different file (#48)
+            if settings.get_settings().metadata == "update":
+                planned = pathlib.Path(placeholderObj.trunicated_filepath)
+
+                async def claimed(path):
+                    return await self._claimed_by_another_post(
+                        path, ele, model_id, username
+                    )
+
+                # A file this row recorded as downloaded is its own. Any other
+                # file can belong to another post: then this post's own copy
+                # may be at the planned path.
+                if recorded is not None and (
+                    bool(prevData.get("downloaded")) or not await claimed(recorded)
+                ):
+                    candidate, present = recorded, True
+                elif planned.is_file() and not await claimed(planned):
+                    candidate, present = planned, True
+                else:
+                    present = False
+                    # record no other post's file as this one's
+                    candidate = None if planned.is_file() else planned
                 await mark_media_as_downloaded(
                     ele,
-                    filepath=recorded,
+                    filepath=candidate,
                     model_id=model_id,
                     username=username,
-                    downloaded=1,
+                    downloaded=int(present),
                     hashdata=(
-                        hash.get_hash(recorded)
-                        if settings.get_settings().hash
-                        else prevData.get("hash")
+                        hash.get_hash(candidate)
+                        if present and settings.get_settings().hash
+                        else prevData.get("hash") if present and candidate == recorded else None
                     ),
-                    size=recorded.stat().st_size,
+                    size=candidate.stat().st_size if present else None,
                 )
-                return (
-                    ele.mediatype
-                    if prevData
-                    != await prev_download_media_data(
-                        ele, model_id=model_id, username=username
-                    )
-                    else "Forced_skipped"
+                current = await prev_download_media_data(
+                    ele, model_id=model_id, username=username
                 )
+                return ele.mediatype if current != prevData else "Forced_skipped"
             downloaded = self._metadata_downloaded_helper(placeholderObj, prevData)
             await mark_media_as_downloaded(
                 ele,
-                filename=self._metadata_file_helper(placeholderObj, prevData),
-                directory=self._metadata_dir_helper(placeholderObj, prevData),
+                filename=str(placeholderObj.trunicated_filename),
+                directory=str(placeholderObj.trunicated_filedir),
                 model_id=model_id,
                 username=username,
                 downloaded=downloaded,
@@ -124,44 +139,33 @@ class MetaDataManager:
         path = pathlib.Path(prevData.get("directory") or "", prevData.get("filename") or "")
         return path if path.is_file() else None
 
+    @staticmethod
+    async def _claimed_by_another_post(path, ele, model_id, username):
+        if not settings.allow_dupes():
+            return False
+        files = await asyncio.to_thread(
+            get_media_post_files_downloaded,
+            model_id=model_id,
+            username=username,
+            media_id=ele.id,
+            read_only=True,
+        )
+        for (_, post_id), (directory, filename) in (files or {}).items():
+            # PostgreSQL returns post_id as text
+            if str(post_id) == str(ele.post_id) or not filename:
+                continue
+            other = pathlib.Path(directory or "", filename)
+            try:
+                if other.is_file() and path.samefile(other):
+                    return True
+            except OSError:
+                continue
+        return False
+
     def _metadata_downloaded_helper(self, placeholderObj, prevData):
         if settings.get_settings().metadata == "check":
-            return prevData["downloaded"] if prevData else None
-        elif settings.get_settings().metadata == "complete":
-            return 1
-        # for update
-        elif pathlib.Path(placeholderObj.trunicated_filepath).exists():
-            return 1
-        elif pathlib.Path(prevData.get("filename") or "").is_file():
-            return 1
-        elif self._previous_file(prevData):
-            return 1
-        return 0
-
-    def _metadata_file_helper(self, placeholderObj, prevData):
-        if settings.get_settings().metadata != "update":
-            return str(placeholderObj.trunicated_filename)
-        # for update
-        elif pathlib.Path(placeholderObj.trunicated_filepath).exists():
-            return str(placeholderObj.trunicated_filename)
-        elif pathlib.Path(prevData.get("filename") or "").is_file():
-            return prevData.get("filename")
-        elif self._previous_file(prevData):
-            # the column holds a name; its folder goes in directory
-            return prevData.get("filename")
-        return str(placeholderObj.trunicated_filename)
-
-    def _metadata_dir_helper(self, placeholderObj, prevData):
-        if settings.get_settings().metadata != "update":
-            return str(placeholderObj.trunicated_filedir)
-        # for update
-        elif pathlib.Path(placeholderObj.trunicated_filedir).exists():
-            return str(placeholderObj.trunicated_filedir)
-        elif pathlib.Path(prevData.get("directory") or "").is_dir():
-            return prevData.get("directory")
-        elif previous := self._previous_file(prevData):
-            return previous.parent
-        return str(placeholderObj.trunicated_filedir)
+            return prevData.get("downloaded")
+        return 1
 
     def _metadata_hash_helper(self, placeholderObj, prevData, ele):
         if not settings.get_settings().hash:
