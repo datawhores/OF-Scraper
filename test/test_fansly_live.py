@@ -1221,6 +1221,34 @@ def test_numeric_username_and_account_id_keep_both_targets(monkeypatch, fansly_s
     ]
 
 
+def test_removed_creator_is_not_announced_by_an_obsolete_lookup(monkeypatch, fansly_settings):
+    import ofscraper.utils.events as events
+    from ofscraper.sites.fansly import constants
+
+    fansly_settings(live=True, usernames=(CREATOR_A[1],), username_search="individual")
+    monkeypatch.setattr(events, "_subscribers", {})
+    watchers, polls = [], []
+    events.subscribe("live_watcher", lambda watcher, **kw: watchers.append(watcher))
+    events.subscribe("live_poll", lambda **kw: polls.append(kw))
+
+    def channel(url):
+        watchers[0].remove_username(CREATOR_A[1], account_id=CREATOR_A[0])
+        return channel_response(CREATOR_A[0], "")
+
+    client = FakeClient({
+        constants.api_url(f"account?usernames={CREATOR_A[1]}"): {
+            "success": True, "response": [{"id": CREATOR_A[0], "username": CREATOR_A[1]}],
+        },
+        live_api.channel_url(CREATOR_A[0]): channel,
+    })
+    install_session(monkeypatch, client)
+    asyncio.run(asyncio.wait_for(live.run(watch=False), timeout=5))
+
+    assert len(client.calls) == 2
+    assert [p["targets"] for p in polls if p["state"] == "targets"] == [[]]
+    assert [p["online"] for p in polls if p["state"] == "ok"] == [[]]
+
+
 def test_fansly_list_search_ignores_unfollowed_usernames(monkeypatch, fansly_settings):
     from ofscraper.sites.fansly import api as fansly_api
 
