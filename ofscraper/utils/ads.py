@@ -18,11 +18,15 @@ _NOT_CREATORS = {
 
 def names_another_creator(text, username):
     """Whether a message tags or links to a creator other than its own."""
-    text = html.unescape(str(text or ""))
-    text = " ".join(_HREF.findall(text)) + " " + re.sub(r"<[^>]*>", " ", _SHOWN_ADDRESS.sub("></a>", text))
+    text = str(text or "")
+    # the tags go first: a written "<" is &lt; until then
+    text = html.unescape(
+        " ".join(_HREF.findall(text)) + " " + re.sub(r"<[^>]*>", " ", _SHOWN_ADDRESS.sub("></a>", text))
+    )
     pages = [x for x in _PAGE.findall(text) if not x.isdigit() and x.lower() not in _NOT_CREATORS]
-    own = str(username or "").lower()
-    return any(x.rstrip(".-").lower() != own for x in _TAG.findall(text) + pages)
+    names = {x.rstrip(".-").lower() for x in _TAG.findall(text) + pages}
+    # "" is what's left of "@..."
+    return bool(names - {"", str(username or "").rstrip(".-").lower()})
 
 
 def get_ad_key_words():

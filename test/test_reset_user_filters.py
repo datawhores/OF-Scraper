@@ -34,3 +34,4 @@ def test_reset_clears_every_advanced_filter(monkeypatch):
     user_mutators.resetUserFilters()
 
     assert {name: getattr(args, name) for name in names} == dict.fromkeys(names)
+    assert args.restricted == "any"  # None would bring OFSC_RESTRICTED_USERS back
