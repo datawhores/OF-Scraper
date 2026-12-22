@@ -63,7 +63,7 @@ async def get_posts(m, model_id, username, c=None, post_id=None):
         data = await m.process_tasks_batch(generators)
         incomplete.save_scan(model_id, area.api, after, username)
     else:
-        data = m.process_posts_as_individual()
+        data = m.process_posts_as_individual(post_id, model_id)
     m.update_check(data, model_id, after, area.api)
     return data
 

@@ -14,7 +14,6 @@ import traceback
 
 import ofscraper.managers.manager as manager
 import ofscraper.utils.of_env.of_env as of_env
-import ofscraper.utils.settings as settings
 
 log = logging.getLogger("shared")
 
@@ -26,12 +25,18 @@ def get_individual_timeline_post(id, session=None):
             return r.json()
 
 
-def process_posts_as_individual():
+def process_posts_as_individual(post_ids, model_id):
     data = []
-    for ele in settings.get_settings().post_id:
+    for ele in post_ids:
         try:
             post = get_individual_timeline_post(ele)
-            if not post.get("error"):
+            if post.get("error") or str(post.get("id")) != str(ele):
+                continue
+            # An individual lookup can return a post from any creator.
+            author = (post.get("author") or {}).get("id")
+            if author is None:
+                log.warning(f"Skipping post {ele} because its creator is unknown")
+            elif str(author) == str(model_id):
                 data.append(post)
         except Exception as E:
             log.traceback_(E)
