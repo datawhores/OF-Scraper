@@ -321,6 +321,90 @@ def test_a_name_with_the_post_id_is_that_posts_own_file(
     assert text_files(tmp_path) == {name: "new caption"}
 
 
+@pytest.mark.parametrize("field", ["{post_id}", "{postid}"])
+def test_two_long_captions_keep_distinct_files_after_shortening(naming, monkeypatch, tmp_path, field):
+    captions = ["x" * 280 + " first", "x" * 280 + " second"]
+    for _ in range(2):
+        for post_id, caption in enumerate(captions, 8):
+            _write_post_text(
+                naming, monkeypatch, "{text}-" + field + ".{ext}", caption, post_id,
+                "--text-type", "word", "--textlength", "2",
+            )
+        assert sorted(text_files(tmp_path).values()) == [text.file_text(c) for c in captions]
+
+
+def test_a_shortened_name_that_keeps_its_leading_post_id_is_still_the_posts_own(
+    naming, monkeypatch, tmp_path
+):
+    file_format = "{post_id}-{text}.{ext}"
+    options = ("--text-type", "word", "--textlength", "2")
+    _write_post_text(naming, monkeypatch, file_format, "x" * 280 + " old", 8, *options)
+    (name,) = text_files(tmp_path)
+    _write_post_text(
+        naming, monkeypatch, file_format, "x" * 280 + " new", 8, *options, "--force-all"
+    )
+    # the edited caption replaces the file instead of adding name_8
+    assert text_files(tmp_path) == {name: text.file_text("x" * 280 + " new")}
+
+
+def test_a_shortened_name_that_keeps_its_trailing_post_id_is_still_the_posts_own(
+    naming, monkeypatch, tmp_path
+):
+    # shortening keeps an ending like _123456.txt as it is
+    file_format = "{text}_{post_id}.{ext}"
+    options = ("--text-type", "word", "--textlength", "2")
+    _write_post_text(naming, monkeypatch, file_format, "x" * 280 + " old", 123456, *options)
+    (name,) = text_files(tmp_path)
+    assert name.endswith("_123456.txt")
+    _write_post_text(
+        naming, monkeypatch, file_format, "x" * 280 + " new", 123456, *options, "--force-all"
+    )
+    # the edited caption replaces the file instead of adding name_123456
+    assert text_files(tmp_path) == {name: text.file_text("x" * 280 + " new")}
+
+
+@pytest.mark.parametrize("post_ids", [(10, 31), (2026, 31)])
+def test_a_post_id_also_in_the_date_does_not_hide_a_cut_one(
+    naming, monkeypatch, tmp_path, post_ids
+):
+    # the posts are dated 2026-10-31: each ID is also in the date
+    captions = ["x" * 280 + " first", "x" * 280 + " second"]
+    for post_id, caption in zip(post_ids, captions):
+        _write_post_text(
+            naming, monkeypatch, "{date}_{text}-{post_id}.{ext}", caption, post_id,
+            "--text-type", "word", "--textlength", "2",
+        )
+    assert sorted(text_files(tmp_path).values()) == [text.file_text(c) for c in captions]
+
+
+@pytest.mark.parametrize(
+    "name, shortened, post_id, cut",
+    [
+        ("x" * 280 + "_123456.txt", "x" * 244 + "_123456.txt", 123456, False),
+        ("123456-" + "x" * 280 + ".txt", "123456-" + "x" * 240 + ".txt", 123456, False),
+        # 12 is in 123456, but not as a whole number
+        ("123456-" + "x" * 280 + "-12.txt", "123456-" + "x" * 240 + ".txt", 12, True),
+        ("x" * 280 + "-1234567.txt", "x" * 280 + "-1234.txt", 1234, True),
+        ("short-8.txt", "short-8.txt", 8, False),
+    ],
+)
+def test_a_script_named_file_is_checked_for_its_whole_post_id(name, shortened, post_id, cut):
+    assert placeholder._post_id_cut(name, shortened, post_id) is cut
+
+
+def test_a_numbered_name_for_a_long_caption_keeps_the_post_id(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(text.settings, "get_settings", lambda: SimpleNamespace(trunicate=True))
+    monkeypatch.setattr(text.config_data, "get_filename_collision", lambda *a, **k: "media_id")
+    taken = text.paths.truncate(tmp_path / ("x" * 300 + ".txt"))
+    taken.write_text("another post", encoding="utf-8")
+    first = text.paths.truncate(tmp_path / ("x" * 300 + "_9.txt"), keep_suffix="_9.txt")
+    first.write_text("a third post", encoding="utf-8")
+    own = text._own_path(taken, SimpleNamespace(id=9), "this post", formats=["{text}.{ext}"])
+    assert own.name.endswith("_9_2.txt")
+
+
 @pytest.mark.parametrize("prefix", ["18", "2026-08", "80"])
 def test_a_number_that_only_contains_the_post_id_is_not_its_own(
     naming, monkeypatch, tmp_path, prefix
