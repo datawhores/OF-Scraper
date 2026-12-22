@@ -761,7 +761,8 @@ class PollStateLogger:
                 )
             else:
                 log.info(
-                    f"No active {self._site_name} livestreams found for the selected creators."
+                    f"None of the selected creators is live on {self._site_name} right now."
+                    " This checked once and is done. To keep waiting until they go live, use --live-watch"
                 )
             self.announced_idle = True
         else:
