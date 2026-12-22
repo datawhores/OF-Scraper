@@ -247,7 +247,10 @@ def merged_settings():
     # --- Credentials & Scripts ---
     merged.private_key = args.private_key or config_data.get_private_key()
     merged.client_id = args.client_id or config_data.get_client_id()
-    merged.hash = config_data.get_hash()
+    hash_mode = config_data.get_hash()
+    if hash_mode is None:
+        hash_mode = of_env.getattr("HASHED_DEFAULT")
+    merged.hash = None if config_data.hash_is_off(hash_mode) else hash_mode
     merged.post_script = args.post_script or config_data.get_post_script()
     merged.alert_script = getattr(args, "alert_script", None) or config_data.get_alert_script()
     merged.after_action_script = (

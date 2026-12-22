@@ -39,10 +39,20 @@ SPEED_MAX = 100 * 1000**3 // 8  # 100 Gbps
 SPEED_MIN = 64 * 1000 // 8  # 64 Kbps; slower would stall every download
 
 
-def _apply_config_updates(updates):
+def _apply_config_updates(updates, section=None):
     """the whole config, as config.json would hold it, with a section's answers applied"""
     config = config_file.open_config()
-    config.update(updates)
+    if section is None:
+        config.update(updates)
+    else:
+        # Write into the saved section before normalization. A flat None,
+        # "" or [] would otherwise fall through to the old nested value.
+        nested = config.get(section)
+        if not isinstance(nested, dict):
+            nested = {}
+        for key in updates:
+            config.pop(key, None)
+        config[section] = {**nested, **updates}
     return schema.get_current_config_schema({"config": config})
 
 
@@ -434,7 +444,7 @@ def cdm_config():
         more_instruction=prompt_strings.CONFIG_MENU,
     )
     out.update(answer)
-    return _apply_config_updates(out)
+    return _apply_config_updates(out, section="cdm_options")
 
 
 def performance_config():
@@ -577,7 +587,6 @@ def content_config():
 
 
 def advanced_config() -> dict:
-    out = {}
     # select the rule an alias such as "dc" picks, listed by the name the menu
     # saves (digitalcriminals as "digital"), and offer it even if
     # OFSC_DYNAMIC_OPTIONS leaves it out (#226)
@@ -592,6 +601,17 @@ def advanced_config() -> dict:
             dynamic_choices.append(menu_name(rule))
     if dynamic_rule not in dynamic_choices:
         dynamic_choices.append(dynamic_rule)
+    hash_mode = data.get_hash()
+    hash_choices = [
+        Choice(True, "Hash Files and Remove Files"),
+        Choice(False, "Hash Files, but do not remove"),
+        Choice("off", "Don't Hash Files"),
+        Choice(None, "Use OFSC_HASHED_DEFAULT (don't hash if unset)"),
+    ]
+    # Keep legacy values like "false" or 1 selected. Both would otherwise
+    # become True on Enter (1 compares equal to True), enabling deletion.
+    if hash_mode is not None and not isinstance(hash_mode, bool) and not data.hash_is_off(hash_mode):
+        hash_choices.append(Choice(hash_mode, "Keep the existing setting"))
     new_settings = promptClasses.batchConverter(
         *[
             {
@@ -708,12 +728,8 @@ If value is 'None' or '0' no logs will be touched
                 "type": "list",
                 "name": "remove_hash_match",
                 "message": "Remove Files by matching hashes",
-                "default": data.get_hash(),
-                "choices": [
-                    Choice(True, "Hash Files and Remove Files"),
-                    Choice(False, "Hash Files, but do not remove"),
-                    Choice(None, "Don't Hash Files"),
-                ],
+                "default": hash_mode,
+                "choices": hash_choices,
             },
             {
                 "type": "list",
@@ -738,8 +754,7 @@ If value is 'None' or '0' no logs will be touched
         altx=funct,
         more_instruction=prompt_strings.CONFIG_MENU,
     )
-    out.update(new_settings)
-    return _apply_config_updates(out)
+    return _apply_config_updates(new_settings, section="advanced_options")
 
 
 # the response type prompts, in menu order: (key in the responsetype map, what

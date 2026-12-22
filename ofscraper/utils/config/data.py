@@ -731,14 +731,18 @@ def get_max_post_count(config=None):
         return of_env.getattr("MAX_COUNT_DEFAULT")
 
 
+def hash_is_off(value):
+    """True for the saved "off" hash mode, in any case and spacing."""
+    return isinstance(value, str) and value.strip().lower() == "off"
+
+
 @wrapper.config_reader
 def get_hash(config=None):
-    return _value(
-        config,
-        "HASHED_DEFAULT",
-        "remove_hash_match",
-        "advanced_options.remove_hash_match",
-    )
+    # Keep the saved null distinct from an explicit "off". Only the run
+    # should apply the environment default, never a config rewrite.
+    if config is False:
+        return of_env.getattr("HASHED_DEFAULT")
+    return _first_set(config, "remove_hash_match", "advanced_options.remove_hash_match")
 
 
 @wrapper.config_reader
