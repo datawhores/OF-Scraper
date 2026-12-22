@@ -1778,3 +1778,26 @@ def test_watching_listens_for_onlyfans_own_alert(onlyfans_settings, monkeypatch,
     asyncio.run(main())
     assert len(polls) == (2 if watch else 1)
     assert listening == ([live.PUSH_FILE, "closed"] if watch else [])
+
+
+def test_messages_arent_collected_when_nobody_can_be_marked_read(monkeypatch, onlyfans_settings):
+    """With no creator found nothing takes them, so they piled up for as long as it ran."""
+    onlyfans_settings(live_watch=True, live=False, mark_read=["gone"])
+    install_session(monkeypatch, Client(Response(200, {})))
+    kept = {}
+
+    async def nobody(c, names, messages):
+        return None
+
+    async def listen(c, handlers, *args):
+        kept["handlers"] = handlers
+        await asyncio.sleep(60)
+
+    async def watching(self, stop=None):
+        await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(live.mark_read, "run", nobody)
+    monkeypatch.setattr(live.site_socket, "listen", listen)
+    monkeypatch.setattr(shared.LiveWatcher, "run", watching)
+    asyncio.run(live.run(True))
+    assert live.mark_read.EVENT not in kept["handlers"]

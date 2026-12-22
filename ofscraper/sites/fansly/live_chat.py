@@ -26,6 +26,7 @@ log = logging.getLogger("shared")
 CHAT_WS_URL = "wss://chatws.fansly.com/?v=3"
 PING = "p"
 PING_INTERVAL = (20, 25)
+HEARTBEAT = 60  # seconds between checks that the connection still stands, when nothing arrives
 TYPE_ERROR = 0
 TYPE_SESSION = 1
 TYPE_SERVICE_EVENT = 10000
@@ -198,6 +199,7 @@ def aiohttp_connect(user_agent: str, proxy: str = None, url: str = None):
                 url or CHAT_WS_URL,
                 headers={"User-Agent": user_agent or "", "Origin": constants.ORIGIN},
                 autoping=True,
+                heartbeat=HEARTBEAT,
                 proxy=proxy or None,
             )
         except Exception:

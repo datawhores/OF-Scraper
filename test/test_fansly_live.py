@@ -2601,3 +2601,26 @@ def test_a_fansly_stream_event_makes_the_watcher_check_at_once(monkeypatch, fans
     # the second check came from the event: the timer would wait an hour
     assert polls == 2
     assert opened == [live_chat.auth_frame(TOKEN)]
+
+
+def test_a_named_creator_is_recorded_whatever_the_user_list(monkeypatch, fansly_settings):
+    """--user-list narrows the followed creators; one given with -u beside them is recorded anyway."""
+    from ofscraper.sites.fansly import api as fansly_api
+    from ofscraper.utils.live import runtime
+
+    fansly_settings(live=True, usernames=("ALL",), userlist=["vip"])
+
+    async def lists(c):
+        return [{"id": "L1", "label": "VIP"}]
+
+    async def list_member_ids(c, list_id):
+        return []
+
+    monkeypatch.setattr(fansly_api, "lists", lists)
+    monkeypatch.setattr(fansly_api, "list_member_ids", list_member_ids)
+    # as when a creator is added on the live screen
+    monkeypatch.setattr(runtime.LiveWatcher, "effective_scope", lambda self, opts: (True, [CREATOR_A[1]], None, []))
+    install_session(monkeypatch, FakeClient({live_api.ONLINE_URL: lambda url: online_response(CREATOR_A, CREATOR_B)}))
+    recorded = _record_names(monkeypatch)
+    asyncio.run(asyncio.wait_for(live.run(watch=False, stop=asyncio.Event()), timeout=5))
+    assert recorded == [CREATOR_A[1]]

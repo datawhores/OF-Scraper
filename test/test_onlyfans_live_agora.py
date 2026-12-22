@@ -205,6 +205,14 @@ def test_the_answer_maps_the_gateway_parameters_and_aiortc_accepts_it():
 # ------------------------------------------------------------------ writing
 
 
+def encoder_options() -> dict:
+    """aiortc's encoders need their settings given from 1.18 on"""
+    from aiortc.codecs import base
+
+    made = getattr(base, "EncoderConfig", None)
+    return {"config": made(max_payload_size=1200)} if made else {}
+
+
 def encoded_frames(codec_name: str, count: int, size=(320, 240)):
     """Encoded video frames as the receiver hands them over (depayloaded)."""
     from aiortc.codecs import CODECS, depayload, get_encoder
@@ -217,7 +225,7 @@ def encoded_frames(codec_name: str, count: int, size=(320, 240)):
         for plane in picture.planes:
             plane.update(bytes((i * 9 + k) % 251 for k in range(plane.buffer_size)))
         picture.pts, picture.time_base = i * 3000, fractions.Fraction(1, 90000)
-        payloads, _ = encoder.encode(picture, force_keyframe=(i == 0))
+        payloads, _ = encoder.encode(picture, force_keyframe=(i == 0), **encoder_options())
         data = b"".join(depayload(codec, p) for p in payloads)
         frames.append(live_agora.EncodedFrame(codec_name.lower(), data, i * 3000))
     return frames
@@ -232,7 +240,7 @@ def opus_frames(count: int):
         sound = av.AudioFrame(format="s16", layout="stereo", samples=960)
         sound.planes[0].update(bytes(sound.planes[0].buffer_size))
         sound.sample_rate, sound.pts, sound.time_base = 48000, i * 960, fractions.Fraction(1, 48000)
-        payloads, _ = encoder.encode(sound)
+        payloads, _ = encoder.encode(sound, **encoder_options())
         frames.append(live_agora.EncodedFrame("opus", b"".join(payloads), i * 960))
     return frames
 
@@ -962,3 +970,45 @@ def test_only_a_refused_join_isnt_retried(monkeypatch, tmp_path, status, joins):
         asyncio.run(live_agora.capture(
             None, username="creator_a", user_id=1, out=tmp_path / "a.mkv", stop=asyncio.Event()))
     assert len(tried) == joins
+
+
+def test_a_recording_that_cant_be_started_says_why(monkeypatch, tmp_path):
+    """It was taken for a stream that never was."""
+    async def session(http, cred, writer, user_agent, stop, proxy):
+        writer.problem = OSError(13, "Permission denied")  # no file was made
+        return True
+
+    monkeypatch.setattr(live_agora, "run_session", session)
+    with pytest.raises(OSError, match="Permission denied"):
+        asyncio.run(live_agora.capture(Client(Response(200, CRED_PAYLOAD)), username="creator_a", user_id=1,
+                                       out=tmp_path / "live.mkv", stop=asyncio.Event()))
+
+
+def test_a_disk_that_fills_up_between_two_connections_ends_the_recording(monkeypatch, tmp_path):
+    """What was held from the last connection is written as the next one starts."""
+    import aiortc
+
+    made = []
+    real = aiortc.RTCPeerConnection
+    monkeypatch.setattr(aiortc, "RTCPeerConnection", lambda *a: made.append(real(*a)) or made[-1])
+
+    async def choose(http, cred, session_id, proxy):
+        return live_agora.Gateway({"cid": 1}, [])
+
+    def full(self):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(live_agora, "_choose_server", choose)
+    monkeypatch.setattr(live_agora.MkvWriter, "_release", full)
+    writer = live_agora.MkvWriter(tmp_path / "live.mkv")
+    got = asyncio.run(live_agora.run_session(None, None, writer, "agent", asyncio.Event()))
+    assert got is False and writer.problem.errno == 28
+    assert made == []  # no connection is left open
+
+
+def test_an_mp4_isnt_converted_onto_itself(tmp_path, ffmpeg):
+    """The recording was deleted once it had been replaced by its own copy."""
+    _recording(tmp_path, "H264")
+    recording = (tmp_path / "live.mkv").rename(tmp_path / "live.mp4")
+    assert live_agora.to_mp4(ffmpeg, recording) is None
+    assert recording.stat().st_size

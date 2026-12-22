@@ -111,7 +111,7 @@ def test_drops_straight_after_the_login_wait_longer_each_time(monkeypatch):
     real_sleep = asyncio.sleep
 
     async def sleep(seconds):
-        if seconds >= 1:
+        if 1 <= seconds < 3600:  # not the keep-alive's
             waits.append(seconds)
             if len(waits) >= 4:
                 raise asyncio.CancelledError
@@ -128,3 +128,53 @@ def test_drops_straight_after_the_login_wait_longer_each_time(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(go())
     assert waits == [10, 20, 40, 80]
+
+
+class Failing(Socket):
+    async def send(self, frame):
+        await super().send(frame)
+        if self.fails_on in (None, frame):
+            raise ConnectionResetError("gone")
+
+
+@pytest.mark.parametrize("fails_on", [None, live_chat.PING], ids=["login", "keep-alive"])
+def test_a_connection_that_cant_be_written_to_is_closed_and_made_again(fails_on):
+    """A failed login left it open, and a failed keep-alive left the watcher waiting for nothing."""
+    first, second = Failing([]), Socket([service(45, {"type": 10})])
+    first.fails_on = fails_on
+    made, checked = iter([first, second]), asyncio.Event()
+
+    async def connect():
+        return next(made)
+
+    async def go():
+        task = asyncio.create_task(live_socket.listen(connect, TOKEN, checked.set, wait=0, ping_interval=(0.01, 0.02)))
+        try:
+            await asyncio.wait_for(checked.wait(), 2)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(go())
+    assert first.closed
+
+
+@pytest.mark.parametrize("data", [5, "null", [7, None]])
+def test_a_batch_of_an_unknown_form_is_passed_over(data):
+    checks, _ = run([[json.dumps({"t": 10001, "d": data}), service(45, {"type": 10})]])
+    assert checks == [1]
+
+
+def test_a_dead_connection_is_noticed(monkeypatch):
+    """Nothing arrives on it, not even its end, so aiohttp asks now and then whether it's still there."""
+    import aiohttp
+
+    asked = {}
+
+    class Session:
+        async def ws_connect(self, url, **options):
+            asked.update(options)
+
+    monkeypatch.setattr(aiohttp, "ClientSession", Session)
+    asyncio.run(live_chat.aiohttp_connect("agent")())
+    assert asked["heartbeat"]
