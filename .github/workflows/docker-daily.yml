@@ -22,6 +22,12 @@ permissions:
   packages: write
   id-token: write
 
+# a newer commit on the same branch or PR replaces a run that's still going or
+# waiting for a runner; a version tag's run is never cancelled
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   generate_version:
     name: Generate Version Info
