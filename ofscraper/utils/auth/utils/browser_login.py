@@ -228,6 +228,7 @@ async def _chromium(path, profile):
         async with aiohttp.ClientSession() as http:
             address = await _devtools(http, base, profile)
             login = None  # the last one read
+            opened = False  # whether its window has been seen
             async with http.ws_connect(address) as ws:
                 while True:
                     try:
@@ -243,7 +244,9 @@ async def _chromium(path, profile):
                         elif cookies.get("auth_id"):
                             login = _auth(cookies, *await _read_page(http, base))
                         # on a Mac the browser goes on without a window
-                        if login and not await _tabs(http, base):
+                        tabs = await _tabs(http, base)
+                        opened = opened or bool(tabs)
+                        if opened and not tabs:
                             await _call(ws, "Browser.close")
                             break
                     except (aiohttp.ClientError, TypeError, TimeoutError, OSError) as e:
