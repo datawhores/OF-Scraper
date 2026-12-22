@@ -16,6 +16,7 @@ Defined in `ofscraper/utils/of_env/values/url/url.py`.
 
 | Variable / Key | Description |
 |---|---|
+| <a id="initep"></a>`OFSC_API_INIT_EP`<br>Key: `initEP` | **Default:** `'https://onlyfans.com/api2/v2/init'`. Endpoint that gives the site's settings; read for its push notification key, by `--live-watch`. |
 | <a id="licence_url"></a>`OFSC_API_LICENCE_URL`<br>Key: `LICENCE_URL` | **Default:** `'https://onlyfans.com/api2/v2/users/media/{}/drm/{}/{}?type=widevine'`. URL for media DRM licence acquisition. |
 | <a id="individual_timeline"></a>`OFSC_API_INDIVIDUAL_TIMELINE`<br>Key: `INDIVIDUAL_TIMELINE` | **Default:** `'https://onlyfans.com/api2/v2/posts/{}?skip_users=all'`. Endpoint for a single timeline post. |
 | <a id="meep"></a>`OFSC_API_ME_EP`<br>Key: `meEP` | **Default:** `'https://onlyfans.com/api2/v2/users/me'`. Endpoint for the current user's profile information. |
@@ -48,6 +49,9 @@ Defined in `ofscraper/utils/of_env/values/url/url.py`.
 | <a id="labelledpostsep"></a>`OFSC_LABELLED_POSTS_EP`<br>Key: `labelledPostsEP` | **Default:** `'https://onlyfans.com/api2/v2/users/{}/posts?limit=100&offset={}&order=publish_date_desc&skip_users=all&counters=0&format=infinite&label={}'`. Endpoint for posts under a specific label. |
 | <a id="listep"></a>`OFSC_LIST_EP`<br>Key: `listEP` | **Default:** `'https://onlyfans.com/api2/v2/lists?offset={}&skip_users=all&limit=100&format=infinite'`. Endpoint for user's custom lists. |
 | <a id="listusersep"></a>`OFSC_LIST_USERS_EP`<br>Key: `listusersEP` | **Default:** `'https://onlyfans.com/api2/v2/lists/{}/users?offset={}&limit=100&format=infinite'`. Endpoint for users within a specific list. |
+| <a id="push_token_url"></a>`OFSC_PUSH_TOKEN_URL`<br>Key: `PUSH_TOKEN_URL` | **Default:** `'https://onlyfans.com/api2/v2/users/push-token/pwa'`. Endpoint OnlyFans is given a push notification address at, by `--live-watch`. |
+| <a id="push_settings_url"></a>`OFSC_PUSH_SETTINGS_URL`<br>Key: `PUSH_SETTINGS_URL` | **Default:** `'https://onlyfans.com/api2/v2/users/settings/notifications/webpush?group=1'`. Endpoint that lists which push notifications the account has on, read by `--live-watch`. |
+| <a id="chats_url"></a>`OFSC_CHATS_URL`<br>Key: `CHATS_URL` | **Default:** `'https://onlyfans.com/api2/v2/chats?limit=100&offset={}&skip_users=all&order=recent'`. Endpoint template for a page of chats, read by `--live-watch` to see whose notifications are muted. |
 | <a id="stream_active_url"></a>`OFSC_STREAM_ACTIVE_URL`<br>Key: `STREAM_ACTIVE_URL` | **Default:** `'https://onlyfans.com/api2/v2/users/{}/streams/active?view=full_with_check'`. Endpoint template used to check whether a creator's OnlyFans livestream is active. |
 | <a id="stream_join_url"></a>`OFSC_STREAM_JOIN_URL`<br>Key: `STREAM_JOIN_URL` | **Default:** `'https://onlyfans.com/api2/v2/users/{}/streams/active/url?extension=%7B%22streamtype%22:%22agora_direct%22,%22sbp%22:true,%22preferred_servers%22:%5B%5D%7D'`. Endpoint template that gives the viewer credentials for joining a creator's OnlyFans livestream directly. |
 

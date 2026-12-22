@@ -135,6 +135,11 @@ def test_recording_path_stays_in_the_save_folder(tmp_path):
 
 @pytest.fixture
 def onlyfans_settings(monkeypatch, tmp_path):
+    async def no_pushes(c, path, on_push):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(live.live_push, "listen", no_pushes)
+
     def apply(**values):
         real = settings.get_settings()
         stub = SimpleNamespace(**{
@@ -1736,3 +1741,40 @@ def test_live_exclusions_need_every_list_and_compare_ids_as_text(monkeypatch, on
     targets, _, _ = asyncio.run(live._resolve_target_creators(None, None, True, False, models, {}))
     assert [t["accountId"] for t in targets] == [2]
     assert asked == [{"require_all": True}]
+
+
+@pytest.mark.parametrize("watch", [True, False])
+def test_watching_listens_for_onlyfans_own_alert(onlyfans_settings, monkeypatch, watch):
+    """A push checks who is live at once; --live only checks the one time."""
+    onlyfans_settings(live_watch=watch, live=not watch, live_interval=3600)
+    install_session(monkeypatch, Client(Response(404)))
+    polls, listening = [], []
+
+    async def online(c, checks=None):
+        polls.append(1)
+        if len(polls) == 2:
+            stop.set()
+        return []
+
+    async def listen(c, path, on_push):
+        listening.append(path.name)
+        while not polls:
+            await asyncio.sleep(0.01)
+        on_push({"title": "live"})
+        try:
+            await asyncio.Event().wait()
+        finally:
+            listening.append("closed")
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live.live_push, "listen", listen)
+
+    async def main():
+        nonlocal stop
+        stop = asyncio.Event()
+        await asyncio.wait_for(live.run(watch, stop), timeout=10)
+
+    stop = None
+    asyncio.run(main())
+    assert len(polls) == (2 if watch else 1)
+    assert listening == ([live.PUSH_FILE, "closed"] if watch else [])

@@ -1108,6 +1108,18 @@ wheels = [
 ]
 
 [[package]]
+name = "http-ece"
+version = "1.2.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/91/16/ab7b1c0a1fe8bd96deefdb864de0837506f6618d786af5029c20dc4d1ce7/http_ece-1.2.3.tar.gz", hash = "sha256:c8189e4452769d3fd25f4bbaeeeb13338f64ee6fc1188bb8cd8a992a3c69acdd", size = 10233, upload-time = "2026-12-17T10:40:03.189Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f8/49/799c9e3fc4d5fe3c4bd117127ae59573db97a09ad3dd77878cd581448e67/http_ece-1.2.3-py2.py3-none-any.whl", hash = "sha256:1c4ea1a0cdaf443a7eee581d6cf433731fefb7eb1124b4d06e865fa090522198", size = 9715, upload-time = "2026-12-17T10:40:01.846Z" },
+]
+
+[[package]]
 name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
@@ -1785,6 +1797,7 @@ dependencies = [
     { name = "click" },
     { name = "cloup" },
     { name = "diskcache" },
+    { name = "http-ece" },
     { name = "httpx", extra = ["http2"] },
     { name = "humanfriendly" },
     { name = "idna" },
@@ -1856,6 +1869,7 @@ requires-dist = [
     { name = "cloup", specifier = ">=4.0,<4.2" },
     { name = "coverage", marker = "extra == 'test'", specifier = ">=7.15.4,<7.19.0" },
     { name = "diskcache", specifier = "~=5.6.3" },
+    { name = "http-ece", specifier = ">=1.2.1,<2" },
     { name = "httpx", extras = ["http2"], specifier = ">=0.28.1,<0.30.0" },
     { name = "humanfriendly", specifier = "~=10.0" },
     { name = "idna", specifier = ">=3.15,<4" },
