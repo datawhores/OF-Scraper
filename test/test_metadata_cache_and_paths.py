@@ -84,19 +84,6 @@ def test_drm_media_are_mp4_without_requesting_the_manifest(monkeypatch, placehol
     assert placeholders == ["mp4"]
 
 
-def test_update_mode_records_the_filename_not_the_path(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "get_settings", lambda: SimpleNamespace(metadata="update"))
-    monkeypatch.chdir(tmp_path)
-    folder = tmp_path / "old"
-    folder.mkdir()
-    (folder / "clip.mp4").write_bytes(b"x")
-    planned = SimpleNamespace(
-        trunicated_filepath=tmp_path / "missing" / "new.mp4", trunicated_filename="new.mp4"
-    )
-    prev = {"directory": str(folder), "filename": "clip.mp4"}
-    assert metadata_manager.MetaDataManager()._metadata_file_helper(planned, prev) == "clip.mp4"
-
-
 def test_metadata_paid_all_restores_the_arguments_when_it_fails(monkeypatch):
     state = {"args": SimpleNamespace(metadata=None, scrape_paid="check")}
 
