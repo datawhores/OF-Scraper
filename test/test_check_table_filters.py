@@ -119,6 +119,50 @@ def test_response_cell_semicolon_selects_its_option():
     _drive([rows[0]], steps)
 
 
+def test_unknown_response_shortcut_keeps_all_types_selected(table_env):
+    async def steps(app, pilot):
+        options = app.query_one("#responsetype").query_one(SelectionList)
+        app.table.move_cursor(row=0, column=app.table.ordered_columns_keys.index("responsetype"))
+        app.table.focus()
+        await pilot.press(";")
+        app.filter_table()
+        assert len(options.selected) == options.option_count
+        assert app.table.row_count == 2
+
+    _drive([_row(1, responsetype="Unknown"), _row(2)], steps)
+
+
+def test_purchased_visible_with_all_post_types_selected(table_env):
+    from ofscraper.classes.of.posts import Post
+
+    kind = Post(
+        {"id": 5, "responseType": "purchased", "media": []},
+        1,
+        "a_creator",
+        purchased=True,
+    ).responsetype
+    rows = [_row(1), _row(2, responsetype=kind)]
+
+    async def steps(app, pilot):
+        posts = [dict(row, new_media=1) for row in rows]
+        app.post_data = posts
+        app._post_filter_runner()
+        assert (len(app._filtered_rows), len(app._filtered_post_rows)) == (2, 2)
+
+    _drive(rows, steps)
+
+
+def test_purchased_alone_shows_only_purchased_rows(table_env):
+    rows = [_row(1), _row(2, responsetype="Purchased")]
+
+    async def steps(app, pilot):
+        app.query_one("#responsetype").update_table_val("purchased")
+        app.filter_table()
+        assert [row["index"] for row in app._filtered_rows] == [2]
+
+    _drive(rows, steps)
+
+
 @pytest.mark.usefixtures("table_env")
 def test_response_filter_lists_every_type_checked_in_order():
     async def steps(app, pilot):
@@ -126,13 +170,13 @@ def test_response_filter_lists_every_type_checked_in_order():
         values = [options.get_option_at_index(i).value for i in range(options.option_count)]
         assert values == [
             "Timeline", "Archived", "Pinned", "Streams", "Stories", "Highlights",
-            "Messages",
+            "Messages", "Purchased",
         ]
         assert options.selected == values
         assert [options.get_option_at_index(i).id for i in range(options.option_count)] == [
             "responsetype_timeline", "responsetype_archived", "responsetype_pinned",
             "responsetype_stream", "responsetype_stories", "responsetype_highlights",
-            "responsetype_message",
+            "responsetype_message", "responsetype_purchased",
         ]
 
     _drive([_row(1)], steps)
