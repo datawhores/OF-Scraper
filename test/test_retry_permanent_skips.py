@@ -400,6 +400,12 @@ def test_db_command_id_filters(env, table, cli, shown):
     assert all_rows(env) == before
 
 
+@pytest.mark.parametrize("areas", [ALL_AREAS, ["Timeline"]])
+def test_post_filter_can_select_either_copy_of_shared_media(table, areas):
+    assert table.run("--post-id", "100", areas=areas) == [1, 2]
+    assert table.run("--post-id", "101", areas=areas) == [1]
+
+
 def test_db_command_id_filters_parse_whole_ids():
     args = parse_db("--post-id", "123", "--media-id", "45, 46")
     assert args.post_id == {123}

@@ -131,7 +131,7 @@ class DBManager:
             self.media = (
                 timeline + messages + archived + streams + pinned + stories + highlights
             )
-            self.dedup_by_media_id()
+            # Each area has distinct rows. A media ID can occur in several posts.
             # these getters fall back to the created date, and to 0 (1970)
             # for a row with neither date: show that one as empty (#366)
             for media in self.media:
@@ -372,27 +372,6 @@ class DBManager:
             # Text cells, so filenames and paths aren't read as markup
             table.add_row(*(Text(value) for value in row_data))
         console.get_console().print(table)
-
-    def dedup_by_media_id(self):
-        """Deduplicates an array of dictionaries based on 'media_id'.
-
-        Args:
-            dictionaries: A list of dictionaries.
-
-        Returns:
-            A new list containing unique dictionaries based on 'media_id'.
-        """
-
-        seen_media_ids = set()
-        deduped_dictionaries = []
-        dictionaries = self.media
-        self.log.info(f"deduping media for {self.username}_{self.model_id}")
-        for dictionary in dictionaries:
-            media_id = dictionary["media_id"]
-            if media_id not in seen_media_ids:
-                seen_media_ids.add(media_id)
-                deduped_dictionaries.append(dictionary)
-        self.media = deduped_dictionaries
 
     def _convert_seconds(self, dictionary):
         if not dictionary.get("duration"):
