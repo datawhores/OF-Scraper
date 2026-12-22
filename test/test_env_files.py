@@ -4,6 +4,7 @@ import os
 
 import pytest
 
+import ofscraper.utils.of_env.load as load
 from ofscraper.utils.of_env.load import load_env_files
 
 KEYS = (
@@ -29,6 +30,11 @@ def clean_env(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for key in KEYS:
         monkeypatch.delenv(key, raising=False)
+    # what an earlier test's files set isn't this test's to undo
+    monkeypatch.setattr(load, "_overrides", {})
+    # the local .env: the one in the test's folder, if it writes one
+    local = tmp_path / ".env"
+    monkeypatch.setattr(load, "find_dotenv", lambda: str(local) if local.exists() else "")
     return tmp_path
 
 
@@ -153,3 +159,96 @@ def test_python_text_fallback_warns_with_the_key(
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
     assert warnings[0].startswith(f"{key}: couldn't store the value as JSON")
+
+
+def test_removed_files_restore_environment_and_drop_absent_keys(clean_env, monkeypatch):
+    monkeypatch.setenv("OFSC_TEST_STRING", "original")
+    first = clean_env / "first.env"
+    last = clean_env / "last.json"
+    first.write_text("OFSC_TEST_STRING=one\nOFSC_TEST_INT=18\n")
+    last.write_text('{"OFSC_TEST_STRING": "two"}')
+    load_env_files([first, last])
+    assert os.environ["OFSC_TEST_STRING"] == "two"
+    load_env_files([last, first])
+    assert os.environ["OFSC_TEST_STRING"] == "one"
+    load_env_files([last])
+    assert "OFSC_TEST_INT" not in os.environ
+    load_env_files([])
+    assert os.environ["OFSC_TEST_STRING"] == "original"
+
+
+def test_failed_reload_keeps_last_successful_values(clean_env):
+    first = clean_env / "first.env"
+    broken = clean_env / "broken.json"
+    first.write_text("OFSC_TEST_STRING=one\n")
+    load_env_files([first])
+    first.write_text("OFSC_TEST_STRING=two\n")
+    broken.write_text("{")
+    with pytest.raises(ValueError):
+        load_env_files([first, broken])
+    assert os.environ["OFSC_TEST_STRING"] == "one"
+    load_env_files([])
+    assert "OFSC_TEST_STRING" not in os.environ
+
+
+def test_a_removed_local_env_value_goes_away(clean_env):
+    local = clean_env / ".env"
+    local.write_text("OFSC_TEST_STRING=local\n")
+    load_env_files([])
+    assert os.environ["OFSC_TEST_STRING"] == "local"
+    local.unlink()
+    load_env_files([])
+    assert "OFSC_TEST_STRING" not in os.environ
+
+
+def test_a_failed_reload_changes_nothing(clean_env):
+    local = clean_env / ".env"
+    local.write_text("OFSC_TEST_STRING=local\n")
+    load_env_files([])
+    local.write_text("OFSC_TEST_STRING=changed\nOFSC_TEST_INT=3\n")
+    broken = clean_env / "broken.json"
+    broken.write_text("{")
+    with pytest.raises(ValueError):
+        load_env_files([broken])
+    assert os.environ["OFSC_TEST_STRING"] == "local"
+    assert "OFSC_TEST_INT" not in os.environ
+
+
+def test_a_later_env_file_can_use_an_earlier_ones_values(clean_env):
+    first = clean_env / "first.env"
+    second = clean_env / "second.env"
+    first.write_text("OFSC_TEST_STRING=base\n")
+    second.write_text("OFSC_TEST_LIST=${OFSC_TEST_STRING}/more\n")
+    load_env_files([first, second])
+    assert os.environ["OFSC_TEST_LIST"] == "base/more"
+
+
+def test_a_removed_files_value_isnt_used_to_fill_in_another(clean_env):
+    first = clean_env / "first.env"
+    second = clean_env / "second.env"
+    first.write_text("OFSC_TEST_STRING=from_first\n")
+    second.write_text("OFSC_TEST_LIST=${OFSC_TEST_STRING}/sub\n")
+    load_env_files([first, second])
+    assert os.environ["OFSC_TEST_LIST"] == "from_first/sub"
+
+    load_env_files([second])
+    assert "OFSC_TEST_STRING" not in os.environ
+    assert os.environ["OFSC_TEST_LIST"] == "/sub"
+
+
+def test_reloading_the_same_files_gives_the_same_values(clean_env, monkeypatch):
+    monkeypatch.setenv("OFSC_TEST_STRING", "original")
+    first = clean_env / "first.env"
+    second = clean_env / "second.env"
+    # a value that extends itself, and one that uses a later file's value
+    first.write_text(
+        "OFSC_TEST_STRING=${OFSC_TEST_STRING}:more\nOFSC_TEST_LIST=${OFSC_TEST_INT}\n"
+    )
+    second.write_text("OFSC_TEST_INT=7\n")
+    load_env_files([first, second])
+    expected = {key: os.environ.get(key) for key in KEYS}
+    assert expected["OFSC_TEST_STRING"] == "original:more"
+    assert expected["OFSC_TEST_LIST"] == ""
+
+    load_env_files([first, second])
+    assert {key: os.environ.get(key) for key in KEYS} == expected
