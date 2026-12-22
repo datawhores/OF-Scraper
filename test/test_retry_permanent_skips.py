@@ -359,6 +359,17 @@ def test_db_command_media_filter(env, table, ids):
     assert state(env, 6) == NOT_DOWNLOADED
 
 
+def test_unmarking_an_ordinary_copy_leaves_the_skipped_copy_alone(env, table):
+    with contextlib.closing(sqlite3.connect(env.db)) as conn, conn:
+        conn.execute(
+            "UPDATE medias SET skip_permanent=NULL, filename='saved.jpg'"
+            " WHERE media_id=1 AND post_id=101 AND model_id=?", [MODEL_ID]
+        )
+    before = marked(env)
+    assert table.run("--unmark-permanent-skips", "--post-id", "101") == []
+    assert marked(env) == before
+
+
 def test_db_command_on_a_database_from_before_the_column(env, table):
     with contextlib.closing(sqlite3.connect(env.db)) as conn:
         conn.execute("ALTER TABLE medias DROP COLUMN skip_permanent")

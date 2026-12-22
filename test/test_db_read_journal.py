@@ -41,7 +41,6 @@ READERS = [
     "get_streams_media",
     "get_highlights_media",
     "get_stories_media",
-    "get_permanent_skip_media_ids",
 ]
 
 
