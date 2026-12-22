@@ -10,6 +10,14 @@ def get_all_db(db_path):
     return filtered_files
 
 
+def merge_destination(choice):
+    """An explicit .db filename selects its folder. Dots in folders are valid."""
+    path = pathlib.Path(choice)
+    if path.suffix.lower() == ".db" and not path.is_dir():
+        path = path.parent
+    return path / "user_data.db"
+
+
 def get_default_merge():
     return pathlib.Path(get_profile_path(), "merge")
 
