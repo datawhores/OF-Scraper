@@ -425,12 +425,12 @@ def _plan(report, found, options):
 
 
 def _move_aside(moving, renames):
-    """Rename each file to its .bad name, recording each rename as it's done."""
+    """Record each move first so an interrupt just after rename can be undone."""
     for path, target in moving:
         if os.path.lexists(target):
             raise FileExistsError(f"{target} appeared while this ran. Nothing was changed")
-        os.rename(path, target)
         renames.append([path, target])
+        os.rename(path, target)
 
 
 def _move_back(renames):
@@ -440,6 +440,9 @@ def _move_back(renames):
         try:
             if os.path.lexists(target) and not os.path.lexists(path):
                 os.rename(target, path)
+            # Keep the undo file if the original state is uncertain.
+            if not os.path.lexists(path) or os.path.lexists(target):
+                left.append(target)
         except OSError:
             left.append(target)
     return left
@@ -672,8 +675,8 @@ def _rename_back(renames):
     done = []
     try:
         for path, target in renames:
-            os.rename(target, path)
             done.append([target, path])
+            os.rename(target, path)
     except BaseException:
         _move_back(done)
         raise
