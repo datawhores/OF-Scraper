@@ -207,6 +207,13 @@ def load_api_endpoints_config():
         "https://onlyfans.com/api2/v2/lists/purchased/users?format=infinite&limit=10&offset={}",
     )
 
+    # chatsEP: Endpoint for the account's chats, the newest first, page by page. Read once per run with several creators to leave out messages with nothing new.
+    # Default: "https://onlyfans.com/api2/v2/chats?limit=100&offset={}&order=recent&skip_users=all"
+    config["chatsEP"] = os.getenv(
+        "OFSC_CHATS_EP",
+        "https://onlyfans.com/api2/v2/chats?limit=100&offset={}&order=recent&skip_users=all",
+    )
+
     # purchased_contentALL: Endpoint for all purchased content.
     # Default: "https://onlyfans.com/api2/v2/posts/paid?limit=100&skip_users=all&format=infinite&offset={}"
     config["purchased_contentALL"] = os.getenv(

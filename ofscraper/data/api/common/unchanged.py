@@ -8,6 +8,11 @@ pinned posts, stories or labels. The lists of labels and highlights give the
 number of posts or stories in each. What a finished scan saw is kept in the
 profile cache, and an area, label or highlight is left out while it's the same.
 
+Messages and purchases took a request per creator too. When a run has several
+creators, two lists that hold everyone's are read once (``_Lists``): the chats,
+with the newest message of each, and the creators bought from, with how many
+posts and messages were bought from each.
+
 Everything is scanned as before when any of these is true:
 
 - the run isn't a plain download run, or an option asks for more than what is
@@ -24,6 +29,7 @@ Everything is scanned as before when any of these is true:
 
 import logging
 import time
+import weakref
 
 import aiohttp
 import arrow
@@ -31,24 +37,28 @@ import httpx
 from xxhash import xxh128
 
 import ofscraper.data.api.common.incomplete as incomplete
+import ofscraper.managers.manager as manager
 import ofscraper.sites as sites
 import ofscraper.utils.auth.request as auth_requests
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 from ofscraper.data.api.common.after import get_after_pre_checks
+from ofscraper.data.api.common.offset_pages import PageEnd, offset_paginate
 from ofscraper.data.api.common.pending import get_posts_missing_media
 from ofscraper.db.operations_.media import get_model_media_status
 from ofscraper.db.operations_.posts import get_youngest_streams_date
 
 log = logging.getLogger("shared")
 
-AREAS = ("Archived", "Streams", "Pinned", "Stories", "Labels", "Highlights")
+AREAS = ("Archived", "Streams", "Pinned", "Stories", "Labels", "Highlights", "Messages", "Purchased")
 DAY = 24 * 3600
 NONE = "none"
 
 # model_id -> the _Check of the scan going on
 _checks = {}
+# session -> its _Lists. A session lives for one pass over the creators.
+_lists = weakref.WeakKeyDictionary()
 
 
 def _key(model_id):
@@ -89,7 +99,71 @@ def _access(profile):
     return [profile.get("subscribedBy") is True, xxh128(account.encode()).hexdigest()]
 
 
-def _said(profile, newest_stream, now):
+class _Lists:
+    def __init__(self):
+        self.chats = {}  # creator id -> (newest message id, its date)
+        self.bought = None  # creator id -> [posts, messages], None when unknown
+
+
+def _creators():
+    models = getattr(manager.Manager, "current_model_manager", None)
+    return models.get_num_scrape_selected_models() if models else 1
+
+
+async def _read(c, url, limit):
+    """The rows of a list, and whether all of it was read, in ``limit`` requests at most."""
+    end, rows, pages = PageEnd(), [], 0
+
+    def enough(_):
+        return pages >= limit
+
+    def count(data, _):
+        nonlocal pages, more
+        pages += 1
+        more = bool(data.get("hasMore"))
+
+    more = True
+    async for batch in offset_paginate(
+        c, end, url, lambda offset: f"account lists offset -> {offset}", on_page=count, should_stop=enough
+    ):
+        rows.extend(row for row in batch if isinstance(row, dict))
+    return rows, end.finished and not more
+
+
+async def _account_lists(c):
+    """Both lists, read once per pass, or empty when asking each creator takes no more requests."""
+    if c in _lists:
+        return _lists[c]
+    found = _lists[c] = _Lists()
+    limit = _creators() // 2
+    if limit < 2:
+        return found
+    # the newest chats come first, so what is past the limit is only asked for as before
+    chats, _ = await _read(c, of_env.getattr("chatsEP").format, limit)
+    for chat in chats:
+        last = chat.get("lastMessage") or {}
+        if last.get("id"):
+            creator = str((chat.get("withUser") or {}).get("id"))
+            found.chats.setdefault(creator, (last["id"], last.get("createdAt")))
+    authors, complete = await _read(c, of_env.getattr("purchased_authorsEP").format, limit)
+    if complete:
+        found.bought = {
+            str(x.get("id")): [x.get("postPurchasesCount") or 0, x.get("messagePurchasesCount") or 0]
+            for x in authors
+        }
+    return found
+
+
+def _newest_message(lists, model_id, now):
+    """The creator's newest message, or None when unknown or less than a day
+    old: a message can be listed before its video is ready."""
+    ident, date = lists.chats.get(str(model_id), (None, None))
+    if not date or now - arrow.get(date).float_timestamp < DAY:
+        return None
+    return ident
+
+
+def _said(profile, newest_stream, lists, now):
     """What the profile says of each area; None when that's unknown."""
 
     def count(key):
@@ -106,6 +180,8 @@ def _said(profile, newest_stream, now):
         "Pinned": absent("hasPinnedPosts"),
         "Stories": absent("hasStories"),
         "Labels": absent("hasLabels"),
+        "Messages": _newest_message(lists, profile["id"], now),
+        "Purchased": None if lists.bought is None else lists.bought.get(str(profile["id"]), [0, 0]),
     }
 
 
@@ -163,7 +239,8 @@ async def begin(model_id, username, c, areas):
     if reason:
         log.debug(f"[{username}] scanning every area: {reason}")
         old = {}
-    check = _checks[model_id] = _Check(access, now, _said(profile, newest_stream, now), old)
+    said = _said(profile, newest_stream, await _account_lists(c), now)
+    check = _checks[model_id] = _Check(access, now, said, old)
     for ident in (model_id, None):
         incomplete.forget_stopped(ident, areas)
     skipped = check.skipped & set(areas)

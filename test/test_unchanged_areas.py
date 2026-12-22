@@ -36,7 +36,10 @@ class Site:
         self.labels = [{"id": 8, "name": "A", "postsCount": 1}, {"id": 9, "name": "B", "postsCount": 1}]
         self.highlights = [{"id": 70, "storiesCount": 1}, {"id": 71, "storiesCount": 1}]
         self.stream_date = "2024-01-01T00:00:00+00:00"
+        self.last_message = {"id": 50, "createdAt": OLD}
+        self.bought = {"postPurchasesCount": 1, "messagePurchasesCount": 0}
         self.failing = set()
+        self.more_chats = False
         self.calls = []
 
     def post(self, ident, date=OLD, **more):
@@ -62,6 +65,9 @@ class Site:
             ("/stories/highlights/71", "highlight 71", {"id": 71, "stories": [self.post(710)]}),
             (f"{u}/stories", "stories", []),
             ("/messages", "messages", listed()),
+            ("/chats?", "chats", {"list": [{"withUser": {"id": self.id}, "lastMessage": self.last_message}],
+                                  "hasMore": self.more_chats}),
+            ("/lists/purchased/users", "buyers", listed({"id": self.id, **self.bought})),
             ("/posts/paid", "paid", listed()),
             (u, "profile", self.profile),
         ):
@@ -100,6 +106,7 @@ def run(monkeypatch):
 
     def scan(downloaded=True):
         site.calls = []
+        unchanged._lists.clear()  # each run has its own session
 
         async def go():
             collection = await post.post_media_process(ele, c=site)
@@ -111,7 +118,9 @@ def run(monkeypatch):
         assert run.collection is not None
         return sorted(set(site.calls))
 
+    monkeypatch.setattr(unchanged, "_creators", lambda: run.creators)
     run = scan
+    run.creators = 1
     run.site, run.options, run.login, run.areas = site, options, login, ALL
     return run
 
@@ -244,3 +253,56 @@ def test_nothing_is_remembered_when_saving_fails(run, monkeypatch):
 
         assert asyncio.run(go()) is None
     assert "archived" in everything and "archived" in run()
+
+
+SEVERAL = ["buyers", "chats", "highlights", "labels", "profile", "timeline"]
+
+
+def test_with_several_creators_messages_and_purchases_are_left_out_too(run):
+    run.creators = 4
+    assert {"messages", "paid"} <= set(run())
+    assert run() == SEVERAL
+    run.site.last_message["id"] = 51
+    assert run() == sorted([*SEVERAL, "messages"])
+    run.site.bought["messagePurchasesCount"] = 1
+    assert run() == sorted([*SEVERAL, "paid"])
+    assert run() == SEVERAL
+
+
+def test_the_lists_are_read_once_for_all_creators(run):
+    async def twice():
+        return [await unchanged._account_lists(run.site) for _ in range(2)]
+
+    run.creators = 4
+    first, second = asyncio.run(twice())
+    assert first is second and run.site.calls == ["chats", "buyers"]
+
+
+def test_a_new_message_is_read_until_its_a_day_old(run):
+    run.creators = 4
+    run.site.last_message["createdAt"] = arrow.get(time.time() - 3600).isoformat()
+    for _ in range(3):
+        assert "messages" in run()
+
+
+@pytest.mark.parametrize("name, area", [("chats", "messages"), ("buyers", "paid")])
+def test_a_list_that_cant_be_read_leaves_nothing_out(run, name, area):
+    run.creators = 4
+    run()
+    run.site.failing = {name}
+    found = run()
+    assert area in found and len({"messages", "paid"} & set(found)) == 1
+
+
+def test_a_long_list_of_chats_is_cut_off(run):
+    run.creators = 6
+    run.site.more_chats = True
+    asyncio.run(unchanged._account_lists(run.site))
+    assert run.site.calls == ["chats"] * 3 + ["buyers"]
+
+
+def test_a_creator_nothing_was_bought_from(run):
+    run.creators = 4
+    run.site.bought = {"id": 1}
+    run()
+    assert run() == SEVERAL

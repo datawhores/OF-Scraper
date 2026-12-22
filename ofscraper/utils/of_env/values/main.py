@@ -117,7 +117,7 @@ def load_main_config():
     config["SILENT_RECHECKS"] = int(os.getenv("OFSC_SILENT_RECHECKS", "3"))
 
     # FULL_SCAN_DAYS: An OnlyFans repeat run leaves out archived posts, streams, pinned posts,
-    # stories, labels and highlights that haven't changed since the last run, unless their last
+    # stories, labels, highlights, messages and purchases that haven't changed since the last run, unless their last
     # full scan is older than this many days. 0 scans them every time.
     # Default: 7
     config["FULL_SCAN_DAYS"] = int(os.getenv("OFSC_FULL_SCAN_DAYS", "7"))
