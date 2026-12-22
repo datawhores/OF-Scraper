@@ -33,10 +33,7 @@ def sort_by_date(media):
 
 
 def is_purchased_copy(item):
-    """Whether the media is a Purchased copy (OnlyFans or Fansly): found in
-    Purchased, and its post wasn't also found in another area under the same
-    id (``PostCollection`` keeps one post per id, from whichever area came
-    first)."""
+    """A purchase counts as a separate copy only if no other area listed that post."""
     return str(item.responsetype).lower() == "paid" and not getattr(
         item.post, "found_outside_purchased", False
     )
@@ -142,13 +139,51 @@ def log_held_back(username, held, scanned):
     )
 
 
-def dupefilterPost(post):
-    output = defaultdict(lambda: None)
-    for item in post:
-        if not output[item.id]:
-            output[item.id] = item
-        elif item.opened and not output[item.id].opened:
-            output[item.id] = item
+def post_key(post):
+    """An ID identifies a post only within its kind, regardless of scan area.
+
+    The ID is text, so one given as a number elsewhere is the same post."""
+    area = post.responsetype
+    post_id = str(post.id)
+    if area == "Messages" or post.purchase_type == "message":
+        return "message", post_id
+    if area in {"Stories", "Highlights"}:
+        return "story", post_id
+    if area == "Profile":
+        return "profile", post_id
+    if is_untyped_purchase(post):
+        # Fansly purchases are media orders with their own IDs.
+        return "purchase", post_id
+    return "post", post_id
+
+
+def is_untyped_purchase(post):
+    """A purchase whose kind (post or message) isn't known."""
+    area = post.responsetype
+    return area == "Purchased" or (area == "Paid" and not post.purchase_type)
+
+
+def _post_rank(post):
+    # Keep the most viewable media, then prefer the post's own area and label.
+    # Ties between areas must not depend on which request finished first.
+    visible = tuple(str(m.id) for m in post.all_media if m.canview)
+    return (
+        len(visible), post.opened, post.responsetype != "Paid",
+        post.label or "", post.responsetype, visible,
+    )
+
+
+def preferred_post(current, incoming):
+    if current is None or current is incoming:
+        return incoming
+    return max(current, incoming, key=_post_rank)
+
+
+def dupefilterPost(posts):
+    output = {}
+    for item in posts:
+        key = post_key(item)
+        output[key] = preferred_post(output.get(key), item)
     return list(output.values())
 
 

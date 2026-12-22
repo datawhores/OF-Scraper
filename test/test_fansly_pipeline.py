@@ -442,6 +442,24 @@ def test_a_media_on_two_pages_or_in_two_areas_downloads_once(harness):
     assert len(harness.downloads) == 5
 
 
+def test_messages_and_posts_with_the_same_id_are_both_queued(harness):
+    harness.areas = ["Messages", "Timeline"]
+    message = post_dict(1, [101], from_user=MODEL_ID)
+    message["responseType"] = "message"
+    harness.pages["Messages"] = [page(message)]
+    harness.pages["Timeline"] = [page(post_dict(1, [102]))]
+    harness.run()
+    assert harness.downloads == [101, 102]
+
+
+def test_a_viewable_copy_can_replace_a_locked_wall_post(harness):
+    harness.areas = ["Labels", "Timeline"]
+    harness.pages["Labels"] = [page(post_dict(2, [102], locked={102}))]
+    harness.pages["Timeline"] = [page(post_dict(2, [102]))]
+    harness.run()
+    assert harness.downloads == [102]
+
+
 def test_already_downloaded_media_is_not_queued(harness):
     harness.areas = ["Timeline"]
     harness.downloaded = {102}
