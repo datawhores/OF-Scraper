@@ -296,12 +296,9 @@ def load_main_config():
         "OFSC_METADATA_DEFAULT", "{configpath}/{profile}/.data/{model_id}"
     )
 
-    # --- Complex Defaults (Better as Python Constants, not environment variables) ---
-    # RESPONSE_TYPE_DEFAULT: Default for the `responsetype` map in `config.json` (accepts a JSON object via `OFSC_RESPONSE_TYPE_DEFAULT`).
-    # Default: A dictionary.
-    # If you absolutely need to override this via environment, it would require
-    # providing a JSON string via the environment variable and parsing it.
-    # For now, defining it directly as a Python constant is robust.
+    # --- Fixed values ---
+    # RESPONSE_TYPE_DEFAULT: Default for the `responsetype` map in `config.json`.
+    # `OFSC_RESPONSE_TYPE_DEFAULT` can replace it with a JSON object.
     response_type_default_env = os.getenv("OFSC_RESPONSE_TYPE_DEFAULT")
     if response_type_default_env:
         try:
