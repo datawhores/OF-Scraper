@@ -7,6 +7,8 @@ import ofscraper.classes.of.base as base
 import ofscraper.classes.of.fields as fields
 import ofscraper.classes.of.media as Media
 import ofscraper.filters.media.filters as helpers
+import ofscraper.managers.manager as manager
+import ofscraper.utils.ads as ads
 import ofscraper.utils.config.data as data
 import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.utils.config.naming_check import RESPONSETYPE_KEYS
@@ -21,6 +23,7 @@ MEDIA_FILTERS = (
     ("--only-timed or --skip-timed", helpers.temp_post_filter),
     ("--filter", helpers.post_text_filter),
     ("--neg-filter or block_ads", helpers.post_neg_text_filter),
+    ("--neg-filter or block_ads", helpers.post_ads_filter),
     ("--protected-only or --normal-only", helpers.download_type_filter),
     ("--mass-only or --mass-skip", helpers.mass_msg_filter),
     (
@@ -397,6 +400,20 @@ class Post(base.base):
     @property
     def mass(self):
         return self._data.is_from_queue
+
+    @property
+    def is_ad_message(self):
+        """Whether this is a message block_ads leaves out: free, with only a
+        few files, and either naming another creator or sent after the
+        subscription to this one ended. Posts and purchases never are."""
+        if self.responsetype != "Messages" or self.price or len(self.post_media) > ads.AD_MESSAGE_FILES:
+            return False
+        if ads.names_another_creator(self.text, self.username):
+            return True
+        creators = getattr(manager.Manager, "current_model_manager", None)
+        model = creators.get_model(self._username) if creators else None
+        ended = model.subscription_ended if model else 0
+        return bool(ended and self.date and arrow.get(self.date).float_timestamp > ended)
 
     @property
     def modified_responsetype(self):

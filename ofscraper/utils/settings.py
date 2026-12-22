@@ -172,7 +172,8 @@ def merged_settings():
     # --- Ad Blocking & Filters ---
     # a copy: appending to the args list grew it on every settings rebuild
     neg = list(args.neg_filter or [])
-    if args.block_ads or config_data.get_block_ads():
+    merged.block_ads = bool(args.block_ads or config_data.get_block_ads())
+    if merged.block_ads:
         neg.append(ads.get_ad_key_words())
     merged.neg_filter = neg
 

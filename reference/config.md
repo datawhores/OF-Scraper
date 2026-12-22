@@ -56,7 +56,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`cdm_options.key-mode-default`](#cdm_optionskey-mode-default) | **Default:** `"manual"` · **CLI:** `--key-mode` · **Env:** [`KEY_DEFAULT`](env.md#key_default), [`KEY_OPTIONS`](env.md#key_options) |
 | [`performance_options.download_sems`](#performance_optionsdownload_sems) | **Default:** `6` · **CLI:** `--downloadsem` · **Env:** [`DOWNLOAD_SEM_DEFAULT`](env.md#download_sem_default) |
 | [`performance_options.download_limit`](#performance_optionsdownload_limit) | **Default:** `0` · **CLI:** `--download-limit` · **Env:** [`DOWNLOAD_LIMIT_DEFAULT`](env.md#download_limit_default) |
-| [`content_filter_options.block_ads`](#content_filter_optionsblock_ads) | **Default:** `false` · **Env:** [`BLOCKED_ADS_DEFAULT`](env.md#blocked_ads_default) |
+| [`content_filter_options.block_ads`](#content_filter_optionsblock_ads) | **Default:** `false` · **CLI:** `--block-ads` · **Env:** [`BLOCKED_ADS_DEFAULT`](env.md#blocked_ads_default) |
 | [`content_filter_options.file_size_max`](#content_filter_optionsfile_size_max) | **Default:** `0` · **CLI:** `--size-max` · **Env:** [`FILE_SIZE_MAX_DEFAULT`](env.md#file_size_max_default) |
 | [`content_filter_options.file_size_min`](#content_filter_optionsfile_size_min) | **Default:** `0` · **CLI:** `--size-min` · **Env:** [`FILE_SIZE_MIN_DEFAULT`](env.md#file_size_min_default) |
 | [`content_filter_options.length_max`](#content_filter_optionslength_max) | **Default:** `0` · **CLI:** `--length-max` · **Env:** [`MAX_LENGTH_DEFAULT`](env.md#max_length_default) |
@@ -321,9 +321,9 @@ The maximum download speed in bytes per second, shared across downloads. It acce
 
 ### `content_filter_options.block_ads`
 
-**Default:** `false` · **Env default:** [`BLOCKED_ADS_DEFAULT`](env.md#blocked_ads_default) · **Read by:** `get_block_ads()` in `ofscraper/utils/config/data.py`
+**Default:** `false` · **CLI override:** `--block-ads` · **Env default:** [`BLOCKED_ADS_DEFAULT`](env.md#blocked_ads_default) · **Read by:** `get_block_ads()` in `ofscraper/utils/config/data.py`
 
-When true, posts whose text matches a built-in advertising regex (#ad, giveaway, shoutout, promo and similar) are excluded. This is added on top of any `--neg-filter` patterns. The `-ba`/`--block-ads` flag turns it on for one run.
+When true, posts whose text matches a built-in advertising regex (#ad, giveaway, shoutout, promo and similar) are excluded. This is added on top of any `--neg-filter` patterns. Free messages with up to three files are also excluded when they tag or link to another creator, or were sent after your subscription ended. Timeline posts and paid messages that tag someone are kept. The `-ba`/`--block-ads` flag turns it on for one run.
 
 ### `content_filter_options.file_size_max`
 
