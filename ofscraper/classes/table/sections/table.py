@@ -4,6 +4,7 @@ import re
 from rich.text import Text
 from textual.coordinate import Coordinate
 from textual.widgets import DataTable
+from textual.widgets.data_table import CellDoesNotExist
 
 from ofscraper.classes.table.utils.lock import mutex
 from ofscraper.classes.table.utils.names import get_col_names, get_post_col_names
@@ -12,27 +13,27 @@ log = logging.getLogger("shared")
 
 
 class DataTableExtended(DataTable):
-    #cell modification
     def update_cell_at_coord(self, coords, value):
-        with mutex:
-            value=value if isinstance(value,Text) else Text(value)
-            for coord in coords if isinstance(coords, list) else [coords]:
-                try:
+        self._update_cells(coords, value, self.update_cell_at)
 
-                    self.update_cell_at(coord, value)
-                except Exception as E:
-                    log.debug("Row was probably removed")
-                    log.debug(E)
+    def update_cell_at_key(self, keys, col_key, value):
+        self._update_cells(
+            keys, value, lambda key, text: self.update_cell(key, col_key, text)
+        )
 
-    def update_cell_at_key(self, keys, col_key,value):
+    def _update_cells(self, targets, value, update):
+        """Update each target cell, skipping rows a refresh has removed."""
+        text = value if isinstance(value, Text) else Text(value)
         with mutex:
-            value=value if isinstance(value,Text) else Text(value)
-            for key in keys if isinstance(keys, list) else [keys]:
+            for target in targets if isinstance(targets, list) else [targets]:
                 try:
-                    self.update_cell(key,col_key, value)
-                except Exception as E:
-                    log.debug("Row was probably removed")
-                    log.debug(E)
+                    update(target, text)
+                except CellDoesNotExist as E:
+                    log.debug(f"Skipped a cell update for a removed row: {E}")
+                except Exception:
+                    log.warning(
+                        f"Could not update table cell {target!r}", exc_info=True
+                    )
 
     # columns a right-click copies from
     COPY_COLUMNS = {"username", "other_posts_with_media"}
