@@ -24,6 +24,7 @@ from ofscraper.db.operations_.labels import (
     create_labels_table,
     make_label_table_changes,
 )
+from ofscraper.db.operations_.livestreams import create_livestreams_table
 from ofscraper.db.operations_.media import create_media_table
 from ofscraper.db.operations_.messages import (
     create_message_table,
@@ -96,6 +97,9 @@ async def create_tables(model_id=None, username=None, db_path=None, **kwargs):
     await create_others_table(model_id=model_id, username=username, db_path=db_path)
     await create_stories_table(model_id=model_id, username=username, db_path=db_path)
     await create_labels_table(model_id=model_id, username=username, db_path=db_path)
+    await create_livestreams_table(
+        model_id=model_id, username=username, db_path=db_path
+    )
     await create_schema_table(model_id=model_id, username=username, db_path=db_path)
 
 

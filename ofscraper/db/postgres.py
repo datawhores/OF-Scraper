@@ -160,6 +160,20 @@ CREATE TABLE IF NOT EXISTS labels (
     model_id BIGINT NOT NULL,
     UNIQUE (post_id, label_id, model_id)
 )""",
+    "livestreams": """
+CREATE TABLE IF NOT EXISTS livestreams (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    stream_id BIGINT NOT NULL,
+    text TEXT,
+    price NUMERIC,
+    paid BOOLEAN,
+    created_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    duration BIGINT,
+    views_count BIGINT,
+    model_id BIGINT NOT NULL,
+    UNIQUE (stream_id, model_id)
+)""",
     "profiles": """
 CREATE TABLE IF NOT EXISTS profiles (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -218,7 +232,9 @@ UNIQUE_KEYS = {
 }
 # The unique keys start with the row's own id; nearly every read asks for one
 # creator's rows
-CREATOR_INDEXES = ("medias", "posts", "messages", "stories", "others", "products", "labels")
+CREATOR_INDEXES = (
+    "medias", "posts", "messages", "stories", "others", "products", "labels", "livestreams",
+)
 # The columns added since the first version that could use PostgreSQL, each
 # with the upgrade step that adds it to a SQLite file: (step, table, columns).
 # A database made before a step gets its columns at the next start (see

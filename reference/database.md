@@ -8,6 +8,7 @@ The tables and columns below are what a new `user_data.db` has after `ofscraper.
 
 - [Quick reference](#quick-reference)
 - [`labels`](#labels)
+- [`livestreams`](#livestreams)
 - [`medias`](#medias)
 - [`messages`](#messages)
 - [`models`](#models)
@@ -24,6 +25,7 @@ The tables and columns below are what a new `user_data.db` has after `ofscraper.
 | Table | Summary |
 |---|---|
 | [`labels`](#labels) | Links the creator's post labels (collections) to posts.<br>**Unique:** (`post_id`, `label_id`, `model_id`) |
+| [`livestreams`](#livestreams) | One row per OnlyFans livestream recorded with `--live` or `--live-watch`.<br>**Unique:** (`stream_id`, `model_id`) |
 | [`medias`](#medias) | One row per media item (image, video, audio) seen in a post, message, story or other area.<br>**Unique:** (`media_id`, `model_id`, `post_id`) |
 | [`messages`](#messages) | One row per direct message seen in the chat with the creator, from either side.<br>**Unique:** (`post_id`, `model_id`) |
 | [`models`](#models) | The creator account ids whose data is stored in this database.<br>**Unique:** (`model_id`) |
@@ -60,6 +62,39 @@ Links the creator's post labels (collections) to posts. One row per (label, post
 - **Migration and merge:** migration rebuilds the table once. It copies every row into the new table in one transaction before the old table is dropped. The Merge Databases menu copies rows in.
 - **Deletes:** the app never deletes rows.
 - **Unique key:** `UNIQUE (post_id, label_id, model_id)`. The application chooses insert or update for each label.
+
+</details>
+
+## `livestreams`
+
+One row per OnlyFans livestream recorded with `--live` or `--live-watch`.
+
+**Unique:** (`stream_id`, `model_id`)
+
+| Column | Description |
+|---|---|
+| `id` | **Type:** `INTEGER` (PK, not null). Row id (`INTEGER PRIMARY KEY`), internal only. |
+| `stream_id` | **Type:** `INTEGER` (not null). The site stream id. It isn't the id of the post a creator may save the stream as. |
+| `text` | **Type:** `VARCHAR`. The stream's description, cleaned like post text when `sanitize_text` is on. An empty string when there is none. |
+| `price` | **Type:** `INTEGER`. What the stream cost to join (0 when free). |
+| `paid` | **Type:** `INTEGER`. Truthy when the stream could be watched: free, or paid for. |
+| `created_at` | **Type:** `TIMESTAMP`. When the stream started. |
+| `finished_at` | **Type:** `TIMESTAMP`. When the stream ended: OnlyFans' time if it gave one, else when the recording found it over. `NULL` when the recording was stopped first. |
+| `duration` | **Type:** `INTEGER`. How much of the stream was recorded, in seconds, from the recording itself. Shorter than the stream when recording began late or was stopped. |
+| `views_count` | **Type:** `INTEGER`. The last view count OnlyFans gave while the stream was recorded, so up to 5 minutes before its end. `NULL` when it gave none. |
+| `model_id` | **Type:** `INTEGER`. The creator account id the row belongs to. |
+
+<details>
+<summary>Write and migration details</summary>
+
+**Written by:** The recorder (`ofscraper/sites/onlyfans/live.py`) saves a stream's details when its recording ends (`save_livestream` in `ofscraper/db/operations_/livestreams.py`). A stream nothing was recorded of gets no row.
+
+- **Source:** OnlyFans describes a stream only while it's on, so the details are read when recording starts, every 5 minutes while it goes on (for the view count) and once more when it ends.
+- **Recorded again:** a stream recorded in several goes keeps one row, updated each time. A known `finished_at` or `views_count` isn't cleared, and `duration` adds up.
+- **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.
+- **Fansly:** not saved here; a Fansly recording has its details in the `.json` file next to it.
+- **Deletes:** the app never deletes rows.
+- **Unique key:** `UNIQUE (stream_id, model_id)`.
 
 </details>
 

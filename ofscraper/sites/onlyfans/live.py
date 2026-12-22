@@ -142,6 +142,10 @@ async def _price_to_join(c, username) -> str | None:
     return f"{float(data['price']):.2f}".removesuffix(".00")
 
 
+# how often the view count is read while a stream is recorded: OnlyFans gives none once it's over
+_LOOK_EVERY = 300
+
+
 class _Recorded:
     """The stream being recorded, told from one the creator starts after it."""
 
@@ -150,16 +154,93 @@ class _Recorded:
         self.next_started = False
         # alongside joining, which it mustn't hold up
         self._asked = asyncio.ensure_future(active_stream(c, username))
+        self._latest = {}
+        self._looking = asyncio.ensure_future(self._keep_looking())
 
     async def details(self) -> dict:
         return await self._asked
 
+    async def _look(self) -> dict:
+        """The stream that's on now; kept when it's still the recorded one."""
+        now = await active_stream(self._session, self._username)
+        if now.get("id") is not None and now["id"] == (await self.details()).get("id"):
+            self._latest = now
+        return now
+
+    async def _keep_looking(self):
+        while True:
+            await asyncio.sleep(_LOOK_EVERY)
+            await self._look()
+
+    def over(self):
+        """Nothing is recorded any more."""
+        self._looking.cancel()
+
     async def same(self) -> bool:
         """False once another stream is on. Without an answer it's taken for the same."""
         before = (await self.details()).get("id")
-        now = (await active_stream(self._session, self._username)).get("id")
+        now = (await self._look()).get("id")
         self.next_started = None not in (before, now) and before != now
         return not self.next_started
+
+    async def save(self, account_id, files: list, stopped: bool):
+        """Save the stream's details in the creator's database, as a post's are. Never
+        raises: the recording is what matters.
+
+        Read while it's on, and once more now: OnlyFans has nothing more to say about a
+        stream that's over (streams/{id} answers 404). Its length is the recording's."""
+        ended = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        try:
+            details = await self.details()
+            if not details.get("id"):
+                log.debug(f"{self._username}: no stream details to save")
+                return
+            now = {} if self.next_started else await self._look()
+            now = now if now.get("id") == details["id"] else {}
+            details = {**details, **self._latest}
+            # recording can stop before the stream does: then when it ends isn't known
+            still_on = (stopped and not self.next_started) or stream_is_active(now)
+            finished = details.get("finishedAt") or (None if still_on else ended)
+            # a thread: the backup of an existing database is a plain file copy
+            await asyncio.to_thread(
+                lambda: asyncio.run(
+                    _save_details(details, finished, _length(files), int(account_id), self._username)
+                )
+            )
+        except Exception as e:
+            log.warning(f"{self._username}: couldn't save the livestream's details in the database: {e}")
+            log.debug("", exc_info=True)
+
+
+def _length(files) -> int | None:
+    """How long the recording is, in seconds; None when its files don't say."""
+    import av
+
+    total = 0
+    for path in files:
+        try:
+            with av.open(str(path)) as video:
+                total += (video.duration or 0) / av.time_base
+        except (OSError, av.FFmpegError) as e:
+            log.debug(f"couldn't read the length of {path.name}: {e}")
+    return round(total) or None
+
+
+async def _save_details(details: dict, finished, duration, model_id: int, username: str):
+    import ofscraper.classes.of.posts as posts_
+    import ofscraper.db.operations as operations
+    import ofscraper.db.operations_.livestreams as livestreams
+
+    # the text is cleaned as a post's is; rawDescription is the one without HTML
+    text = details.get("rawDescription") or details.get("description") or ""
+    post = posts_.Post({"id": details["id"], "rawText": text, "text": text}, model_id, username, "streams")
+    await operations.table_init_create(model_id=model_id, username=username)
+    price = details.get("price") or 0
+    await livestreams.save_livestream(
+        details["id"], post.db_text, price, not price or details.get("isOpened") is not False,
+        details.get("startedAt"), finished, duration=duration, views_count=details.get("viewsCount"),
+        model_id=model_id, username=username,
+    )
 
 
 async def _list_members(names, *, require_all=False) -> list:
@@ -645,13 +726,18 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     **kwargs,
                 )
 
-            async def record_streams(stream: dict, stop_event: asyncio.Event, auth: dict) -> list:
+            async def record_streams(stream: dict, stop_event: asyncio.Event, auth: dict, saving: list) -> list:
                 """Record what's on, and the streams the creator starts right after it, each in its own file."""
                 saved = []
                 while True:
                     recorded = _Recorded(checks, stream["username"])
                     try:
-                        saved += await record_stream(stream, stop_event, auth, recorded.same) or []
+                        files = await record_stream(stream, stop_event, auth, recorded.same)
+                        if files:
+                            saved += files
+                            # alongside: the next stream may be on already
+                            saving.append(asyncio.ensure_future(
+                                recorded.save(stream["accountId"], files, stop_event.is_set())))
                     except Exception as e:
                         if not saved:
                             raise
@@ -659,6 +745,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                         log.debug(f"{stream['username']}: couldn't record the next livestream: {e}")
                         return saved
                     finally:
+                        recorded.over()
                         await recorded.details()
                     if not recorded.next_started or stop_event.is_set():
                         return saved
@@ -696,8 +783,12 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
 
                 username = stream["username"]
                 auth = auth_file.read_auth()
+                saving = []
                 try:
-                    saved = await record_streams(stream, stop_event, auth)
+                    try:
+                        saved = await record_streams(stream, stop_event, auth, saving)
+                    finally:
+                        await asyncio.gather(*saving)
                     shared.warn_streak(streaks, f"join {stream['accountId']}")
                     if saved:
                         saved = await to_mp4(stream, saved)
