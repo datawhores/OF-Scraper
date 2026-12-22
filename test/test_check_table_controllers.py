@@ -285,6 +285,83 @@ def store(monkeypatch):
     return saved
 
 
+@pytest.fixture
+def profile_cache(monkeypatch, tmp_path_factory):
+    from ofscraper.managers.profile import ProfileManager
+    from ofscraper.utils import settings
+    from ofscraper.utils.args import globals as args_globals
+    from ofscraper.utils.cache import cache
+    from ofscraper.utils.config import config
+    from ofscraper.utils.config import file as config_file
+
+    tmp_path = tmp_path_factory.mktemp("columns")
+    monkeypatch.setattr(
+        config_file.common_paths, "get_config_path", lambda: tmp_path / "config.json"
+    )
+    config_file.make_config()
+    monkeypatch.setattr(config, "config", None)
+    monkeypatch.setattr(cache, "cache", None)
+    monkeypatch.setattr(cache, "_cache_settings", None)
+    monkeypatch.setattr(settings, "settings", {})
+    args = settings.get_args(copy=True)
+    args.profile = None
+    monkeypatch.setattr(args_globals, "args", args)
+    yield ProfileManager(), cache
+    cache.close()
+
+
+def test_profile_change_rebinds_column_preferences(profile_cache):
+    profile, cache = profile_cache
+    profile.switch_profile("first_profile")
+    first = cache.common_paths.getcachepath()
+    columns.ColumnPrefs().apply(["username"], [], save=True)
+    profile.switch_profile("second_profile")
+    assert cache.common_paths.getcachepath() != first
+    second = columns.ColumnPrefs()
+    second.load()
+    assert second.media == columns.ColumnPrefs().media
+
+
+def test_rename_default_profile_keeps_its_cache(profile_cache):
+    profile, cache = profile_cache
+    first = cache.common_paths.getcachepath()
+    cache.set("saved", "before")
+    profile.rename_profile(profile.active_profile, "renamed_profile")
+
+    assert cache.common_paths.getcachepath() != first
+    assert cache.get("saved") == "before"
+    cache.set("saved", "after")
+    assert cache.get("saved") == "after"
+    assert not first.exists()
+
+
+def test_delete_profile_closes_previous_cache_before_removal(profile_cache, monkeypatch):
+    import shutil
+    from unittest.mock import Mock
+
+    profile, cache = profile_cache
+    profile.switch_profile("first_profile")
+    folder = cache.common_paths.getcachepath().parent
+    cache.set("saved", "first", auto_close=False)
+    close = Mock(wraps=cache.cache.close)
+    monkeypatch.setattr(cache.cache, "close", close)
+    profile.switch_profile("second_profile")
+
+    # Windows cannot remove cache.db while the previous profile holds it open.
+    remove = shutil.rmtree
+
+    def remove_after_close(path):
+        assert path == folder
+        close.assert_called_once()
+        assert cache.cache is None
+        remove(path)
+
+    monkeypatch.setattr(shutil, "rmtree", remove_after_close)
+    profile.delete_profile("first_profile")
+    assert not folder.exists()
+    assert cache.get("saved") is None
+
+
 def test_load_with_nothing_saved_hides_the_extra_columns(store):
     prefs = columns.ColumnPrefs()
     prefs.load()
