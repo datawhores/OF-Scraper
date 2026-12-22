@@ -412,6 +412,15 @@ def test_account_id_alone_is_looked_up_by_id(monkeypatch):
     assert [q["ids"] for q in c.calls("account") if "ids" in q] == [SOME_ID]
 
 
+def test_fifty_accounts_are_looked_up_in_one_request():
+    # five at a time, the third request in a row was refused with HTTP 429
+    accounts = [{"id": str(10**17 + n), "username": f"creator{n}"} for n in range(51)]
+    c = FakeSession(_account_route(accounts))
+    found = asyncio.run(api.accounts_by_id(c, [a["id"] for a in accounts]))
+    assert found == accounts
+    assert [len(q["ids"].split(",")) for q in c.calls("account")] == [50, 1]
+
+
 def test_names_and_ids_are_looked_up_and_merged(monkeypatch):
     c = FakeSession(_account_route(ACCOUNTS))
     monkeypatch.setattr(scrape, "_session", lambda _c: _ctx(c))
@@ -453,7 +462,7 @@ def test_followed_accounts_are_paged_then_resolved(fansly, monkeypatch):
     models = asyncio.run(scrape.get_models())
     assert [m["id"] for m in models] == [int(s["accountId"]) for s in stubs]
     assert [q["offset"] for q in c.calls("account/100000000000000147/following")] == ["0", "5"]
-    assert [len(q["ids"].split(",")) for q in c.calls("account")] == [5, 2]
+    assert [len(q["ids"].split(",")) for q in c.calls("account")] == [7]
 
 
 def test_account_media_is_fetched_100_at_a_time():

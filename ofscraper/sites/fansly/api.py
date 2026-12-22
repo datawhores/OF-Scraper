@@ -16,7 +16,8 @@ log = logging.getLogger("shared")
 
 # the API host has four addresses: the first ask, then one per address
 ADDRESS_ASKS = 5
-ACCOUNT_IDS_BATCH = 5
+# more ids in one request, since several requests in a row are refused with HTTP 429
+ACCOUNT_IDS_BATCH = 50
 # one account/media call answers at most 100 ids and says nothing about the rest
 ACCOUNT_MEDIA_BATCH = 100
 # seconds the links in the list of every purchase are used
