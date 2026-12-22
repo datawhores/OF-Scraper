@@ -29,12 +29,21 @@ def matches_account(name, account_id, keys) -> bool:
     )
 
 
+def model_keys(model) -> set:
+    """A model's username, account id and the names it was looked up as
+    (a creator's old names), as comparison keys."""
+    keys = username_keys(model.model.get("looked_up_as"))
+    if model.name:
+        keys.add(username_key(model.name))
+    if model.id is not None:
+        keys.add(str(model.id))
+    return keys
+
+
 def model_matches(model, keys) -> bool:
     """True if a model's username, account id, or a name it was looked up
-    as (a creator's old name) is one of ``keys``."""
-    return matches_account(model.name, model.id, keys) or not keys.isdisjoint(
-        username_keys(model.model.get("looked_up_as"))
-    )
+    as is one of ``keys``."""
+    return not keys.isdisjoint(model_keys(model))
 
 
 def select_models(models, names):
@@ -46,8 +55,6 @@ def select_models(models, names):
     selected = [m for m in models if model_matches(m, keys)]
     found = set()
     for m in selected:
-        found.add(username_key(m.name))
-        found.add(str(m.id))
-        found |= username_keys(m.model.get("looked_up_as"))
+        found |= model_keys(m)
     unmatched = [x for x in (names or []) if x and username_key(x) not in found]
     return selected, unmatched
