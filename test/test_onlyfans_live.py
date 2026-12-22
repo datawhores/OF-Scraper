@@ -233,6 +233,7 @@ def test_a_recording_is_converted_and_uses_the_sessions_proxy(monkeypatch, onlyf
 
     onlyfans_settings(live=True)
     install_session(monkeypatch, sessionManager(proxy="http://proxy.invalid:8080"))
+    monkeypatch.setattr(live, "active_stream", lambda c, username: asyncio.sleep(0, {}))
 
     async def online(c, checks=None):
         return [{"accountId": 1, "username": "creator_a"}]
@@ -299,6 +300,57 @@ def test_a_stream_that_cant_be_joined_warns_once_and_is_tried_again(monkeypatch,
     assert caplog.text.count("creator_a: couldn't join the livestream: no edge") == 1
 
 
+def restarting_stream(monkeypatch, second):
+    """creator_a's stream 11 ends and 12 starts while it's recorded: the
+    recorder's connection drops then. ``second`` is what recording 12 does.
+    Returns the files that were recorded into and the ones converted."""
+    now = {"id": 11}
+    client = Client(Response(200, {"isActive": True, "id": 11}))
+    client.response.json_ = lambda: asyncio.sleep(0, dict(now, isActive=True))
+    install_session(monkeypatch, client)
+    outs, converted = [], []
+
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}]
+
+    async def capture(c, out, same_stream, **kwargs):
+        outs.append(out)
+        if len(outs) > 1:
+            return await second(out, same_stream)
+        await asyncio.sleep(0)
+        assert await same_stream()
+        now["id"] = 12
+        assert not await same_stream()
+        return [out]
+
+    paths = iter(["one.mkv", "two.mkv", "three.mkv"])
+    monkeypatch.setattr(live, "recording_path", lambda folder, *a, **k: live.pathlib.Path(folder) / next(paths))
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live_agora, "capture", capture)
+    monkeypatch.setattr(live_agora, "to_mp4", lambda ffmpeg, path: converted.append(path.name))
+    asyncio.run(live.run(False, asyncio.Event()))
+    return [p.name for p in outs], converted
+
+
+def test_a_stream_started_right_after_another_gets_its_own_file(monkeypatch, onlyfans_settings):
+    onlyfans_settings(live=True)
+
+    async def second(out, same_stream):
+        assert await same_stream()
+        return [out]
+
+    assert restarting_stream(monkeypatch, second) == (["one.mkv", "two.mkv"],) * 2
+
+
+def test_the_first_recording_is_kept_when_the_next_stream_cant_be_joined(monkeypatch, onlyfans_settings):
+    onlyfans_settings(live=True)
+
+    async def second(out, same_stream):
+        raise live_agora.NotJoined("refused")
+
+    assert restarting_stream(monkeypatch, second) == (["one.mkv", "two.mkv"], ["one.mkv"])
+
+
 @pytest.mark.parametrize("answer, reason", [
     ({"isActive": True, "price": 10, "isOpened": False}, "this stream costs $10 to join"),
     ({"isActive": True, "price": 7.5, "isOpened": False}, "this stream costs $7.50 to join"),
@@ -324,7 +376,7 @@ def test_a_stream_that_isnt_paid_for_says_what_it_costs(monkeypatch, onlyfans_se
     with caplog.at_level("WARNING", logger="shared"):
         asyncio.run(live.run(False, asyncio.Event()))
     assert f"creator_a: couldn't join the livestream: {reason}" in caplog.text
-    assert len(client.urls) == 1
+    assert len(set(client.urls)) == 1
 
 
 # ------------------------------------------------------------------ search, caching & logging
@@ -1532,6 +1584,28 @@ def test_without_a_name_looked_up_the_backoff_rows_are_cleared(monkeypatch, only
 
     assert backoffs[-1]["lookup_backoffs"] == []
     assert backoffs[-1]["cleared_lookups"] == ["ghost"]
+
+
+@pytest.mark.parametrize("watch, started", [(True, True), (False, False)])
+def test_mark_read_runs_only_while_watching_and_stops_with_it(monkeypatch, onlyfans_settings, watch, started):
+    onlyfans_settings(live=not watch, live_watch=watch, mark_read=["creator_a"])
+    install_session(monkeypatch, Client(Response(200, {})))
+    seen = []
+
+    async def fake(c, names, user_agent=None, proxy=None):
+        seen.append((names, user_agent))
+        try:
+            await asyncio.sleep(60)
+        finally:
+            seen.append("stopped")
+
+    async def watching(self, stop=None):
+        await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(live.mark_read, "run", fake)
+    monkeypatch.setattr(shared.LiveWatcher, "run", watching)
+    asyncio.run(live.run(watch))
+    assert seen == ([(["creator_a"], "UA/1"), "stopped"] if started else [])
 
 
 def test_live_exclusions_need_every_list_and_compare_ids_as_text(monkeypatch, onlyfans_settings):

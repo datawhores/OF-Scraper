@@ -573,7 +573,60 @@ def test_joining_that_keeps_failing_gives_up_when_nothing_was_recorded(monkeypat
     assert len(calls) == live_agora.MAX_FAILURES
 
 
-def test_a_recording_rejoins_and_ends_when_the_stream_does(monkeypatch, tmp_path):
+@pytest.fixture
+def quick_waits(monkeypatch):
+    """Time that passes only while capture waits; gives how long each wait was."""
+    waits = []
+    clock = [0.0]
+
+    async def wait_for(awaitable, timeout):
+        awaitable.close()
+        waits.append(timeout)
+        clock[0] += timeout
+        raise asyncio.TimeoutError
+
+    monkeypatch.setattr(live_agora.asyncio, "wait_for", wait_for)
+    monkeypatch.setattr(live_agora, "time", SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0]))
+    return waits
+
+
+def record_pictures(joined):
+    async def session(http, cred, writer, user_agent, stop, proxy):
+        joined.append(cred)
+        for frame in encoded_frames("VP8", 3):
+            writer.add("video", frame)
+        return True
+
+    return session
+
+
+@pytest.mark.parametrize("answer", [Response(404), Response(502)])
+def test_a_stream_that_breaks_off_for_a_moment_is_recorded_on(monkeypatch, tmp_path, quick_waits, answer):
+    joined = []
+    monkeypatch.setattr(live_agora, "run_session", record_pictures(joined))
+    live, gone = Response(200, CRED_PAYLOAD), Response(404)
+    saved = asyncio.run(live_agora.capture(Client(live, *[answer] * 8, live, gone), username="creator_a", user_id=1,
+                                           out=tmp_path / "live.mkv", stop=asyncio.Event()))
+    assert len(joined) == 2
+    assert saved == [tmp_path / "live.mkv"]
+    # and the wait starts over the next time it breaks off
+    assert sum(quick_waits[8:]) == live_agora.RETURN_SECONDS
+
+
+def test_stopping_is_heard_while_waiting_for_the_stream(monkeypatch, tmp_path):
+    monkeypatch.setattr(live_agora, "run_session", record_pictures([]))
+
+    async def run():
+        stop = asyncio.Event()
+        asyncio.get_running_loop().call_later(0.2, stop.set)
+        client = Client(Response(200, CRED_PAYLOAD), Response(404))
+        return await asyncio.wait_for(live_agora.capture(
+            client, username="creator_a", user_id=1, out=tmp_path / "live.mkv", stop=stop), 5)
+
+    assert asyncio.run(run()) == [tmp_path / "live.mkv"]
+
+
+def test_a_recording_rejoins_and_ends_when_the_stream_does(monkeypatch, tmp_path, quick_waits):
     sessions = []
 
     async def session(http, cred, writer, user_agent, stop, proxy):
@@ -589,6 +642,27 @@ def test_a_recording_rejoins_and_ends_when_the_stream_does(monkeypatch, tmp_path
     assert sessions == [CRED, CRED]
     assert saved == [tmp_path / "live.mkv"]
     assert client.urls[0] == live_agora.join_url(1)
+
+
+@pytest.mark.parametrize("same, sessions", [(True, 2), (False, 1)])
+def test_a_dropped_recording_only_rejoins_the_same_stream(monkeypatch, tmp_path, quick_waits, same, sessions):
+    joined = []
+
+    async def session(http, cred, writer, user_agent, stop, proxy):
+        joined.append(cred)
+        for frame in encoded_frames("VP8", 3):
+            writer.add("video", frame)
+        return True
+
+    async def same_stream():
+        return same
+
+    monkeypatch.setattr(live_agora, "run_session", session)
+    client = Client(Response(200, CRED_PAYLOAD), Response(200, CRED_PAYLOAD), Response(404))
+    saved = asyncio.run(live_agora.capture(client, username="creator_a", user_id=1, out=tmp_path / "live.mkv",
+                                           stop=asyncio.Event(), same_stream=same_stream))
+    assert len(joined) == sessions
+    assert saved == [tmp_path / "live.mkv"]
 
 
 # ------------------------------------------------------------------ end to end

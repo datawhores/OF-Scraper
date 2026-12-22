@@ -76,6 +76,10 @@ FAST_START_PACE = 1.1
 FAST_START_LIMIT_MS = 15_000
 MAX_FAILURES = 5
 MAX_SESSIONS_WITHOUT_MEDIA = 3
+# OnlyFans calls a stream over while its creator is briefly gone, so a recording
+# waits this long for it to come back, asking this often
+RETURN_SECONDS = 180
+RETURN_CHECK_SECONDS = 10
 
 FALLBACK_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -1034,13 +1038,19 @@ async def fetch_credentials(c, user_id) -> Credentials | None:
 
 
 async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio.Event,
-                  user_agent=None, proxy=None, account_id=None):
+                  user_agent=None, proxy=None, account_id=None, same_stream=None):
     """Record ``username``'s livestream until it ends or ``stop`` is set.
 
     Returns the saved files (more than one when the video had to start a new
     part), or None when the creator wasn't live. Raises ``NotJoined`` when
     nothing could be recorded this way, and ``OSError`` when nothing could be
-    saved. When saving fails later on, the recording stops with what it has."""
+    saved. When saving fails later on, the recording stops with what it has.
+
+    A recording that has begun waits ``RETURN_SECONDS`` for a stream that broke
+    off, or couldn't be joined again, before it ends.
+
+    ``same_stream`` is asked before rejoining: the recording ends when it says
+    the creator's stream is another one by now."""
     import aiohttp
 
     def opened(path, part):
@@ -1054,13 +1064,37 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
     out.parent.mkdir(parents=True, exist_ok=True)
     writer = MkvWriter(out, on_open=opened)
     failures = without_media = 0
+    away_since = None
     user_agent = user_agent or FALLBACK_USER_AGENT
+
+    def may_return() -> bool:
+        """Whether a recording that lost its stream should wait for it a little longer."""
+        nonlocal away_since
+        if not writer.started:
+            return False
+        if away_since is None:
+            away_since = time.monotonic()
+            log.info(f"{username}: the livestream broke off, waiting up to "
+                     f"{RETURN_SECONDS // 60} minutes for it to come back")
+        return time.monotonic() - away_since < RETURN_SECONDS
+
+    async def pause(seconds):
+        try:
+            await asyncio.wait_for(stop.wait(), seconds)
+        except asyncio.TimeoutError:
+            pass
+
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
             while not stop.is_set() and not writer.problem:
                 try:
                     cred = await fetch_credentials(c, user_id)
                     if cred is None:
+                        if not may_return():
+                            break
+                        await pause(RETURN_CHECK_SECONDS)
+                        continue
+                    if writer.started and same_stream and not await same_stream():
                         break
                     got = await run_session(http, cred, writer, user_agent, stop, proxy)
                 except NotJoined:
@@ -1073,16 +1107,15 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                         raise NotJoined("OnlyFans refused (HTTP 403)") from e
                     failures += 1
                     log.debug(f"{username}: livestream connection failed ({failures}/{MAX_FAILURES}): {e}")
-                    if failures >= MAX_FAILURES:
+                    if failures >= MAX_FAILURES and not may_return():
                         if not writer.started:
                             raise NotJoined(str(e)) from e
                         break
-                    try:
-                        await asyncio.wait_for(stop.wait(), 2 * failures)
-                    except asyncio.TimeoutError:
-                        pass
+                    await pause(min(2 * failures, RETURN_CHECK_SECONDS))
                     continue
                 failures = 0
+                if got:
+                    away_since = None
                 without_media = 0 if got else without_media + 1
                 if without_media >= MAX_SESSIONS_WITHOUT_MEDIA:
                     if not writer.started:

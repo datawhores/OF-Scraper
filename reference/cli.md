@@ -37,7 +37,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 
 | Command | Summary |
 |---|---|
-| [Main program (no command)](#main-program-no-command) (115 options) | OF-Scraper Options |
+| [Main program (no command)](#main-program-no-command) (116 options) | OF-Scraper Options |
 | [`manual`](#manual) (55 options) | Manually download media by providing a list of URLs or IDs |
 | [`msg_check`](#msg_check) (54 options) | Produces a media table from messages with filterable entries and quick downloads |
 | [`story_check`](#story_check) (52 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
@@ -45,7 +45,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | [`post_check`](#post_check) (56 options) | Produces a media table from posts with filterable entries and quick downloads |
 | [`metadata`](#metadata) (88 options) | Modify metadata or db files |
 | [`db`](#db) (62 options) | Print information from the database |
-| [`live_tui`](#live_tui) (56 options) | Interactive TUI dashboard for monitoring and recording livestreams |
+| [`live_tui`](#live_tui) (57 options) | Interactive TUI dashboard for monitoring and recording livestreams |
 | [`creator_names`](#creator_names-separate-entry-point) (argparse) | List and record the usernames each creator account has had. |
 | [`doctor`](#doctor-separate-entry-point) (argparse) | Check the setup without running a scrape. |
 | [`health`](#health-separate-entry-point) (argparse) | Check whether an unattended daemon is healthy from its status file. |
@@ -64,7 +64,7 @@ Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.
 
 ### Main program (no command)
 
-**Options:** 115 · **`--help` summary:** OF-Scraper Options
+**Options:** 116 · **`--help` summary:** OF-Scraper Options
 
 Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Then `Manager.pick()` calls `commands/scraper/scraper.main()`, which cleans temp files and the database and checks the CDM. After that, the run goes one of these ways:
 
@@ -125,7 +125,7 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `live_tui`
 
-**Options:** 56 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
+**Options:** 57 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
 
 `ofscraper live_tui`, with livestream options (`--once`/`--live`, `--live-interval`, `--live-jitter`, `--live-max`, `--live-chat`, `--refresh-users`) and the usual user selection and filter options. Opens an interactive Textual dashboard to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass `--once` / `--live` for a single check. Cannot be combined with `--no-live` / `--no-rich`.
 
@@ -946,6 +946,16 @@ Most livestreams recorded at the same time (default 2)
 Fansly only: also save livestream chat to a .jsonl file (read-only; off by default)
 
 **Dest:** `live_chat` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
+
+#### `--mark-read`
+
+**Type:** text; repeatable · **Default:** none · **Commands:** main program, `live_tui`
+
+OnlyFans only, with --live-watch: mark these creators' chats as read as their messages arrive, paid messages and tips included. Comma- or space-separated usernames; other chats aren't touched
+
+Runs beside the livestream checks and stops with them. OnlyFans' own socket reports each new message, so chats aren't polled; the named chats are also checked at the start and once an hour. A creator who can't be found is named in the log and skipped. Muted chats stay muted. Has no effect on Fansly.
+
+**Dest:** `mark_read` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
 
 #### `--refresh-users`
 

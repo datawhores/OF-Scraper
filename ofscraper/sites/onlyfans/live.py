@@ -36,7 +36,7 @@ import ofscraper.utils.events as events
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
-from ofscraper.sites.onlyfans import live_agora
+from ofscraper.sites.onlyfans import live_agora, mark_read
 from ofscraper.utils import username_match
 from ofscraper.utils.live import runtime as shared
 
@@ -121,19 +121,45 @@ async def still_live(c, username):
         return None
 
 
+async def active_stream(c, username) -> dict:
+    """The creator's current stream as OnlyFans describes it; empty when it doesn't."""
+    try:
+        async with c.requests_async(url=_stream_active_url(username)) as r:
+            data = await r.json_() if 200 <= r.status < 300 else None
+            return data if isinstance(data, dict) else {}
+    except Exception as e:
+        log.debug(f"{username}: couldn't read the stream's details: {e}")
+        return {}
+
+
 async def _price_to_join(c, username) -> str | None:
     """What a stream that isn't paid for costs, from the site; None when that
     isn't why it can't be joined, or the site doesn't say."""
-    try:
-        async with c.requests_async(url=_stream_active_url(username)) as r:
-            data = await r.json_()
-            # not canJoin: that one is about streaming together with the creator
-            if data.get("isOpened") is not False or not float(data.get("price") or 0) > 0:
-                return None
-            return f"{float(data['price']):.2f}".removesuffix(".00")
-    except Exception as e:
-        log.debug(f"{username}: couldn't check the stream's price: {e}")
+    data = await active_stream(c, username)
+    # not canJoin: that one is about streaming together with the creator
+    if data.get("isOpened") is not False or not float(data.get("price") or 0) > 0:
         return None
+    return f"{float(data['price']):.2f}".removesuffix(".00")
+
+
+class _Recorded:
+    """The stream being recorded, told from one the creator starts after it."""
+
+    def __init__(self, c, username):
+        self._session, self._username = c, username
+        self.next_started = False
+        # alongside joining, which it mustn't hold up
+        self._asked = asyncio.ensure_future(active_stream(c, username))
+
+    async def details(self) -> dict:
+        return await self._asked
+
+    async def same(self) -> bool:
+        """False once another stream is on. Without an answer it's taken for the same."""
+        before = (await self.details()).get("id")
+        now = (await active_stream(self._session, self._username)).get("id")
+        self.next_started = None not in (before, now) and before != now
+        return not self.next_started
 
 
 async def _list_members(names, *, require_all=False) -> list:
@@ -619,7 +645,26 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     **kwargs,
                 )
 
-            async def record_stream(stream: dict, stop_event: asyncio.Event, auth: dict):
+            async def record_streams(stream: dict, stop_event: asyncio.Event, auth: dict) -> list:
+                """Record what's on, and the streams the creator starts right after it, each in its own file."""
+                saved = []
+                while True:
+                    recorded = _Recorded(checks, stream["username"])
+                    try:
+                        saved += await record_stream(stream, stop_event, auth, recorded.same) or []
+                    except Exception as e:
+                        if not saved:
+                            raise
+                        # the next check tries again, and says why when it still can't
+                        log.debug(f"{stream['username']}: couldn't record the next livestream: {e}")
+                        return saved
+                    finally:
+                        await recorded.details()
+                    if not recorded.next_started or stop_event.is_set():
+                        return saved
+                    log.info(f"{stream['username']}: a new livestream started, recording it to its own file")
+
+            async def record_stream(stream: dict, stop_event: asyncio.Event, auth: dict, same_stream):
                 username = stream["username"]
                 out = recording_path(save_location, username, model_id=stream["accountId"])
                 emit(stream, "joining", part_path=out, part_num=1, reason="Joining the stream...")
@@ -633,6 +678,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     user_agent=auth.get("user_agent"),
                     proxy=_session_proxy(c),
                     account_id=str(stream["accountId"]),
+                    same_stream=same_stream,
                 )
 
             async def to_mp4(stream: dict, saved: list) -> list:
@@ -651,7 +697,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 username = stream["username"]
                 auth = auth_file.read_auth()
                 try:
-                    saved = await record_stream(stream, stop_event, auth)
+                    saved = await record_streams(stream, stop_event, auth)
                     shared.warn_streak(streaks, f"join {stream['accountId']}")
                     if saved:
                         saved = await to_mp4(stream, saved)
@@ -701,7 +747,19 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 excluded_usernames=opts["excluded"],
             )
             watcher_token = _WATCHER.set(watcher)
-            await watcher.run(stop)
+            reading = None
+            if watch and opts["mark_read"]:
+                import ofscraper.utils.auth.file as auth_file
+
+                reading = asyncio.create_task(
+                    mark_read.run(c, opts["mark_read"], auth_file.read_auth().get("user_agent"), _session_proxy(c))
+                )
+            try:
+                await watcher.run(stop)
+            finally:
+                if reading:
+                    reading.cancel()
+                    await asyncio.gather(reading, return_exceptions=True)
     finally:
         if watcher_token is not None:
             _WATCHER.reset(watcher_token)

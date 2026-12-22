@@ -39,6 +39,11 @@ def check_dry_run(params, subcommand=None):
         )
 
 
+def check_mark_read(params):
+    if params.get("mark_read") and not params.get("live_watch"):
+        raise UsageError("--mark-read needs --live-watch")
+
+
 def main_program_args(func):
     @common_args
     @post_filter_options
@@ -52,6 +57,8 @@ def main_program_args(func):
     @click.pass_context
     def wrapper(ctx, *args, **kwargs):
         check_dry_run(ctx.params, ctx.invoked_subcommand)
+        if not ctx.invoked_subcommand:
+            check_mark_read(ctx.params)
         return func(ctx, *args, **kwargs)
 
     return wrapper
