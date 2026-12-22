@@ -1110,6 +1110,22 @@ def test_long_and_fractional_lengths_pass_a_length_filter(table_env):
     _drive(media_rows, steps, post_rows=[], size=(250, 60))
 
 
+def test_sent_cart_keeps_options_until_idle(table_env, monkeypatch):
+    import ofscraper.commands.check as check
+
+    async def steps(app, pilot):
+        pending = True
+        monkeypatch.setattr(check, "downloads_pending", lambda: pending)
+        app.add_to_row_queue()
+        assert app.query_one("#cart_text_only_toggle").disabled
+        assert app.query_one("#download_size_max").disabled
+        pending = False
+        await pilot.pause(0.6)
+        assert not app.query_one("#cart_text_only_toggle").disabled
+
+    _drive([_row(1, download_cart="[added]")], steps)
+
+
 def test_fractional_lengths_above_maximum_are_excluded(table_env):
     rows = [
         _row(1, length="0:01:30"),

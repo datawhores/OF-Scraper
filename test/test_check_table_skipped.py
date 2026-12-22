@@ -72,6 +72,7 @@ class _FakeApp:
         table_app.InputApp.action_select_unique_all_filtered
     )
     on_data_table_cell_selected = table_app.InputApp.on_data_table_cell_selected
+    is_running = False
     add_to_row_queue = table_app.InputApp.add_to_row_queue
     _per_page = table_app.InputApp._per_page
     _active_page = table_app.InputApp._active_page
