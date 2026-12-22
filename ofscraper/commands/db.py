@@ -22,7 +22,6 @@ from ofscraper.db.operations_.media import (
     get_archived_media,
     get_highlights_media,
     get_messages_media,
-    get_permanent_skip_media_ids,
     get_pinned_media,
     get_stories_media,
     get_streams_media,
@@ -240,10 +239,8 @@ class DBManager:
             medias = [media for media in medias if media["media_id"] in args.media_id]
         # only the permanent skips are un-marked (#354)
         if unmarking():
-            skipped = get_permanent_skip_media_ids(
-                model_id=self.model_id, username=self.username, read_only=True
-            )
-            medias = [media for media in medias if media["media_id"] in skipped]
+            # A different post may have skipped the same media.
+            medias = [media for media in medias if media.get("skip_permanent")]
         self.media = medias
 
     @run_async
