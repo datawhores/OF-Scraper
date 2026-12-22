@@ -307,6 +307,34 @@ def test_an_interrupted_apply_changes_nothing(library, tmp_path, monkeypatch):
     assert snapshot(tmp_path) == before
 
 
+@pytest.mark.parametrize("rollback_fails", [False, True])
+def test_stop_just_after_quarantine_preserves_file_or_undo(tmp_path, monkeypatch, rollback_fails):
+    db, lib = make_library(tmp_path, [(1, 100, "empty.jpg", 3, b"", "Timeline", {})])
+    real = os.rename
+
+    def interrupt_after_move(old, new):
+        if str(new).endswith(".bad"):
+            real(old, new)
+            raise KeyboardInterrupt
+        if rollback_fails:
+            raise OSError("in use")
+        real(old, new)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(verify.os, "rename", interrupt_after_move)
+        with pytest.raises(KeyboardInterrupt):
+            verify.verify([db], apply=True)
+    assert by_media_id(db) == {1: 1}
+    undo = list(db.parent.glob("*.verify-undo-*.json"))
+    if rollback_fails:
+        record, = undo
+        verify.undo(record, apply=True)
+    else:
+        assert not undo
+    assert (lib / "empty.jpg").is_file()
+    assert not (lib / "empty.jpg.bad").exists()
+
+
 def test_an_undo_file_left_by_a_stopped_apply_restores_the_start(library, tmp_path):
     """Stopped after the renames and the row changes were sent, before the
     commit was known: what the undo file names is put back."""
