@@ -28,14 +28,6 @@ from ofscraper.db.difference import get_group_difference
 log = logging.getLogger("shared")
 
 
-def restore_backup_transition(backup, model_id, username, db_path=None, **kwargs):
-    database = db_path or placeholder.databasePlaceholder().databasePathHelper(
-        model_id, username
-    )
-    _copy_database(backup, database)
-    log.debug(f"restored {database} from {backup}")
-
-
 def create_backup_transition(model_id=None, username=None, db_path=None, **kwargs):
 
     if (

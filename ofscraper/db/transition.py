@@ -17,7 +17,6 @@ import ofscraper.classes.placeholder as placeholder
 from ofscraper.db.backup import (
     create_backup_transition,
     media_labelled_in_backups,
-    restore_backup_transition,
 )
 from ofscraper.db.difference import get_group_difference
 from ofscraper.db.operations_.labels import add_column_labels_ID, rebuild_labels_table
@@ -65,6 +64,7 @@ from ofscraper.db.operations_.stories import (
     add_column_stories_ID,
     rebuild_stories_table,
 )
+from ofscraper.db.operations_.wrapper import atomic_upgrade
 from ofscraper.utils.context.run_async import run
 
 log = logging.getLogger("shared")
@@ -97,11 +97,12 @@ async def modify_tables(
         backup_labels = size_skip_labels_in_backups(
             model_id=model_id, username=username, db_path=db_path
         )
-    # a database created just now has no older layout worth backing up
-    backup = (
-        None if new_db else create_backup_transition(model_id, username, db_path=db_path)
-    )
-    try:
+    if not get_group_difference(model_id=model_id, username=username, db_path=db_path):
+        return
+    if not new_db:
+        create_backup_transition(model_id, username, db_path=db_path)
+
+    async def steps():
         await add_column_tables(model_id=model_id, username=username, db_path=db_path)
         await modify_tables_constraints_and_columns(
             model_id=model_id, username=username, db_path=db_path
@@ -112,10 +113,10 @@ async def modify_tables(
             db_path=db_path,
             backup_labels=backup_labels,
         )
-    except Exception as E:
-        if backup:
-            restore_backup_transition(backup, model_id, username, db_path=db_path)
-        raise E
+
+    # A failed upgrade rolls back. Restoring an older file would overwrite
+    # any changes committed by another writer since the backup.
+    await atomic_upgrade(steps, model_id, username, db_path)
 
 
 async def add_column_tables(model_id=None, username=None, db_path=None, **kwargs):

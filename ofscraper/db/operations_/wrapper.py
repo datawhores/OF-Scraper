@@ -2,9 +2,11 @@ import asyncio
 import logging
 import pathlib
 import sqlite3
+import threading
 import urllib.parse
 from collections import abc
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 
 import tenacity
 
@@ -13,8 +15,20 @@ import ofscraper.utils.of_env.of_env as of_env
 
 log = logging.getLogger("shared")
 
+class _DatabasePool(ThreadPoolExecutor):
+    """One worker, so work it sends to itself waits forever: refuse that."""
+
+    def submit(self, fn, /, *args, **kwargs):
+        if threading.current_thread() in self._threads:
+            raise RuntimeError(
+                "Work sent to the database worker from the database worker "
+                "would wait forever"
+            )
+        return super().submit(fn, *args, **kwargs)
+
+
 # Shared pool with 1 worker to serialize DB writes and prevent "database is locked" errors
-_DB_POOL = ThreadPoolExecutor(max_workers=1)
+_DB_POOL = _DatabasePool(max_workers=1)
 
 
 class DatabaseMissing(FileNotFoundError):
@@ -350,9 +364,56 @@ def _refuse_conn(func, kwargs):
         )
 
 
+class _Upgrade:
+    """Give each migration step the same SQLite transaction.
+
+    Many of these operations also run independently and commit their own
+    work. During an upgrade only the outer transaction may commit.
+    """
+
+    def __init__(self, conn, path):
+        self.conn = conn
+        self.path = path
+        self.rolled_back = False
+
+    def _check(self):
+        if self.rolled_back:
+            raise RuntimeError("The upgrade was rolled back by one of its steps")
+
+    def __getattr__(self, name):
+        # execute, executemany and the rest act on the shared transaction
+        self._check()
+        return getattr(self.conn, name)
+
+    def cursor(self):
+        self._check()
+        return self.conn.cursor()
+
+    def rollback(self):
+        # Undoes every step so far, so the later ones can't go on as if
+        # they were still part of it.
+        self.rolled_back = True
+        self.conn.rollback()
+
+    def commit(self):
+        pass
+
+
+_upgrade = ContextVar("sqlite_upgrade", default=None)
+
+
+def _active_upgrade(kwargs):
+    active = _upgrade.get()
+    if active is not None and _database_path(kwargs, False) != active.path:
+        raise RuntimeError("An upgrade cannot change databases mid-transaction")
+    return active
+
+
 def operation_wrapper_async(func: abc.Callable):
     async def inner(*args, **kwargs):
         _refuse_conn(func, kwargs)
+        if (active := _active_upgrade(kwargs)) is not None:
+            return func(*args, **kwargs, conn=active)
         loop = asyncio.get_event_loop()
         db_timeout = of_env.getattr("DATABASE_TIMEOUT")
         read_only = kwargs.get("read_only", False)
@@ -379,6 +440,8 @@ def operation_wrapper_async(func: abc.Callable):
 def operation_wrapper(func: abc.Callable):
     def inner(*args, **kwargs):
         _refuse_conn(func, kwargs)
+        if (active := _active_upgrade(kwargs)) is not None:
+            return func(*args, **kwargs, conn=active)
 
         @_retry
         def _db_work():
@@ -394,3 +457,26 @@ def operation_wrapper(func: abc.Callable):
         return _db_work()
 
     return inner
+
+
+@operation_wrapper_async
+def _upgrade_on_worker(steps, conn=None, **kwargs):
+    # Already on the database worker. Nested operations run here too, so
+    # another queued writer cannot get between the read and the table swap.
+    upgrade = _Upgrade(conn, _database_path(kwargs, False))
+    token = _upgrade.set(upgrade)
+    try:
+        with conn:
+            asyncio.run(steps())
+            upgrade._check()
+    finally:
+        _upgrade.reset(token)
+
+
+async def atomic_upgrade(steps, model_id, username, db_path):
+    """Run all schema and flag changes in one BEGIN IMMEDIATE transaction."""
+    path = _database_path(dict(model_id=model_id, username=username, db_path=db_path), False)
+    if _active_upgrade({"db_path": path}) is not None:
+        await steps()
+    else:
+        await _upgrade_on_worker(steps, db_path=path)

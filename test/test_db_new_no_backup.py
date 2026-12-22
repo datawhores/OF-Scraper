@@ -153,7 +153,7 @@ def test_failed_upgrade_of_a_new_database_keeps_the_original_error(
     assert not (tmp_path / "backup").exists()
 
 
-def test_failed_upgrade_of_an_older_database_restores_the_backup(
+def test_failed_upgrade_of_an_older_database_rolls_back_and_keeps_the_backup(
     tmp_path, failing_upgrade
 ):
     db = tmp_path / "user_data.db"
@@ -185,7 +185,7 @@ def test_existing_database_still_gets_the_periodic_backup(model_db):
     assert backups(model_db) == ["user_data_copy_1.db"]
 
 
-def test_backup_and_restore_include_committed_wal_changes(model_db):
+def test_backups_include_committed_wal_changes(model_db):
     import sqlite3
     from contextlib import closing
 
@@ -203,10 +203,6 @@ def test_backup_and_restore_include_committed_wal_changes(model_db):
             with closing(sqlite3.connect(path)) as reader:
                 assert reader.execute("SELECT n FROM markers").fetchall() == [(1,)]
 
-        writer.execute("INSERT INTO markers VALUES (2)")
-        writer.commit()
-        backup.restore_backup_transition(transition_copy, MODEL_ID, USERNAME)
-        assert writer.execute("SELECT n FROM markers").fetchall() == [(1,)]
 
 
 def test_backup_failure_preserves_previous_copy(model_db):
