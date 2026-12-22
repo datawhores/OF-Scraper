@@ -421,6 +421,13 @@ Defined in `ofscraper/utils/of_env/values/req/api.py`.
 | <a id="reasonable_max_page"></a>`OFSC_REASONABLE_MAX_PAGE`<br>Key: `REASONABLE_MAX_PAGE` | **Default:** `50`. Target maximum number of concurrent pagination tasks for non-message areas. |
 | <a id="min_page_post_count"></a>`OFSC_MIN_PAGE_POST_COUNT`<br>Key: `MIN_PAGE_POST_COUNT` | **Default:** `50`. Minimum number of items per pagination task, to avoid spawning many workers for small accounts. |
 | <a id="reasonable_max_page_messages"></a>`OFSC_REASONABLE_MAX_PAGE_MESSAGES`<br>Key: `REASONABLE_MAX_PAGE_MESSAGES` | **Default:** `80`. Target maximum number of concurrent pagination tasks for messages. |
+| <a id="careful"></a>`OFSC_CAREFUL`<br>Key: `CAREFUL` | **Default:** `False`. Slows the scraper's traffic down: fewer requests at once, a longer gap between them, one page at a time, and at most 2 downloads at once. [Details](#careful-details). |
+
+##### `CAREFUL` details
+
+**Environment variable:** `OFSC_CAREFUL` · **Default:** `False`
+
+Slows the scraper's traffic down: fewer requests at once, a longer gap between them, one page at a time, and at most 2 downloads at once. Whether this makes an account verification prompt less likely isn't known. It changes the defaults of `API_REQ_SEM_MAX` (2), `REASONABLE_MAX_PAGE` and `REASONABLE_MAX_PAGE_MESSAGES` (1), `SESSION_MIN_SLEEP` (3) and `RATE_LIMIT_NUM_TRIES` (3); one you set yourself keeps your value. Scans take noticeably longer.
 
 #### API Request Parameters
 

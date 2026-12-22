@@ -89,6 +89,10 @@ def load_api_limits_config():
         os.getenv("OFSC_REASONABLE_MAX_PAGE_MESSAGES", "80")
     )
 
+    # CAREFUL: Slows the scraper's traffic down: fewer requests at once, a longer gap between them, one page at a time, and at most 2 downloads at once. Whether this makes an account verification prompt less likely isn't known. It changes the defaults of `API_REQ_SEM_MAX` (2), `REASONABLE_MAX_PAGE` and `REASONABLE_MAX_PAGE_MESSAGES` (1), `SESSION_MIN_SLEEP` (3) and `RATE_LIMIT_NUM_TRIES` (3); one you set yourself keeps your value. Scans take noticeably longer.
+    # Default: False
+    config["CAREFUL"] = os.getenv("OFSC_CAREFUL", "False").lower() in ("true", "1")
+
     # --- API Request Parameters ---
     # API_TIMEOUT_PER_TASK: Total timeout, in seconds, for each API session request in main scraper and metadata runs.
     # Default: 500
