@@ -1,7 +1,12 @@
+import errno
 import json
 import logging
+import os
 import pathlib
 import re
+import secrets
+import stat
+import time
 
 from humanfriendly import InvalidSize, parse_size
 
@@ -27,11 +32,7 @@ def make_config(config=False):
         config = json_loads(config)
 
     p = pathlib.Path(common_paths.get_config_path())
-    if not p.parent.is_dir():
-        p.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(p, "w", encoding="utf-8") as f:
-        f.write(json.dumps(config, indent=4))
+    write_config(config)
     # looked up here: console imports settings, which imports this module
     console_.get_shared_console().print(f"config file created at {escape_text(p)}")
 
@@ -106,11 +107,49 @@ def write_config(updated_config):
     if isinstance(updated_config, str):
         updated_config = json_loads(updated_config)
     updated_config = unwrap(updated_config)
-    p = common_paths.get_config_path()
-    if not p.parent.is_dir():
-        p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "w", encoding="utf-8") as f:
-        f.write(json.dumps(updated_config, indent=4))
+    text = json.dumps(updated_config, indent=4)
+    path = pathlib.Path(common_paths.get_config_path()).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the previous config intact until a complete sibling is ready. A new
+    # file gets the usual mode (0666 less the umask), so health checks running
+    # as another user can read it.
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if path.exists():
+            # Replacement only checks the directory's permissions. Require
+            # write access to the old file too, without truncating it.
+            fd = os.open(path, os.O_WRONLY)
+            try:
+                temporary.chmod(stat.S_IMODE(os.fstat(fd).st_mode))
+            finally:
+                os.close(fd)
+        try:
+            _replace(temporary, path)
+        except OSError as error:
+            if error.errno != errno.EBUSY:
+                raise
+            # config.json is a mount point of its own (a container with only
+            # this file mounted), which can be written but not replaced
+            path.write_text(text, encoding="utf-8")
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _replace(source, target):
+    # On Windows a reader can hold the file open for a moment
+    for attempt in range(5):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.01 * (attempt + 1))
 
 
 # where database_url has been written: its older top-level name, then its own
