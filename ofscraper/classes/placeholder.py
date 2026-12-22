@@ -479,19 +479,26 @@ class databasePlaceholder(basePlaceholder):
         log.trace(f"final database path {data_path}")
         return pathlib.Path(data_path)
 
-    def databasePathCopyHelper(self, model_id, model_username):
-        counter = (
-            cache.get(f"{model_username}_{model_id}_dbcounter", default=0) % 5
-        ) + 1
-        cache.set(f"{model_username}_{model_id}_dbcounter", counter)
-
-        return pathlib.Path(
-            re.sub(
-                "user_data.db",
-                f"/backup/user_data_copy_{counter}.db",
-                str(self.databasePathHelper(model_id, model_username)),
-            )
+    @staticmethod
+    def latest_backup(database):
+        """Find the newest periodic copy and its slot when the cache is empty."""
+        folder = database.parent / "backup"
+        copies = (
+            (path.stat().st_mtime, int(path.stem[-1]))
+            for path in folder.glob("user_data_copy_[1-5].db")
+            if path.is_file()
         )
+        return max(copies, default=(0, 0))
+
+    def databasePathCopyHelper(self, model_id, model_username):
+        database = self.databasePathHelper(model_id, model_username)
+        key = f"{model_username}_{model_id}_dbcounter"
+        previous = cache.get(key, default=None)
+        if previous is None:
+            _, previous = self.latest_backup(database)
+        counter = previous % 5 + 1
+        cache.set(key, counter)
+        return database.parent / "backup" / f"user_data_copy_{counter}.db"
 
     @property
     def metadata(self):

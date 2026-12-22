@@ -167,6 +167,44 @@ def test_failed_upgrade_of_an_older_database_restores_the_backup(
     assert not get_schema_changes(db_path=db)
 
 
+def test_periodic_rotation_without_cache(model_db, monkeypatch):
+    import os
+
+    from ofscraper.db.backup import create_backup
+
+    older_layout(model_db)
+    monkeypatch.setattr(cache, "get", lambda key, default=None: default)
+    monkeypatch.setattr(cache, "set", lambda *args: None)
+    create_backup(MODEL_ID, USERNAME, backup="old_schema_db_backup.db")
+
+    for slot in [1, 2, 3, 4, 5, 1]:
+        path = create_backup(MODEL_ID, USERNAME)
+        assert path is not None
+        assert path.name == f"user_data_copy_{slot}.db"
+        assert create_backup(MODEL_ID, USERNAME) is None
+        os.utime(path, (slot, slot))
+
+
+def test_periodic_copy_of_an_old_database_counts_as_new(model_db, monkeypatch):
+    """A copy keeps the time it was made, not the source database's."""
+    import os
+
+    from ofscraper.db.backup import create_backup
+
+    older_layout(model_db)
+    monkeypatch.setattr(cache, "get", lambda key, default=None: default)
+    monkeypatch.setattr(cache, "set", lambda *args: None)
+    create_backup(MODEL_ID, USERNAME, backup="old_schema_db_backup.db")
+    # a creator whose database hasn't changed in a long time
+    os.utime(model_db, (1000, 1000))
+
+    path = create_backup(MODEL_ID, USERNAME)
+    assert path is not None
+    assert path.name == "user_data_copy_1.db"
+    # the copy just made is recent, so no other copy is due
+    assert create_backup(MODEL_ID, USERNAME) is None
+
+
 def test_first_scrape_writes_no_periodic_backup(model_db):
     call(operations.table_init_create, model_id=MODEL_ID, username=USERNAME)
 
