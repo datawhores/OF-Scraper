@@ -133,6 +133,11 @@ class Harness:
 
             return gen
 
+        self.last_message = None
+
+        async def last_message(model_id, c=None):
+            return self.last_message
+
         m.setattr(
             pipeline,
             "fansly_scrape",
@@ -140,6 +145,7 @@ class Harness:
                 paid_pages=area_gen("Purchased"),
                 message_pages=area_gen("Messages"),
                 timeline_pages=area_gen("Timeline"),
+                last_message=last_message,
             ),
         )
 
@@ -155,7 +161,11 @@ class Harness:
                 await asyncio.sleep(0)
                 yield label, copy.deepcopy(content)
             self.events.append("wall finished")
+            if track:
+                self.finished.add(label["id"])
 
+        self.finished = set()
+        m.setattr(labels_api, "finished_labels", lambda model_id: set(self.finished))
         m.setattr(labels_api, "get_labels_data", labels_data)
         m.setattr(labels_api, "get_known_label_posts", known)
         m.setattr(labels_api, "scrape_posts_labels", wall_pages)

@@ -253,6 +253,43 @@ def test_purchases_come_in_chunks_with_links_fetched_per_chunk(fansly):
     assert {p["responseType"] for page in pages for p in page} == {"purchased"}
 
 
+def test_a_pass_reads_the_lists_of_every_creator_once(fansly, monkeypatch):
+    purchases, _ = purchases_route()
+    c = FakeSession(lambda path, query: (purchases if "account" in path else messages_route)(path, query))
+
+    async def go(generator):
+        return [[x["id"] for x in page] async for page in generator]
+
+    async def one_pass(c):
+        await go(scrape.message_pages(CREATOR_ID, "a creator", c=c))
+        await go(scrape.message_pages(999, "nobody", c=c))
+        await go(scrape.paid_pages(CREATOR_ID, "a creator", c=c))
+        # later in the pass the links are old: this creator's are fetched again
+        monkeypatch.setattr(api, "ORDERS_FRESH_FOR", -1)
+        assert await go(scrape.paid_pages(OTHER_ID, "another", c=c)) == [THEIRS]
+        monkeypatch.undo()
+
+    asyncio.run(one_pass(c))
+    assert c.paths().count("messaging/groups") == 1
+    assert c.paths().count("account/media/orders/") == 1
+    assert c.paths()[-1] == "account/media"
+    # the next pass has its own session
+    later = FakeSession(messages_route)
+    asyncio.run(go(scrape.message_pages(999, "nobody", c=later)))
+    assert later.paths() == ["messaging/groups"]
+
+
+def test_the_newest_message_comes_from_the_list_of_conversations(fansly):
+    last = {"id": "900", "createdAt": BASE_TIME}
+    c = FakeSession(lambda path, query: envelope({
+        "data": [{"partnerAccountId": str(CREATOR_ID), "groupId": GROUP_ID}],
+        "aggregationData": {"groups": [{"id": GROUP_ID, "lastMessage": last}, {"id": "1"}]},
+    }))
+    found = asyncio.run(scrape.last_message(CREATOR_ID, c=c))
+    assert found[0] == 900 and found[1] > 10**9
+    assert asyncio.run(scrape.last_message(999, c=c)) is None
+
+
 def test_a_purchase_the_new_answer_leaves_out_keeps_its_first_link(fansly):
     missing = OURS[CHUNK + 3]
     route, _ = purchases_route(drop={missing})

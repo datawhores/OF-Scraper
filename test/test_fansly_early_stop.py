@@ -472,3 +472,95 @@ def test_the_page_rule():
     assert rule.after_page([3, 2]) is True  # down to post 2
     assert rule.after_page([]) is False
     assert incremental.EarlyStop(6, []).after_page([6, 5]) is True
+
+
+# ------------------------------------------------------------------ areas left out
+
+
+@pytest.fixture
+def walls(repeat):
+    """The repeat creator with one wall, scanned by a repeat run."""
+    repeat.areas = ["Labels", "Timeline"]
+    repeat.pages["Labels"] = [page(post_dict(98, [10_098]))]
+    repeat.run()
+    assert asked(repeat, "Labels") == ["Labels page 1"]
+    new_run(repeat)
+    return repeat
+
+
+def test_walls_are_left_out_until_the_timeline_has_a_new_post(walls):
+    for _ in range(2):
+        new_run(walls)
+        walls.run()
+        assert asked(walls, "Labels") == []
+        # the page that told so is the one the timeline's scan uses
+        assert asked(walls, "Timeline") == ["Timeline page 1"]
+    new_run(walls)
+    walls.pages["Timeline"].insert(0, page(post_dict(101, [10_101])))
+    walls.pages["Labels"].insert(0, page(post_dict(101, [10_101])))
+    walls.run()
+    assert asked(walls, "Labels") == ["Labels page 1", "Labels page 2"]
+    assert walls.downloads == [10_101]
+    walls.downloaded.add(10_101)
+    new_run(walls)
+    walls.run()
+    assert asked(walls, "Labels") == []
+
+
+def test_the_timeline_is_read_again_when_the_walls_took_long(walls, monkeypatch):
+    walls.pages["Timeline"].insert(0, page(post_dict(101, [10_101])))
+    clock = iter(range(0, 10**6, 1000))
+    monkeypatch.setattr("ofscraper.sites.fansly.pipeline._clock", lambda: next(clock))
+    walls.run()
+    assert asked(walls, "Timeline") == ["Timeline page 1", "Timeline page 1", "Timeline page 2"]
+
+
+@pytest.mark.parametrize("change", ["old", "access", "pending", "label", "post", "database", "force"])
+def test_walls_are_scanned_when_the_timeline_cant_vouch_for_them(walls, settings_stub, change):
+    ele = None
+    if change == "old":
+        walls.cache[incremental.walls_key(MODEL_ID)]["at"] -= 8 * DAY
+    elif change == "access":
+        walls.cache[incremental.walls_key(MODEL_ID)]["access"] = [True, True, "5"]
+    elif change == "pending":
+        walls.pending = {95}
+    elif change == "label":
+        settings_stub.label = ["wall"]
+        walls.m.setattr("ofscraper.data.api.labels.only_asked_labels", lambda found: found)
+    elif change == "post":
+        settings_stub.post_id = [98]
+    elif change == "database":
+        walls.recorded["posts"] = set()
+    else:
+        settings_stub.force_all = True
+    walls.run(ele=ele)
+    assert asked(walls, "Labels") == ["Labels page 1"]
+
+
+def test_a_wall_that_stopped_early_is_scanned_again(repeat):
+    repeat.areas = ["Labels", "Timeline"]
+    repeat.pages["Labels"] = [page(post_dict(98, [10_098]))]
+    repeat.m.setattr("ofscraper.data.api.labels.finished_labels", lambda model_id: set())
+    for _ in range(2):
+        new_run(repeat)
+        repeat.run()
+        assert asked(repeat, "Labels") == ["Labels page 1"]
+
+
+def test_messages_are_left_out_while_the_newest_one_is_known(repeat):
+    repeat.last_message = (60, time.time() - 2 * DAY)
+    repeat.run()
+    assert asked(repeat, "Messages") == []
+    # a new one, and one whose video may not be ready yet
+    for last in ((61, time.time() - 2 * DAY), (60, time.time() - 60), None):
+        new_run(repeat)
+        repeat.last_message = last
+        repeat.run()
+        assert asked(repeat, "Messages") == ["Messages page 1"]
+
+
+def test_messages_with_media_left_are_scanned(repeat):
+    repeat.last_message = (60, time.time() - 2 * DAY)
+    repeat.pending = {59}
+    repeat.run()
+    assert asked(repeat, "Messages")

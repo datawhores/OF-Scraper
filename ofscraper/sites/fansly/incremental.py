@@ -41,6 +41,10 @@ that page. A full scan happens when any of these is true (``early_stop_for``):
   can be missed;
 - the last full scan is dated in the future: the clock was wrong then, and
   the mark would otherwise count as fresh until the clock caught up.
+
+Two areas can be left out altogether when the timeline or messages would stop
+early: the messages when the list of conversations names no newer one, and the
+walls (``walls_unchanged``) when the timeline has no newer post.
 """
 
 import logging
@@ -177,6 +181,34 @@ def _full_scan_reason(ele, area, mark, now):
     if full_at > now:
         return "the last full scan is dated in the future"
     return None
+
+
+def walls_key(model_id):
+    return f"fansly_walls_mark_v1_{model_id}"
+
+
+def walls_unchanged(ele, timeline, page_ids, now=None):
+    """Whether the walls can be left out: every wall post is on the timeline
+    too, and its first page (``page_ids``) holds nothing newer than when all
+    the walls were last scanned. ``timeline``: that area's ``EarlyStop``, so
+    whatever makes the timeline scan in full makes the walls scan as well."""
+    mark = cache.get(walls_key(ele.id))
+    if timeline is None or timeline.pending or not isinstance(mark, dict):
+        return False
+    newest = newest_id(page_ids)
+    age = (time.time() if now is None else now) - mark["at"]
+    return (
+        newest is not None
+        and newest <= mark["newest"]
+        and mark["access"] == access(ele)
+        and 0 <= age <= full_scan_days() * DAY
+    )
+
+
+def record_walls(ele, newest, now=None):
+    """Every wall was scanned to its end, after ``newest`` was the newest post."""
+    now = time.time() if now is None else now
+    cache.set(walls_key(ele.id), {"newest": newest, "at": now, "access": access(ele)})
 
 
 async def early_stop_for(ele, area, now=None):

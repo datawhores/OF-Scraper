@@ -124,6 +124,7 @@ def load_main_config():
 
     # FANSLY_FULL_SCAN_DAYS: A Fansly repeat run scans an area fully when its last full
     # scan is older than this many days; otherwise it may stop where the last scan began.
+    # Walls and messages with nothing new are left out until then.
     # 0 scans fully every time.
     # Default: 7
     config["FANSLY_FULL_SCAN_DAYS"] = int(os.getenv("OFSC_FANSLY_FULL_SCAN_DAYS", "7"))
