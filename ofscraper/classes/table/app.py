@@ -1081,10 +1081,8 @@ class InputApp(App):
     @property
     def is_sidebar_open(self) -> bool:
         """Checks if any sidebar is currently visible."""
-        try:
-            return len(self.query("Sidebar.-show")) > 0
-        except Exception:
-            return False
+        page = self.query_one(ContentSwitcher).current
+        return bool(page and self.query(f"#{page} Sidebar.-show"))
 
 
 app = InputApp()
