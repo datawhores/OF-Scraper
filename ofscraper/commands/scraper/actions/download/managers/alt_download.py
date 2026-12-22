@@ -8,6 +8,7 @@ from urllib.parse import urlsplit, urlunsplit
 import psutil
 
 import ofscraper.classes.placeholder as placeholder
+import ofscraper.commands.scraper.actions.download.utils.failure as failure
 import ofscraper.commands.scraper.actions.download.utils.keyhelpers as keyhelpers
 
 # the managers use their DownloadContext (self.ctx); kept here for code
@@ -85,7 +86,7 @@ class AltDownloadManager(DownloadManager):
             self.ctx.log.info(
                 f"{common_logs.get_medialog(ele)} DRM video skipped: CDM keys not found ({missing})"
             )
-            ele.download_reason = "CDM keys not found"
+            ele.download_reason = failure.MISSING_KEYS
             return "forced_skipped", 0
         if keyhelpers.cdrm_unavailable():
             self.ctx.log.info(

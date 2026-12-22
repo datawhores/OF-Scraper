@@ -1,10 +1,11 @@
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Union
 
 from humanfriendly import format_size
 from rich.markup import escape
 
+import ofscraper.commands.scraper.actions.download.utils.failure as failure
 from ofscraper.classes.of.media import Media
 from ofscraper.classes.of.posts import Post
 from ofscraper.managers.utils.state import EActivity, string_to_activity
@@ -89,6 +90,10 @@ class DownloadStats:
         self.skipped_count = 0
         self.failed_count = 0
         self.stopped_count = 0
+        # why files failed: {reason: files}
+        self.failed_reasons = Counter()
+        # protected videos skipped because no DRM keys are set up
+        self.missing_keys_count = 0
 
     @property
     def total_count(self):
@@ -328,8 +333,13 @@ class StatsManager:
                 continue
             elif not media.download_attempted:
                 stat_obj.skipped_count += 1
+                if getattr(media, "download_reason", None) == failure.MISSING_KEYS:
+                    stat_obj.missing_keys_count += 1
             elif not media.download_succeeded:
                 stat_obj.failed_count += 1
+                stat_obj.failed_reasons[
+                    getattr(media, "download_failure", None) or failure.OTHER
+                ] += 1
             else:
                 stat_obj.total_bytes += media.size or 0
                 mtype = media.mediatype.lower()
@@ -499,6 +509,27 @@ class StatsManager:
             result["per_creator"] = [creators[name] for name in sorted(creators)]
         return result
 
+    def _why_not_downloaded(self) -> list:
+        """The summary's lines on why files failed, or were skipped for want
+        of DRM keys. Empty when there's nothing to explain."""
+        reasons, missing_keys = Counter(), 0
+        for activity_dict in self._stats.values():
+            for stat_obj in activity_dict.values():
+                if isinstance(stat_obj, DownloadStats):
+                    reasons += stat_obj.failed_reasons
+                    missing_keys += stat_obj.missing_keys_count
+        lines = []
+        if reasons:
+            lines.append("\nWhy files failed:")
+            lines.extend(f" ➜ {count}: {reason}" for reason, count in reasons.most_common())
+        if missing_keys:
+            videos = "protected video" if missing_keys == 1 else "protected videos"
+            lines.append(
+                f"\n{missing_keys} {videos} skipped: no DRM keys are set up"
+                " (client-id and private-key in the config's CDM options)"
+            )
+        return lines
+
     def print_global_summary(self):
         """Builds and logs a grand total summary across all models and activities."""
         if not self._stats:
@@ -531,6 +562,7 @@ class StatsManager:
             output_lines.append(f" ➜ SKIPPED:     {dl_skip} overall")
             output_lines.append(f" ➜ FAILED:      {dl_fail} overall")
             output_lines.append(f" ➜ STOPPED:     {dl_stop} overall")
+            output_lines.extend(self._why_not_downloaded())
             if dl_fail:
                 output_lines.append(
                     "\nSome downloads failed: run `ofscraper doctor --online` to check your"
