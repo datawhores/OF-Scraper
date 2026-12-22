@@ -18,6 +18,9 @@ Given/When/Then:
    is an alias that picks digitalcriminals, not a source of its own.
 7. Given an unknown rule name reaches the request code, then the
    fallback is used and the log line says why.
+8. Given OnlyFans refuses the login check the way it does for a wrong rule,
+   then the other sources' rules are tried, the refused one isn't used again
+   until it changes, and only if none works is the login called bad.
 """
 
 import asyncio
@@ -391,3 +394,98 @@ def test_signed_async_request_asks_the_sources_once(all_sources_down, monkeypatc
 
     assert all_sources_down.asked == request.FALLBACK_SOURCES
     assert not sent
+
+
+# 8. OnlyFans refuses a complete rule: "Please refresh the page", the
+#    answer a correct login got with one wrong number in the rule
+
+
+def refused(code=401, message="Please refresh the page"):
+    req = httpx.Request("GET", "https://onlyfans.com/api2/v2/users/me")
+    return httpx.HTTPStatusError(
+        "refused",
+        request=req,
+        response=httpx.Response(
+            400, request=req, json={"error": {"code": code, "message": message}}
+        ),
+    )
+
+
+@pytest.fixture
+def onlyfans(hosts, monkeypatch):
+    """/me answers by the rule the request is signed with; the checks are recorded."""
+    state = SimpleNamespace(accepts=set(), checks=[], logged_in=True, error=refused)
+    monkeypatch.setattr(request, "rejected_rules", [], raising=False)
+    monkeypatch.setattr(init.sites, "is_fansly", lambda: False)
+    monkeypatch.setattr(init.log, "traceback_", lambda *a, **k: None, raising=False)
+
+    def scrape_user():
+        prefix = request.get_request_auth()[1].split(":")[0]
+        state.checks.append(prefix)
+        if prefix not in state.accepts:
+            raise state.error()
+        return {"isAuth": state.logged_in}
+
+    monkeypatch.setattr(init.me, "scrape_user", scrape_user)
+    choose(monkeypatch, "digitalcriminals")
+    hosts.replies.update(digitalcriminals=rule("1"), rafa=rule("2"), xagler=rule("3"))
+    return state
+
+
+def test_a_refused_rule_is_replaced_by_another_sources(onlyfans, caplog):
+    onlyfans.accepts = {"2"}
+    with caplog.at_level(logging.INFO, logger="shared"):
+        assert init.auth_status() == ("UP", None)
+    assert onlyfans.checks == ["1", "2"]
+    assert request.last_attempt["used"] == "rafa"
+    assert "OnlyFans refused the digitalcriminals dynamic rule" in caplog.text
+
+
+def test_the_refused_rule_isnt_used_again_when_the_rule_is_fetched_anew(onlyfans, hosts, monkeypatch):
+    onlyfans.accepts = {"2"}
+    init.auth_status()
+    monkeypatch.setattr(request, "last_check", None)
+    assert request.get_request_auth()[1].startswith("2:")
+    # its source has a new rule: used again
+    hosts.replies["digitalcriminals"] = rule("4")
+    monkeypatch.setattr(request, "last_check", None)
+    assert request.get_request_auth()[1].startswith("4:")
+
+
+def test_a_bad_login_is_still_a_bad_login(onlyfans):
+    assert init.auth_status() == ("DOWN", None)
+    assert onlyfans.checks == ["1", "2", "3"]
+    # the rules weren't the problem: the chosen source's is used again
+    assert request.rejected_rules == []
+    assert request.get_request_auth()[1].startswith("1:")
+
+
+def test_sources_with_the_same_rule_cost_no_extra_login_checks(onlyfans, hosts):
+    hosts.replies.update(rafa=rule("1"), xagler=rule("1"))
+    assert init.auth_status() == ("DOWN", None)
+    assert onlyfans.checks == ["1"]
+
+
+def test_a_rule_that_works_for_a_logged_out_session_is_kept(onlyfans):
+    onlyfans.accepts, onlyfans.logged_in = {"2"}, False
+    assert init.auth_status() == ("DOWN", None)
+    assert onlyfans.checks == ["1", "2"]
+
+
+def test_other_answers_dont_try_other_rules(onlyfans):
+    onlyfans.error = lambda: refused(301, "Wrong user.")
+    assert init.auth_status() == ("DOWN", None)
+    assert onlyfans.checks == ["1"]
+
+
+def test_a_network_failure_with_another_rule_blames_the_network(onlyfans, monkeypatch):
+    answers = iter([refused(), timeout("https://onlyfans.com/api2/v2/users/me")])
+
+    def scrape_user():
+        request.get_request_auth()
+        raise next(answers)
+
+    monkeypatch.setattr(init.me, "scrape_user", scrape_user)
+    status, message = init.auth_status()
+    assert status == "UNAVAILABLE" and message
+    assert request.rejected_rules == []

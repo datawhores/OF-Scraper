@@ -171,7 +171,7 @@ def auth_status():
         # aren't signed with it, so a Fansly profile doesn't fetch it
         if not sites.is_fansly():
             auth_requests.get_request_auth()
-        data = me.scrape_user()
+        data = _login_check()
         # /me answers isAuth false when no one is logged in. That's a normal
         # answer for anonymous runs, so it's only treated as bad auth here
         if not data.get("isAuth"):
@@ -192,24 +192,52 @@ def auth_status():
         return "DOWN", None
 
 
+# OnlyFans' error code for a request it doesn't accept the sign of ("Please
+# refresh the page"): the signing rule is wrong or outdated, or the login is
+SIGN_REFUSED_CODE = 401
+
+
+def _sign_refused(e: Exception) -> bool:
+    return _error_reply(e).get("code") == SIGN_REFUSED_CODE
+
+
+def _login_check():
+    """/me's answer. When OnlyFans refuses it the way it refuses a wrong
+    signing rule, the other sources' rules are tried before the login is
+    blamed."""
+    try:
+        return me.scrape_user()
+    except Exception as e:
+        if sites.is_fansly() or not _sign_refused(e):
+            raise
+        data = auth_requests.with_other_rules(me.scrape_user, _sign_refused)
+        if data is None:
+            raise
+        return data
+
+
 # OnlyFans' error code when the user ID sent (auth_id) isn't the account the
 # sess cookie belongs to
 WRONG_USER_CODE = 301
+
+
+def _error_reply(e: Exception) -> dict:
+    """The "error" object in OnlyFans' reply, or {}."""
+    response = getattr(e, "response", None)
+    try:
+        error = response.json().get("error")
+    # no response (aiohttp), a body that isn't JSON or isn't an object, or one
+    # httpx didn't read (ResponseNotRead is a RuntimeError)
+    except (AttributeError, ValueError, RuntimeError):
+        return {}
+    return error if isinstance(error, dict) else {}
 
 
 def _rejected_hint(e: Exception) -> str | None:
     """Why OnlyFans rejected the login, when its reply says. Without this a
     user-ID mismatch only shows as "Auth Failed", and the reason is in the
     debug log."""
-    response = getattr(e, "response", None)
-    try:
-        error = response.json().get("error") or {}
-    # no response (aiohttp), a body that isn't JSON or isn't an object, or one
-    # httpx didn't read (ResponseNotRead is a RuntimeError)
-    except (AttributeError, ValueError, RuntimeError):
-        return None
-    if not isinstance(error, dict):
-        return None
+    error = _error_reply(e)
     if (
         error.get("code") == WRONG_USER_CODE
         or str(error.get("message", "")).strip().lower() == "wrong user."
