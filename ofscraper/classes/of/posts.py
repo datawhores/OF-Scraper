@@ -4,6 +4,7 @@ import logging
 import arrow
 
 import ofscraper.classes.of.base as base
+import ofscraper.classes.of.fields as fields
 import ofscraper.classes.of.media as Media
 import ofscraper.filters.media.filters as helpers
 import ofscraper.utils.config.data as data
@@ -67,6 +68,8 @@ class Post(base.base):
     ):
         super().__init__()
         self._post = post
+        self._data = fields.PostData.from_api(post)
+        self._favorited = bool(self._data.is_favorite)
         self._model_id = int(model_id) if model_id else None
         self._username = username
         self._responsetype = responsetype
@@ -156,7 +159,7 @@ class Post(base.base):
         self.like_attempted = True
         self.like_success = success
         if success:
-            self._post["isFavorite"] = True
+            self._post["isFavorite"] = self._favorited = True
             self.is_actionable_like = False
 
     def mark_post_unliked(self, success=True):
@@ -166,7 +169,7 @@ class Post(base.base):
         self.like_attempted = True
         self.like_success = success
         if success:
-            self._post["isFavorite"] = False
+            self._post["isFavorite"] = self._favorited = False
             self.is_actionable_like = False
 
     def mark_like_attempt(self):
@@ -186,7 +189,7 @@ class Post(base.base):
 
     @property
     def post_media(self):
-        return self._post.get("media") or []
+        return self._data.media or []
 
     @property
     def label(self):
@@ -210,26 +213,23 @@ class Post(base.base):
 
     @property
     def archived(self):
-        return 1 if self.post.get("isArchived") else 0
+        return 1 if self._data.is_archived else 0
 
     @property
     def pinned(self):
-        return 1 if self.post.get("isPinned") else 0
+        return 1 if self._data.is_pinned else 0
 
     @property
     def stream(self):
-        return 1 if self.post.get("streamId") else 0
+        return 1 if self._data.stream_id else 0
 
     @property
     def favorited(self):
-        if self.post.get("isFavorite"):
-            return True
-        else:
-            return False
+        return self._favorited
 
     @property
     def opened(self):
-        return 1 if self.post.get("isOpened") else 0
+        return 1 if self._data.is_opened else 0
 
     @property
     def regular_timeline(self):
@@ -246,7 +246,7 @@ class Post(base.base):
 
     @property
     def text(self):
-        return self._post.get("text")
+        return self._data.text
 
     @property
     def db_text(self):
@@ -254,7 +254,7 @@ class Post(base.base):
 
     @property
     def title(self):
-        return self._post.get("title")
+        return self._data.title
 
     @property
     def responsetype(self):
@@ -268,7 +268,7 @@ class Post(base.base):
         # A message's own flags (such as isPinned in a chat) describe the chat
         # item, not a timeline/archived/pinned post; reading them as post areas
         # sends DRM license requests to /drm/post/ instead of /drm/message/.
-        raw_type = self.post.get("responseType")
+        raw_type = self._data.response_type
         if raw_type == "message":
             return "Messages"
 
@@ -299,20 +299,20 @@ class Post(base.base):
         """
         if not self._purchased and str(self._responsetype or "").lower() != "paid":
             return None
-        raw = str(self.post.get("responseType") or "").lower()
+        raw = str(self._data.response_type or "").lower()
         return raw if raw in {"post", "message"} else None
 
     @property
     def group_id(self):
         """The Fansly conversation id of a message (``groupId``), else None."""
-        value = self._post.get("groupId")
+        value = self._data.group_id
         return str(value) if value else None
 
     @property
     def highlight_id(self):
         """The id of the OnlyFans highlight the story was scraped from
         (``highlightId``, added by the highlights scrape), else None."""
-        value = str(self._post.get("highlightId") or "")
+        value = str(self._data.highlight_id or "")
         # isdigit() alone also takes superscript and non-ASCII digits, which int() reads differently or not at all
         return int(value) if value.isascii() and value.isdigit() else None
 
@@ -322,7 +322,7 @@ class Post(base.base):
 
         None when the item has no such list (OnlyFans, Fansly messages).
         """
-        mentions = self._post.get("accountMentions")
+        mentions = self._data.mentions
         if not isinstance(mentions, list):
             return None
         return json.dumps(mentions, separators=(",", ":"), ensure_ascii=False)
@@ -333,7 +333,7 @@ class Post(base.base):
 
     @property
     def date(self):
-        return self._post.get("postedAt") or self._post.get("createdAt")
+        return self._data.date
 
     @property
     def formatted_date(self):
@@ -347,27 +347,27 @@ class Post(base.base):
 
     @property
     def price(self):
-        return float(self.post.get("price") or 0)
+        return float(self._data.price or 0)
 
     @property
     def paid(self):
         return bool(
-            self.post.get("isOpen")
-            or self.post.get("isOpened")
+            self._data.is_open
+            or self._data.is_opened
             or len(self.media) > 0
             or self.price != 0
         )
 
     @property
     def fromuser(self):
-        if self._post.get("fromUser"):
-            return int(self._post["fromUser"]["id"])
+        if self._data.from_user:
+            return int(self._data.from_user["id"])
         else:
             return self._model_id
 
     @property
     def preview(self):
-        return self._post.get("preview")
+        return self._data.preview
 
     @property
     def media(self) -> list[Media.Media]:
@@ -392,11 +392,11 @@ class Post(base.base):
 
     @property
     def expires(self):
-        return (self._post.get("expiredAt") or self._post.get("expiresAt")) is not None
+        return self._data.expires is not None
 
     @property
     def mass(self):
-        return self._post.get("isFromQueue")
+        return self._data.is_from_queue
 
     @property
     def modified_responsetype(self):
