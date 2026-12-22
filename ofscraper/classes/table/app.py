@@ -226,7 +226,7 @@ class InputApp(App):
         elif btn_id in ["open_columns_main", "open_columns_post"]:
             self.action_open_columns_tab()
         elif btn_id == "apply_columns":
-            self._apply_columns_from_ui(return_to_prev=True, save=False)
+            self._apply_columns_from_ui(return_to_prev=True)
         elif btn_id == "save_default_columns":
             self._save_columns_as_default()
         elif btn_id == "toggle_post_audio_cols":
@@ -361,11 +361,10 @@ class InputApp(App):
         self.set_post_page()
         self.update_cart_table()
 
-    def _apply_columns_from_ui(self, return_to_prev: bool = False, save: bool = False) -> None:
+    def _apply_columns_from_ui(self, return_to_prev: bool = False) -> None:
         self.column_prefs.apply(
             self.query_one("#media_columns_list", SelectionList).selected,
             self.query_one("#post_columns_list", SelectionList).selected,
-            save=save,
         )
         self._rebuild_all_tables_for_columns()
         if return_to_prev:
@@ -374,8 +373,11 @@ class InputApp(App):
             self.set_active_tab(target)
 
     def _save_columns_as_default(self) -> None:
-        self._apply_columns_from_ui(return_to_prev=False, save=True)
-        self.notify("Column visibility saved as default")
+        self._apply_columns_from_ui()
+        if self.column_prefs.save():
+            self.notify("Column visibility saved as default")
+        else:
+            self.notify("Columns applied for this session. Could not save defaults.", severity="warning")
 
     def _toggle_post_audio_columns(self) -> None:
         p_sel = self.query_one("#post_columns_list", SelectionList)
@@ -392,10 +394,13 @@ class InputApp(App):
         self.query_one("#post_columns_list", SelectionList).select_all()
 
     def _reset_columns_ui(self) -> None:
-        self.column_prefs.reset()
+        saved = self.column_prefs.reset()
         self._sync_column_selectors()
         self._rebuild_all_tables_for_columns()
-        self.notify("Column visibility reset to defaults")
+        if saved:
+            self.notify("Column visibility reset to defaults")
+        else:
+            self.notify("Columns reset for this session. Could not clear saved defaults.", severity="warning")
 
     def action_open_columns_tab(self) -> None:
         if self.is_sidebar_open:

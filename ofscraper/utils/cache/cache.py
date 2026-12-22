@@ -36,17 +36,18 @@ def set(*args, auto_close=True, **kwargs):
     lock.acquire()
     try:
         if settings.get_settings().cached_disabled:
-            return
+            return False
         global cache
         if cache is None:
             cache = Cache(common_paths.getcachepath(), disk=data.get_cache_mode())
-        cache.set(*args, **kwargs)
+        stored = cache.set(*args, **kwargs)
     except Exception as E:
         raise E
     finally:
         lock.release()
     if auto_close:
         close()
+    return stored
 
 
 def close(*args, **kwargs):
