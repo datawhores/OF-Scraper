@@ -785,7 +785,27 @@ class InputApp(App):
 
         for ele in cart:
             row_queue.put(ele)
+        if cart and self.is_running:
+            self._lock_cart_options()
         log.info(f"Number of Downloads sent to queue {len(cart)}")
+
+    def _lock_cart_options(self):
+        from ofscraper.commands.check import downloads_pending
+
+        options = self.query(
+            "#cart_text_toggle, #cart_text_only_toggle, #download_size_min, #download_size_max"
+        )
+        if self.query_one("#cart_text_toggle").disabled:
+            return
+        options.set(disabled=True)
+        self.notify("Text and size options are locked until downloads finish.")
+
+        def unlock_when_idle():
+            if not downloads_pending():
+                options.set(disabled=False)
+                timer.stop()
+
+        timer = self.set_interval(0.25, unlock_when_idle)
 
     def update_cell_state(self, row_key, new_state, style=None):
         """Allows background threads to safely update the table state and UI"""
