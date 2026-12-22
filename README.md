@@ -113,6 +113,26 @@ OF-Scraper is built to make the move easy. See the [Migration Guide](MIGRATION.m
 
 </details>
 
+<details>
+<summary><b>Can I make it slower, to be easier on my account?</b></summary>
+
+Set `OFSC_CAREFUL=true` before running. The scraper then makes fewer requests at once, waits longer between them, reads one page at a time and downloads at most 2 files at once. Scans take noticeably longer.
+
+Some people have been asked by OnlyFans to verify their account after downloading a lot. Nobody outside OnlyFans knows what causes that, so it isn't known whether this setting helps. `--after`, or incremental downloads, also cuts the number of requests, because older posts aren't read again.
+
+| Setting | Normally | With `OFSC_CAREFUL` |
+|---|---|---|
+| `OFSC_API_REQ_SEM_MAX`: requests at once | 12 | 2 |
+| `OFSC_REASONABLE_MAX_PAGE`: parts a scan is split into | 50 | 1 |
+| `OFSC_REASONABLE_MAX_PAGE_MESSAGES`: the same for messages | 80 | 1 |
+| `OFSC_SESSION_MIN_SLEEP`: seconds between requests | 0.5 | 3 |
+| `OFSC_RATE_LIMIT_NUM_TRIES`: tries when OnlyFans says to slow down | 8 | 3 |
+| `performance_options.download_sems`: downloads at once | 6 | 2 at most |
+
+Each can also be set by itself, and your own value is then used with `OFSC_CAREFUL` too. To allow more downloads at once with it, set `MAXFILE_SEMAPHORE`.
+
+</details>
+
 ## 📜 About
 
 OF-Scraper started as a fork of the original onlyfans-scraper. With support from the community and steady updates, the code has been largely rewritten since. Some changes are listed in [CHANGES.md](CHANGES.md); the rest are in the commit history and the [release notes](https://github.com/datawhores/OF-Scraper/releases).
