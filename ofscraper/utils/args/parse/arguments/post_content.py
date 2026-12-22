@@ -158,7 +158,7 @@ neg_filter_option = click.option(
 block_ads_option = click.option(
     "-ba",
     "--block-ads",
-    help="Filter posts with regex to block posts with common words for advertisements",
+    help="Skip posts with common advertising words, and free messages that promote another creator or came after your subscription ended",
     default=False,
     is_flag=True,
 )

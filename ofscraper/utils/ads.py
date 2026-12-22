@@ -1,3 +1,30 @@
+import html
+import re
+
+# The most files an advertising message has: a free message with more is
+# usually a set of the creator's own.
+AD_MESSAGE_FILES = 3
+_TAG = re.compile(r"(?<![\w.@])@([\w.-]{3,})")
+# a creator's page on either site, or a post there: /name/..., /123/name
+_PAGE = re.compile(r"https?://(?:www\.)?(?:onlyfans|fansly)\.com/(?:\d+/)?([\w.-]+)", re.I)
+_HREF = re.compile(r"""href=["']([^"']+)""", re.I)
+# the address shown for a link is often cut short ("onlyfans.com/some_na...")
+_SHOWN_ADDRESS = re.compile(r">\s*https?://[^<]*</a>", re.I)
+_NOT_CREATORS = {
+    "action", "chats", "lists", "live", "media", "messages", "my",
+    "notifications", "post", "posts",
+}
+
+
+def names_another_creator(text, username):
+    """Whether a message tags or links to a creator other than its own."""
+    text = html.unescape(str(text or ""))
+    text = " ".join(_HREF.findall(text)) + " " + re.sub(r"<[^>]*>", " ", _SHOWN_ADDRESS.sub("></a>", text))
+    pages = [x for x in _PAGE.findall(text) if not x.isdigit() and x.lower() not in _NOT_CREATORS]
+    own = str(username or "").lower()
+    return any(x.rstrip(".-").lower() != own for x in _TAG.findall(text) + pages)
+
+
 def get_ad_key_words():
     # "#ad" and "#ads" count only as whole tags, so "#adult" and "#adorable"
     # get through; the longer words still match as prefixes, as before

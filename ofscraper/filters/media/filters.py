@@ -498,6 +498,13 @@ def post_neg_text_filter(media):
     return _text_filter(media, settings.get_settings().neg_filter, keep_matches=False)
 
 
+def post_ads_filter(media):
+    """With block_ads, leave out messages that only advertise (Post.is_ad_message)."""
+    if not settings.get_settings().block_ads:
+        return media
+    return [x for x in media if not x.is_ad_message]
+
+
 def mass_msg_filter(media):
     if settings.get_settings().mass_msg is None:
         return media

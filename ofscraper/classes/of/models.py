@@ -118,6 +118,12 @@ class Model:
             return None
         return self.subscribed_data.get("renewedAt")
 
+    @property
+    def subscription_ended(self):
+        """When the subscription ended, or 0 while it runs, renews or is unknown."""
+        ended = self.final_expired
+        return 0 if self.renewed or ended > arrow.now().float_timestamp else ended
+
     """
     helper properties for filtering/sorting etc
     """

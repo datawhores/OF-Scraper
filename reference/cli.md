@@ -744,9 +744,9 @@ Filter posts to exclude those matching regex (case-sensitive if uppercase charac
 
 #### `--block-ads`
 
-**Also:** `-ba` · **Type:** flag · **Default:** off · **Commands:** main program
+**Also:** `-ba` · **Type:** flag · **Default:** off · **Commands:** main program · **Config fallback:** `content_filter_options.block_ads`
 
-Filter posts with regex to block posts with common words for advertisements
+Skip posts with common advertising words, and free messages that promote another creator or came after your subscription ended
 
 **Dest:** `block_ads` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`
 
