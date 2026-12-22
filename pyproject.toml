@@ -90,6 +90,12 @@ dev = [
     "ruff>=0.17.4",
 ]
 
+[tool.uv]
+# Sphinx for Python 3.11 and 3.12 asks for docutils below 0.23, but the fixes
+# for CVE-2026-144963 and CVE-2026-144966 are in 0.23.1. Remove this once every
+# Sphinx in uv.lock allows it.
+override-dependencies = ["docutils>=0.23.1"]
+
 [tool.hatch.version]
 source = "version-pioneer"
 
