@@ -193,6 +193,24 @@ def test_reset_size_differs_moves_the_file_aside(library):
     assert (lib / "edited.jpg.bad").read_bytes() == b"abcdef"
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_verify_keeps_a_shared_file_for_an_unaffected_media(tmp_path, reverse):
+    rows = [
+        (1, 100, "same.jpg", 3, b"abc", "Timeline", {}),
+        (2, 101, "same.jpg", 6, None, "Timeline", {}),
+    ]
+    db, lib = make_library(tmp_path, rows[::-1] if reverse else rows)
+    for apply in (False, True):
+        report = verify.verify([db], apply=apply, reset_size_differs=True)
+        creator, = report["creators"]
+        assert report["totals"]["shared_files_kept"] == 1
+        assert creator["files_to_move_aside"] == 0
+        assert creator["shared_paths_kept"] == [str(lib / "same.jpg")]
+        assert creator["media_to_reset"] == 1
+        assert (lib / "same.jpg").read_bytes() == b"abc"
+    assert by_media_id(db) == {1: 1, 2: 0}
+
+
 def test_a_bad_name_that_is_taken_gets_a_number(library):
     db, lib = library
     (lib / "empty.jpg.bad").write_bytes(b"older")
