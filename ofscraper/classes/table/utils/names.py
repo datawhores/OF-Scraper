@@ -69,7 +69,7 @@ post_col_names = (
     "Text",
 )
 
-POST_EXTRA_COLUMNS = {
+POST_AUDIO_COLUMNS = {
     "audios",
     "new_audios",
     "audio_length",
@@ -78,8 +78,8 @@ POST_EXTRA_COLUMNS = {
     "new_cost_per_audio",
     "cost_per_audio_sec",
     "new_cost_per_audio_sec",
-    "post_date",
 }
+POST_EXTRA_COLUMNS = POST_AUDIO_COLUMNS | {"post_date"}
 
 
 def get_post_col_names(show_extra=True):
