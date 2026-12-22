@@ -591,6 +591,27 @@ def test_a_recording_rejoins_and_ends_when_the_stream_does(monkeypatch, tmp_path
     assert client.urls[0] == live_agora.join_url(1)
 
 
+@pytest.mark.parametrize("same, sessions", [(True, 2), (False, 1)])
+def test_a_dropped_recording_only_rejoins_the_same_stream(monkeypatch, tmp_path, same, sessions):
+    joined = []
+
+    async def session(http, cred, writer, user_agent, stop, proxy):
+        joined.append(cred)
+        for frame in encoded_frames("VP8", 3):
+            writer.add("video", frame)
+        return True
+
+    async def same_stream():
+        return same
+
+    monkeypatch.setattr(live_agora, "run_session", session)
+    client = Client(Response(200, CRED_PAYLOAD), Response(200, CRED_PAYLOAD), Response(404))
+    saved = asyncio.run(live_agora.capture(client, username="creator_a", user_id=1, out=tmp_path / "live.mkv",
+                                           stop=asyncio.Event(), same_stream=same_stream))
+    assert len(joined) == sessions
+    assert saved == [tmp_path / "live.mkv"]
+
+
 # ------------------------------------------------------------------ end to end
 
 
