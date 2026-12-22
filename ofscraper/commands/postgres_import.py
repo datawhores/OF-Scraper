@@ -285,8 +285,8 @@ def upgrade(source):
                 f" {unfinished[0]!r} didn't finish)"
             )
             return
-        site = app.others.get_site_flag(db_path=staged)
-        source.site = app.sites.normalize(site or app.sites.DEFAULT_SITE)
+        site = await app.profile.get_database_site(staged)
+        source.site = app.sites.normalize(site)
         if source.site is None:
             source.problems.append(
                 f"it is for a site this version doesn't know ({site!r})"
