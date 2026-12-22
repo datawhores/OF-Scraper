@@ -104,7 +104,7 @@ def _remove_copies(rows, stopped):
     - it is another file than the one kept. Several rows can name one file
       (a media in more than one post), and a hard link is the kept file
       under another name;
-    - it belongs to another media than the one kept. With allow-dupes a
+    - no other path belongs to the same media. With allow-dupes a
       media has a file per post on purpose;
     - its content is the kept file's now, whatever was recorded when the two
       were saved. An empty file is never a copy: it is a download that
@@ -118,13 +118,19 @@ def _remove_copies(rows, stopped):
     if len(found) < 2:
         return []
     (kept, kept_rows), others = found[0], found[1:]
-    kept_media = {str(row["media_id"]) for row in kept_rows}
+    # Count distinct paths per media across the whole group. The first
+    # file can belong to a different media than the per-post copies.
+    seen, per_post = set(), set()
+    for _, named in found:
+        ids = {str(row["media_id"]) for row in named}
+        per_post.update(seen & ids)
+        seen.update(ids)
     kept_hash = None
     changes = []
     for path, named in others:
         if stopped():
             break
-        if kept_media & {str(row["media_id"]) for row in named}:
+        if any(str(row["media_id"]) in per_post for row in named):
             continue
         try:
             size = os.path.getsize(path)
