@@ -1,14 +1,17 @@
 """Filter media and post rows by the values in the filter sidebars.
 
 ``query_one`` is the app's widget lookup; each filter widget has a
-``compare(value)`` method. A filter that can't be found or raises is left out.
+``compare(value)`` method. Missing controls are optional. Invalid comparisons abort the pass.
 """
 
-import logging
+from textual.css.query import NoMatches
 
 from ofscraper.classes.table.utils.names import get_col_names
 
-log = logging.getLogger("shared")
+
+class InvalidFilter(ValueError):
+    """Keep the previous result when a filter cannot be evaluated."""
+
 
 # media columns with no filter of their own
 UNFILTERED_MEDIA_COLUMNS = frozenset({"number", "download_cart", "other_posts_with_media"})
@@ -38,35 +41,53 @@ POST_FILTER_IDS = (
 )
 
 
+def _optional_widget(query_one, name):
+    try:
+        return query_one(f"#{name}")
+    except (LookupError, NoMatches):
+        return None
+
+
+def _filter(rows, query_one, name, value):
+    node = _optional_widget(query_one, name)
+    if node is None:
+        return rows
+    try:
+        if not rows:
+            # The widget parses its inputs during comparison. Use the field's
+            # empty value to check them even when an earlier filter matched nothing.
+            node.compare(value({}))
+            return rows
+        return [row for row in rows if node.compare(value(row))]
+    except Exception as exc:
+        label = name.replace("post_post_", "post_").replace("_", " ")
+        message = f"Check the {label} filter."
+        if name in {"post_date", "post_post_date"} and isinstance(exc, ValueError):
+            message += f" {exc}."
+        raise InvalidFilter(message) from exc
+
+
+def in_table_order(rows: list, filtered: list) -> list:
+    """Follow the new sort order without evaluating every filter twice."""
+    indices = {row["index"] for row in filtered}
+    return [row for row in rows if row["index"] in indices]
+
+
 def filter_media_rows(rows: list, query_one) -> list:
     for name in get_col_names():
-        if name in UNFILTERED_MEDIA_COLUMNS:
-            continue
-        try:
-            node = query_one(f"#{name}")
-            rows = [row for row in rows if node.compare(str(row.get(name, "")))]
-        except Exception as E:
-            log.debug(f"Error filtering {name}: {str(E)}")
+        if name not in UNFILTERED_MEDIA_COLUMNS:
+            rows = _filter(rows, query_one, name, lambda row, key=name: str(row.get(key, "")))
     return rows
 
 
 def filter_post_rows(rows: list, query_one) -> list:
-    rows = list(rows)
     for widget_id, value in POST_FILTERS:
-        try:
-            node = query_one(f"#{widget_id}")
-            rows = [r for r in rows if node.compare(value(r))]
-        except Exception:
-            pass
-    try:
-        min_new = query_one("#post_min_new_media_input").value
-        if min_new and str(min_new).isnumeric():
-            rows = [r for r in rows if int(r.get("new_media", 0)) >= int(min_new)]
-    except Exception:
-        pass
-    try:
-        mfield = query_one("#post_mediatype")
-        rows = [r for r in rows if mfield.compare(r.get("_mediatypes", set()))]
-    except Exception:
-        pass
-    return rows
+        rows = _filter(rows, query_one, widget_id, value)
+    minimum = _optional_widget(query_one, "post_min_new_media_input")
+    text = minimum.value.strip() if minimum is not None else ""
+    if text:
+        if not text.isdecimal():
+            raise InvalidFilter("Enter a whole number for minimum new media.")
+        count = int(text)
+        rows = [r for r in rows if int(r.get("new_media", 0)) >= count]
+    return _filter(rows, query_one, "post_mediatype", lambda r: r.get("_mediatypes", set()))

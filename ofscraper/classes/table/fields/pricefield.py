@@ -48,6 +48,9 @@ class PriceField(Vertical):
         raw_max = self.query_one(f"#{self.filter_name}_max").value.strip()
         if not raw_min and not raw_max:
             return True
+        # An invalid upper bound must still be reported if all prices are below the minimum.
+        minimum = float(raw_min) if raw_min else None
+        maximum = float(raw_max) if raw_max else None
         val_str = str(value or "").strip().lstrip("$").replace(",", "").lower()
         if val_str in {"free", "unlocked", ""}:
             numeric = 0.0
@@ -56,9 +59,9 @@ class PriceField(Vertical):
                 numeric = float(val_str)
             except ValueError:
                 return False
-        if raw_min and numeric < float(raw_min):
+        if minimum is not None and numeric < minimum:
             return False
-        if raw_max and numeric > float(raw_max):
+        if maximum is not None and numeric > maximum:
             return False
         return True
 

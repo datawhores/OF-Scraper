@@ -691,6 +691,183 @@ def test_a_two_part_length_fills_hours_and_minutes(table_env):
 # ----------------------------------------------------------------------
 
 
+def test_inspect_stays_on_posts_when_media_filter_is_invalid(table_env):
+    rows = [_row(1, username="first"), _row(2, username="second")]
+
+    async def steps(app, pilot):
+        notices = []
+        app.notify = lambda msg, **kwargs: notices.append(msg)
+        post_id = app.query_one("#post_id_input")
+        username = app.query_one("#username")
+        post_id.value = "123"
+        username.value = "fir"
+        bound = app.query_one("#minDate")
+        bound.value = "2025-1"
+        assert await pilot.click("#post_tab")
+        await pilot.press("f")
+        assert app._active_page() == "post_table_page"
+        assert "post date" in notices[-1]
+        assert (post_id.value, username.value) == ("123", "fir")
+        assert not app.cart.cart_rows()
+
+        bound.value = ""
+        await pilot.press("f")
+        assert app._active_page() == "media_table_page"
+        assert app.query_one("#post_id_input").value == str(rows[0]["post_id"])
+        assert app.table.row_count == 1
+        app.action_select_all_filtered()
+        assert app.cart.cart_rows() == [rows[0]]
+
+    _drive(rows, steps, post_rows=[dict(row, new_media=1) for row in rows])
+
+
+def test_an_impossible_date_gets_a_plain_message(table_env):
+    async def steps(app, pilot):
+        notices = []
+        app.notify = lambda msg, **kwargs: notices.append(msg)
+        app.query_one("#minDate").value = "2025.13.45"
+        assert not app.filter_table()
+        assert "YYYY-MM-DD" in notices[-1]
+        assert "month must be" not in notices[-1]
+
+    _drive([_row(1)], steps)
+
+
+@pytest.mark.parametrize("button,sidebar_id,bound", [
+    ("#filter", "#options_sidebar", "#minDate"),
+    ("#post_filter", "#post_options_sidebar", "#post_post_date_minDate"),
+])
+def test_a_failed_filter_keeps_its_sidebar_open(table_env, button, sidebar_id, bound):
+    async def steps(app, pilot):
+        app.notify = lambda *a, **k: None
+        if button == "#post_filter":
+            assert await pilot.click("#post_tab")
+        sidebar = app.query_one(sidebar_id)
+        sidebar.toggle_hidden()
+        assert not sidebar.has_class("-hidden")
+        app.query_one(bound).value = "2025-1"
+        app.on_button_pressed(SimpleNamespace(button=app.query_one(button)))
+        await pilot.pause()
+        # the broken bound stays in view
+        assert not sidebar.has_class("-hidden")
+
+    _drive([_row(1)], steps, post_rows=[_row(1, new_media=1)])
+
+
+def test_a_new_media_sort_reorders_under_the_table_lock(table_env, monkeypatch):
+    import ofscraper.classes.table.app as table_app
+
+    async def steps(app, pilot):
+        held = []
+        real = table_app.filters.in_table_order
+
+        def order(*args):
+            held.append(table_app.mutex.locked())
+            return real(*args)
+
+        monkeypatch.setattr(table_app.filters, "in_table_order", order)
+        app.update_table_sort("number")
+        assert held == [True]
+
+    _drive([_row(1), _row(2)], steps)
+
+
+def test_filtering_media_does_not_leave_posts(table_env):
+    async def steps(app, pilot):
+        assert await pilot.click("#post_tab")
+        assert app.filter_table()
+        assert app._active_page() == "post_table_page"
+
+    _drive([_row(1)], steps)
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_inspect_validates_bounds_even_if_no_media_match(table_env, empty):
+    async def steps(app, pilot):
+        notices = []
+        app.notify = lambda msg, **kwargs: notices.append(msg)
+        app.query_one("#downloaded").select_true()
+        app.query_one("#minDate").value = "2025-1"
+        assert await pilot.click("#post_tab")
+        await pilot.press("f")
+        assert app._active_page() == "post_table_page"
+        assert "YYYY-MM-DD" in notices[-1]
+        assert app.table.row_count == len(rows)
+        app.query_one("#minDate").value = ""
+        app.query_one("#price_min").value = "1"
+        app.query_one("#price_max").value = "-"
+        assert not app.filter_table()
+        assert "price" in notices[-1]
+        assert app.table.row_count == len(rows)
+
+    rows = [] if empty else [_row(1)]
+    _drive(rows, steps, post_rows=[_row(1, new_media=1)])
+
+
+def test_invalid_post_filters_preserve_page_and_explain_bounds(table_env):
+    async def steps(app, pilot):
+        notices = []
+        app.notify = lambda msg, **kwargs: notices.append(msg)
+        assert await pilot.click("#post_tab")
+        app.query_one("#post_per_page_input").value = "1"
+        app.pagers["post"].page = 2
+        app.set_post_page()
+        app.query_one("#post_post_date_minDate").value = "2025-01-02"
+        app.query_one("#post_post_date_maxDate").value = "2025-01-01"
+        app.filter_post_table()
+        assert app.pagers["post"].page == 2
+        assert app.post_table.ordered_rows[0].key.value == "2"
+        assert "post date" in notices[-1] and "post post" not in notices[-1]
+        assert "earliest date is after the latest date" in notices[-1]
+
+    _drive([], steps, post_rows=[_row(1), _row(2)])
+
+
+@pytest.mark.parametrize("posts", [False, True])
+def test_invalid_filter_sort_keeps_rows_and_headers(table_env, posts):
+    async def steps(app, pilot):
+        if posts:
+            assert await pilot.click("#post_tab")
+        table = app.post_table if posts else app.table
+        sort = app.post_sort if posts else app.media_sort
+        sort_by = app.update_post_table_sort if posts else app.update_table_sort
+        headers = [c.label.plain for c in table.ordered_columns]
+        bound = app.query_one("#post_post_date_minDate" if posts else "#minDate")
+        bound.value = "2025-1"
+        sort_by("username")
+        assert [c.label.plain for c in table.ordered_columns] == headers
+        assert [r.key.value for r in table.ordered_rows] == ["1", "2", "3"]
+        assert sort.key == "number"
+
+        bound.value = ""
+        app.query_one("#post_username" if posts else "#username").value = "s"
+        sort_by("username")
+        assert sort.key == "username"
+        assert [r.key.value for r in table.ordered_rows] == ["2", "1"]
+
+    rows = [_row(1, username="second"), _row(2, username="first"), _row(3, username="third")]
+    _drive(rows, steps, post_rows=[dict(row) for row in rows])
+
+
+def test_invalid_date_keeps_previous_results(table_env):
+    async def steps(app, pilot):
+        bound = app.query_one("#minDate")
+        bound.value = "2025-01-01"
+        app.filter_table()
+        assert not app._filtered_rows
+        notices = []
+        app.notify = lambda msg, **kwargs: notices.append(msg)
+        bound.value = "invalid"
+        app.filter_table()
+        assert notices and not app._filtered_rows
+        bound.value = ""
+        app.query_one("#price").compare = lambda value: int("invalid")
+        app.filter_table()
+        assert "price" in notices[-1] and not app._filtered_rows
+
+    _drive([_row(1)], steps)
+
+
 def test_an_unreadable_date_bound_does_not_hide_rows(table_env):
     media_rows = [
         _row(1, post_date="2024-05-01 12:00:00"),
