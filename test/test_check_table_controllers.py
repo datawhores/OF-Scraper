@@ -292,6 +292,18 @@ def test_load_with_nothing_saved_hides_the_extra_columns(store):
     assert not columns.EXTRA_COLUMNS & set(prefs.media)
 
 
+def test_toggle_preserves_saved_custom_columns(store):
+    prefs = columns.ColumnPrefs()
+    prefs.apply(["username"], [], save=True)
+    prefs.apply(["text"], [])
+    prefs.toggle_extra()
+    loaded = columns.ColumnPrefs()
+    loaded.load()
+    assert loaded.show_extra
+    assert "username" in loaded.media
+    assert "text" not in loaded.media
+
+
 def test_extra_columns_toggle_and_the_flag_is_saved(store):
     prefs = columns.ColumnPrefs()
     prefs.load()
@@ -370,3 +382,26 @@ def test_media_info_counts_and_flags_an_empty_filter():
 
 def test_cart_info_line():
     assert "[Queued: 2]" in info.cart_info(2, 1) and "[Active: 1]" in info.cart_info(2, 1)
+
+
+@pytest.mark.parametrize("failure", ["false", "error"])
+def test_toggle_reports_a_save_that_failed(monkeypatch, failure):
+    def refuse(key, value):
+        if failure == "error":
+            raise OSError("cache is read-only")
+        return False
+
+    monkeypatch.setattr(
+        columns, "cache", SimpleNamespace(get=lambda k, default=None: None, set=refuse)
+    )
+    prefs = columns.ColumnPrefs()
+    prefs.load()
+    assert prefs.toggle_extra() is False
+    # the columns still change for this session
+    assert prefs.show_extra and columns.EXTRA_COLUMNS <= set(prefs.media)
+
+
+def test_toggle_reports_a_save_that_worked(store):
+    prefs = columns.ColumnPrefs()
+    prefs.load()
+    assert prefs.toggle_extra() is True
