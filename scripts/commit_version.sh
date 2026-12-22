@@ -1,5 +1,4 @@
 #!/bin/bash
-# A best practice for scripts: exit immediately if any command fails.
 set -e
 
 # --- Default fallbacks for all outputs ---
@@ -9,7 +8,7 @@ SHORT_HASH="0000000"
 LONG_HASH=$(printf '%0.s0' {1..40})
 COMMIT_TIMESTAMP="0000000000" # Unix timestamp (e.g., 1678886730)
 BASE_VERSION="0.0.0"
-SANITIZED_BASE_VERSION="0-0-0"
+SANITIZED_BASE_VERSION="0_0_0"
 PUSH_TYPE="unknown" # Will be "initial_push", "fast_forward_or_merge", "rewind_or_older_commit_pushed", "non_linear_force_push"
 IS_NEWER="false" # Boolean string "true" or "false"
 
@@ -44,19 +43,19 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         echo "Release tag build: ${BASE_VERSION}"
     fi
 
-    # Sanitize BASE_VERSION for use in Git tag/Docker tag names (replace . and + with -)
+    # Replace . and + with _ for use in tag and file names
     SANITIZED_BASE_VERSION=$(echo "$BASE_VERSION" | sed 's/[.+]/_/g')
     echo "Sanitized Base Version: ${SANITIZED_BASE_VERSION}"
 
-    # Generate the full version string (always with hash for development builds)
+    # Release tag builds use the bare version. Other builds add the commit hash.
     if [ "$IS_RELEASE" = "true" ]; then
         VERSION="${BASE_VERSION}"
     else
         VERSION="${BASE_VERSION}+g${SHORT_HASH}"
     fi
-    echo "Generated version (always with hash): ${VERSION}"
+    echo "Generated version: ${VERSION}"
 
-    # Sanitize the full version string for file/directory names (replace . + - with _)
+    # Replace . + and - with _ for use in file and folder names
     SANITIZED_VERSION=$(echo "$VERSION" | sed 's/[.+-]/_/g')
 
     # --- Determine Push Direction (Requires GITHUB_EVENT_BEFORE) ---
