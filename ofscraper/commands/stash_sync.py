@@ -569,6 +569,145 @@ def scan(client, paths, timeout=3600, poll=2.0):
     raise StashError(f"Stash scan didn't finish within {timeout}s")
 
 
+class _Metadata:
+    """Resolve shared entities only after a file matches an item in Stash."""
+
+    def __init__(self, client, apply, studio, tag_prefix, tags, organized, sites):
+        self.client = client
+        self.apply = apply
+        self.studio = studio
+        self.tag_prefix = tag_prefix
+        self.tags = tags
+        self.organized = organized
+        # A studio shared by both sites has no single site URL.
+        self.mixed = studio is not None and len(sites) > 1
+        self.studios = {}
+        self.tag_cache = {}
+        self.performers = {}
+        self.galleries = {}
+        if studio is not None:
+            # Check the requested name before scanning or making any changes.
+            found = find_or_create(client, "studio", studio, False)
+            if found is not None:
+                self.studios[studio.lower()] = found
+
+    def studio_id(self, site):
+        name = self.studio or SITES[site]["studio"]
+        key = name.lower()
+        if key not in self.studios:
+            extra = {} if self.mixed else {"urls": [SITES[site]["studio_url"]]}
+            self.studios[key] = find_or_create(self.client, "studio", name, self.apply, extra)
+        return self.studios[key]
+
+    def tag_id(self, tag):
+        key = tag.lower()
+        if key not in self.tag_cache:
+            self.tag_cache[key] = find_or_create(self.client, "tag", tag, self.apply)
+        return self.tag_cache[key]
+
+    def performer_id(self, site, name, *, add_url=True):
+        # per site: a name on both sites is a performer with each site's
+        # link and label
+        key = (site, name.lower())
+        if key not in self.performers:
+            extra = {"urls": [SITES[site]["creator_url"].format(name)]} if add_url else {}
+            self.performers[key] = find_or_create(
+                self.client, "performer", name, self.apply, extra, SITES[site]["label"]
+            )
+        return self.performers[key]
+
+    def tag_ids(self, meta, sources, prefix, preview=False):
+        if not self.tags:
+            return []
+        names = [f"{prefix}{source}" for source in sorted(sources)]
+        if preview:
+            names.append(f"{prefix}Preview")
+        return [self.tag_id(name) for name in names + meta.get("hashtags", [])]
+
+    def update(self, kind, item, changes, counts):
+        """Count the same planned changes in preview and apply mode."""
+        prefix = "galleries_" if kind == "gallery" else ""
+        if not changes:
+            counts[prefix + "up_to_date"] += 1
+            return
+        counts[prefix + ("updated" if self.apply else "to_update")] += 1
+        if self.apply:
+            self.client.call(UPDATE[kind], {"input": {"id": item["id"], **changes}})
+
+    def gallery_id(self, site, prefix, creator_id, meta, counts):
+        """Find, fill in or create the gallery for one post or message."""
+        key = (site, meta["code"])
+        if key in self.galleries:
+            return self.galleries[key]
+        people = [creator_id] + [self.performer_id(site, name) for name in meta["mentions"]]
+        tag_ids = self.tag_ids(meta, meta["sources"], prefix)
+        urls = [url for url in (meta.get("url"), meta.get("replaces")) if url]
+        existing = find_gallery(self.client, meta["code"], urls)
+        changes = plan(existing or {}, meta, people, self.studio_id(site), tag_ids, self.organized)
+        if existing:
+            self.update("gallery", existing, changes, counts)
+            gallery_id = existing["id"]
+        elif self.apply:
+            counts["galleries_created"] += 1
+            gallery_id = self.client.call(CREATE_GALLERY, {"input": changes})["galleryCreate"]["id"]
+        else:
+            counts["galleries_to_create"] += 1
+            gallery_id = None
+        self.galleries[key] = gallery_id
+        return gallery_id
+
+    def plan_file(self, site, creator_id, item, entry, counts):
+        prefix = SITES[site]["tag_prefix"] if self.tag_prefix is None else self.tag_prefix
+        meta = entry["meta"]
+        people = [creator_id] + [self.performer_id(site, name) for name in meta.get("mentions", [])]
+        tag_ids = self.tag_ids(meta, entry["api_types"], prefix, site == FANSLY and entry["preview"])
+        gallery_ids = [
+            self.gallery_id(site, prefix, creator_id, gallery, counts)
+            for gallery in entry.get("galleries", {}).values()
+        ]
+        return plan(item, meta, people, self.studio_id(site), tag_ids, self.organized, gallery_ids)
+
+    def sync_creator(self, rows, site, username, files, sample):
+        name = username or rows.creator
+        counts = defaultdict(int)
+        not_found = []
+        creator_id = None
+        matched = False
+        for entry, stash_path in files:
+            kind = KINDS.get(entry["media_type"])
+            if kind is None:
+                counts["unsupported_type"] += 1
+                continue
+            item = find_item(self.client, kind, stash_path)
+            if item is None:
+                counts["not_in_stash"] += 1
+                if len(not_found) < sample:
+                    not_found.append(stash_path)
+                continue
+            if not matched:
+                creator_id = self.performer_id(site, name, add_url=bool(username))
+                matched = True
+            changes = self.plan_file(site, creator_id, item, entry, counts)
+            self.update(kind, item, changes, counts)
+        if not matched:
+            creator_id = find_or_create(self.client, "performer", name, False)
+        model = {
+            "database": rows.name,
+            "performer": name,
+            "performer_exists": creator_id is not None,
+            "files": len(files),
+            **counts,
+        }
+        if not_found:
+            model["not_in_stash_sample"] = not_found
+        if counts.get("not_in_stash") and not matched:
+            model["hint"] = (
+                "None of these files are in Stash. Scan the folders in Stash (or use --scan), "
+                "and if Stash sees them under another path, e.g. in Docker, add --path-map LOCAL=STASH."
+            )
+        return model, counts
+
+
 def sync(
     databases,
     client,
@@ -590,149 +729,16 @@ def sync(
     """
     models, skipped = read_creators(creator_rows.files(databases)) if read is None else read
     models = _mapped_models(models, mappings)
-
-    studios = {}
-    if studio is not None:
-        # A --studio Stash would refuse stops the run before anything in Stash
-        # is scanned, created or changed; this only reads
-        found = find_or_create(client, "studio", studio, False)
-        if found is not None:
-            studios[studio.lower()] = found
-
+    sites = {site for _, site, _, _ in models}
+    metadata = _Metadata(client, apply, studio, tag_prefix, tags, organized, sites)
     if do_scan and apply:
         folders = _scan_folders(models)
         if folders:
             scan(client, folders)
 
-    # The studio, performers, tags and galleries are looked up (and created)
-    # only once a file is found, so a run that matches nothing leaves Stash unchanged
-    tag_cache = {}
-    performers = {}
-    galleries = {}
-
-    # caches are keyed ignoring case, as Stash's names are
-    # One --studio for several sites belongs to none of them, so it gets no site link
-    mixed = studio is not None and len({site for _, site, _, _ in models}) > 1
-
-    def studio_id(site):
-        name = studio or SITES[site]["studio"]
-        if name.lower() not in studios:
-            extra = {} if mixed else {"urls": [SITES[site]["studio_url"]]}
-            studios[name.lower()] = find_or_create(client, "studio", name, apply, extra)
-        return studios[name.lower()]
-
-    def tag_id(tag):
-        if tag_cache.get(tag.lower()) is None:
-            tag_cache[tag.lower()] = find_or_create(client, "tag", tag, apply)
-        return tag_cache[tag.lower()]
-
-    def performer_id(site, name):
-        if performers.get(name.lower()) is None:
-            performers[name.lower()] = find_or_create(
-                client, "performer", name, apply, {"urls": [SITES[site]["creator_url"].format(name)]},
-                SITES[site]["label"],
-            )
-        return performers[name.lower()]
-
-    def fansly_tags(meta, sources, prefix, preview=False):
-        if not tags:
-            return []
-        names = [f"{prefix}{source}" for source in sorted(sources)]
-        if preview:
-            names.append(f"{prefix}Preview")
-        return [tag_id(name) for name in names + meta["hashtags"]]
-
-    def gallery_id(site, prefix, creator_id, meta, counts):
-        """Find, fill in or create the gallery for one post or message."""
-        key = (site, meta["code"])
-        if key in galleries:
-            return galleries[key]
-        sid = studio_id(site)
-        people = [creator_id] + [performer_id(site, m) for m in meta["mentions"]]
-        tag_ids = fansly_tags(meta, meta["sources"], prefix)
-        existing = find_gallery(client, meta["code"], [u for u in (meta.get("url"), meta.get("replaces")) if u])
-        if existing:
-            changes = plan(existing, meta, people, sid, tag_ids, organized)
-            if changes:
-                counts["galleries_updated" if apply else "galleries_to_update"] += 1
-                if apply:
-                    client.call(UPDATE["gallery"], {"input": {"id": existing["id"], **changes}})
-            else:
-                counts["galleries_up_to_date"] += 1
-            galleries[key] = existing["id"]
-            return existing["id"]
-        counts["galleries_created" if apply else "galleries_to_create"] += 1
-        if not apply:
-            galleries[key] = None
-            return None
-        new = {"title": meta["title"], "code": meta["code"], "studio_id": sid, "performer_ids": people}
-        for field in ("details", "date"):
-            if meta.get(field):
-                new[field] = meta[field]
-        if meta.get("url"):
-            new["urls"] = [meta["url"]]
-        if tag_ids:
-            new["tag_ids"] = list(dict.fromkeys(tag_ids))
-        if organized:
-            new["organized"] = True
-        galleries[key] = client.call(CREATE_GALLERY, {"input": new})["galleryCreate"]["id"]
-        return galleries[key]
-
     report = {"apply": apply, "models": [], "totals": defaultdict(int)}
     for rows, site, username, files in models:
-        name = username or rows.creator
-        extra = {"urls": [SITES[site]["creator_url"].format(username)]} if username else {}
-        prefix = SITES[site]["tag_prefix"] if tag_prefix is None else tag_prefix
-        creator_id = None
-        performer_checked = False
-        counts = defaultdict(int)
-        not_found = []
-        for entry, stash_path in files:
-            kind = KINDS.get(entry["media_type"])
-            if kind is None:
-                counts["unsupported_type"] += 1
-                continue
-            item = find_item(client, kind, stash_path)
-            if item is None:
-                counts["not_in_stash"] += 1
-                if len(not_found) < sample:
-                    not_found.append(stash_path)
-                continue
-            if not performer_checked:
-                creator_id = find_or_create(client, "performer", name, apply, extra, SITES[site]["label"])
-                performer_checked = True
-            if site == FANSLY:
-                meta = entry["meta"]
-                people = [creator_id] + [performer_id(site, m) for m in meta["mentions"]]
-                tag_ids = fansly_tags(meta, entry["api_types"], prefix, entry["preview"])
-                gallery_ids = [gallery_id(site, prefix, creator_id, g, counts) for g in entry["galleries"].values()]
-            else:
-                people = [creator_id]
-                tag_ids = [tag_id(f"{prefix}{api_type}") for api_type in sorted(entry["api_types"])] if tags else []
-                gallery_ids = []
-            changes = plan(item, entry["meta"], people, studio_id(site), tag_ids, organized, gallery_ids)
-            if not changes:
-                counts["up_to_date"] += 1
-                continue
-            counts["updated" if apply else "to_update"] += 1
-            if apply:
-                client.call(UPDATE[kind], {"input": {"id": item["id"], **changes}})
-        if not performer_checked:
-            creator_id = find_or_create(client, "performer", name, False)
-        model = {
-            "database": rows.name,
-            "performer": name,
-            "performer_exists": creator_id is not None,
-            "files": len(files),
-            **counts,
-        }
-        if not_found:
-            model["not_in_stash_sample"] = not_found
-        if counts.get("not_in_stash") and not performer_checked:
-            model["hint"] = (
-                "None of these files are in Stash. Scan the folders in Stash (or use --scan), "
-                "and if Stash sees them under another path, e.g. in Docker, add --path-map LOCAL=STASH."
-            )
+        model, counts = metadata.sync_creator(rows, site, username, files, sample)
         report["models"].append(model)
         for key, value in counts.items():
             report["totals"][key] += value
