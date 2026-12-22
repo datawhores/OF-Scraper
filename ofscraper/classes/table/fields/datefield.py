@@ -90,10 +90,13 @@ class DateField(Container):
         raw = str(raw or "").strip()
         if not raw:
             return None
+        if not re.fullmatch(r"\d{4}([.-])\d{2}\1\d{2}", raw):
+            raise ValueError("Expected YYYY-MM-DD or YYYY.MM.DD")
         try:
-            return arrow.get(self.convertString(raw) or raw).floor("day")
-        except Exception:
-            return None
+            return arrow.get(raw).floor("day")
+        except ValueError:
+            # e.g. month 13: Arrow's own message isn't meant for the user
+            raise ValueError(f"{raw} isn't a real date. Expected YYYY-MM-DD") from None
 
     def compare(self, value):
         if not self._date_inputs:
@@ -107,9 +110,12 @@ class DateField(Container):
         # With both bounds empty, keep rows without a date.
         if min_val is None and max_val is None:
             return True
-        # a row without a readable date ("Probably Deleted") is outside it
-        parsed = self._parse_day(value)
-        if parsed is None:
+        if min_val and max_val and min_val > max_val:
+            raise ValueError("The earliest date is after the latest date")
+        # An undated row is outside an active range.
+        try:
+            parsed = arrow.get(self.convertString(value)).floor("day")
+        except (ValueError, TypeError):
             return False
         if min_val is not None and parsed < min_val:
             return False

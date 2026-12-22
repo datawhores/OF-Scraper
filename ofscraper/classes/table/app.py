@@ -255,14 +255,17 @@ class InputApp(App):
         elif btn_id in ["filter", "filter2"]:
             sidebar = self.query_one("#options_sidebar")
             sidebar.toggle_hidden()
+            # a filter that failed stays in view to be fixed
+            if not self.filter_table() and sidebar.has_class("-hidden"):
+                sidebar.toggle_hidden()
             self.focus_table_if_hidden_in(sidebar)
-            self.filter_table()
             self.update_toggle_labels()
         elif btn_id in ["post_filter", "post_filter2"]:
             sidebar = self.query_one("#post_options_sidebar")
             sidebar.toggle_hidden()
+            if not self.filter_post_table() and sidebar.has_class("-hidden"):
+                sidebar.toggle_hidden()
             self.focus_table_if_hidden_in(sidebar)
-            self.filter_post_table()
             self.update_toggle_labels()
 
         # Pagination Logic
@@ -816,12 +819,17 @@ class InputApp(App):
             self.media_sort.toggle(label)
             self._sort_media()
 
-    def set_filtered_rows(self):
-        self._filter_runner()
+    def set_filtered_rows(self) -> bool:
+        return self._filter_runner()
 
-    def _filter_runner(self):
-        with mutex:
-            self._filtered_rows = filters.filter_media_rows(self.table_data, self.query_one)
+    def _filter_runner(self) -> bool:
+        try:
+            with mutex:
+                self._filtered_rows = filters.filter_media_rows(self.table_data, self.query_one)
+        except filters.InvalidFilter as exc:
+            self.notify(f"{exc} Keeping previous results.", severity="warning")
+            return False
+        return True
 
     def update_input(self, col_name, value):
         try:
@@ -857,21 +865,28 @@ class InputApp(App):
         self.update_search_info()
 
     def update_table_sort(self, key):
-        self.set_sort(key)
         active_tab = self.query_one(ContentSwitcher).current
+        if active_tab == "media_table_page" and not self.set_filtered_rows():
+            return
+        self.set_sort(key)
         if active_tab == "media_table_page":
+            with mutex:
+                self._filtered_rows = filters.in_table_order(
+                    self.table_data, self._filtered_rows
+                )
             self._insert_visible_table(self.query_one("#media_table"))
-            self.set_filtered_rows()
             self.set_page()
         elif active_tab == "cart_page":
             self._insert_visible_table(self.query_one("#cart_data_table"))
             self.update_cart_table()
 
-    def filter_table(self):
-        self.set_filtered_rows()
+    def filter_table(self) -> bool:
+        if not self.set_filtered_rows():
+            return False
         self.pagers["main"].page = 1
         self.set_page()
         self.update_search_info()
+        return True
 
     def set_page(self):
         with mutex:
@@ -989,12 +1004,18 @@ class InputApp(App):
             key = ptable.coordinate_to_cell_key(ptable.cursor_coordinate).row_key.value
         except Exception:
             return
+        # an invalid filter keeps the post table, and the boxes as they were
+        post_id = self.query_one("#post_id_input", Input)
+        username = self.query_one("#username")
+        previous = post_id.value, username.value
         prow = next((r for r in self.post_data if str(r["index"]) == str(key)), None)
         if not prow:
             return
         self.query_one("#username").select_exact(post_key(prow)[1])
         self.query_one("#post_id").update_table_val(str(prow["post_id"]))
-        self.filter_table()
+        if not self.filter_table():
+            post_id.value, username.value = previous
+            return
         self.query_one(ContentSwitcher).current = "media_table_page"
         self.set_active_tab("table")
 
@@ -1017,23 +1038,32 @@ class InputApp(App):
         )
 
     def update_post_table_sort(self, key: str) -> None:
+        if not self._post_filter_runner():
+            return
         with mutex:
             self.post_sort.toggle(key)
             self._sort_posts()
+            self._filtered_post_rows = filters.in_table_order(self.post_data, self._filtered_post_rows)
         self._insert_post_visible_table()
-        self._post_filter_runner()
         self.set_post_page()
         self.update_post_search_info()
 
-    def _post_filter_runner(self) -> None:
-        with mutex:
-            self._filtered_post_rows = filters.filter_post_rows(self.post_data, self.query_one)
+    def _post_filter_runner(self) -> bool:
+        try:
+            with mutex:
+                self._filtered_post_rows = filters.filter_post_rows(self.post_data, self.query_one)
+        except filters.InvalidFilter as exc:
+            self.notify(f"{exc} Keeping previous results.", severity="warning")
+            return False
+        return True
 
-    def filter_post_table(self) -> None:
-        self._post_filter_runner()
+    def filter_post_table(self) -> bool:
+        if not self._post_filter_runner():
+            return False
         self.pagers["post"].page = 1
         self.set_post_page()
         self.update_post_search_info()
+        return True
 
     def reset_post_table(self) -> None:
         for wid in filters.POST_FILTER_IDS:
