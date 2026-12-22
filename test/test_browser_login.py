@@ -6,7 +6,9 @@ localhost, and Firefox is a profile folder written the way Firefox writes it.
 
 import asyncio
 import contextlib
+import http.server
 import json
+import plistlib
 import shutil
 import sqlite3
 import subprocess
@@ -258,6 +260,100 @@ def test_a_profile_still_in_use_is_deleted_later_or_reported(monkeypatch, caplog
         assert (str(profiles[0]) in caplog.text) is (holds is None)
     finally:
         real(profiles[0], ignore_errors=True)
+
+
+# ------------------------------------------------------------------- Safari
+
+@pytest.fixture
+def safari(tmp_path):
+    contents = tmp_path / "Safari.app" / "Contents"
+    contents.mkdir(parents=True)
+    contents.joinpath("Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": "26.6.2"}))
+    return str(tmp_path / "Safari.app")
+
+
+@pytest.mark.parametrize(
+    "code,cookies,problem",
+    [(0, COOKIES, None), (0, {"sess": "visitor"}, "before you were logged in"), (1, {}, "couldn't show")],
+)
+def test_the_login_from_the_safari_window(monkeypatch, safari, code, cookies, problem):
+    def window(args, **options):
+        assert args[-3:] == ["https://onlyfans.com/", "bcTokenSha", "26.6.2"]
+        assert options["input"] == browser_login.safari_window.SCRIPT
+        found = json.dumps({"cookies": cookies, "token": TOKEN, "agent": AGENT})
+        return SimpleNamespace(returncode=code, stdout="" if code else found, stderr="execution error")
+
+    monkeypatch.setattr(browser_login.subprocess, "run", window)
+    if problem:
+        with pytest.raises(browser_login.LoginError, match=problem):
+            browser_login.log_in("Safari", safari)
+    else:
+        assert browser_login.log_in("Safari", safari) == LOGIN
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(sys.platform != "darwin", reason="opens a real window, on a Mac")
+@pytest.mark.parametrize("close", ["win.performClose(null)", "app.terminate(null)"])
+def test_the_real_safari_window(monkeypatch, close):
+    """A made-up site: a click, a key and Enter log in, on a page it opens in a new window."""
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            page = b"""<form action="/feed" target="_blank">
+                <input name="typed" style="position: fixed; inset: 0; width: 100%; height: 100%"></form>"""
+            if self.path == "/feed?typed=x":
+                for name, value in COOKIES.items():
+                    self.send_header("Set-Cookie", f"{name}={value.replace(' ', '_')}; HttpOnly; Path=/")
+                page = f"<h1>made-up feed</h1><script>localStorage.setItem('bcTokenSha', '{TOKEN}')</script>".encode()
+            self.end_headers()
+            self.wfile.write(page)
+
+        def log_message(self, *args):
+            pass
+
+    script = browser_login.safari_window.SCRIPT
+    start, look = "  app.run;\n", "if (open) return look();"
+    assert script.count(start) == script.count(look) == 1
+    # what a person does, one step a second, and then it closes by itself
+    person = """
+  const at = $.NSMakePoint(500, 400), now = () => $.NSProcessInfo.processInfo.systemUptime;
+  const click = (type) => app.postEventAtStart($.NSEvent.mouseEventWithTypeLocationModifierFlagsTimestampWindowNumberContextEventNumberClickCountPressure(
+    type, at, 0, now(), win.windowNumber, null, 0, 1, 1), false);
+  const press = (text, code) => { for (const type of [$.NSEventTypeKeyDown, $.NSEventTypeKeyUp])
+    app.postEventAtStart($.NSEvent.keyEventWithTypeLocationModifierFlagsTimestampWindowNumberContextCharactersCharactersIgnoringModifiersIsARepeatKeyCode(
+      type, at, 0, now(), win.windowNumber, null, $(text), $(text), false, code), false); };
+  const steps = {
+    3: () => { click($.NSEventTypeLeftMouseDown); click($.NSEventTypeLeftMouseUp); },
+    4: () => press("x", 7),
+    5: () => press("\\r", 36),
+    8: () => CLOSE,
+  };
+  let seconds = 0;
+""".replace("CLOSE", close)
+    script = script.replace(start, person + start)
+    script = script.replace(look, "if (open) { (steps[++seconds] || (() => {}))(); return look(); }")
+    monkeypatch.setattr(browser_login.safari_window, "SCRIPT", script)
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setattr(browser_login, "SITE", f"http://127.0.0.1:{server.server_port}/")
+        try:
+            login = browser_login.log_in("Safari", browser_login.SAFARI)
+        finally:
+            server.shutdown()
+    agent = login.pop("user_agent")
+    assert login == {key: value for key, value in LOGIN.items() if key != "user_agent"}
+    assert "Version/" in agent and agent.endswith(" Safari/605.1.15")
+
+
+def test_safari_is_offered_on_a_mac(monkeypatch, safari):
+    monkeypatch.setattr(browser_login, "SAFARI", safari)
+    monkeypatch.setattr(browser_login, "_find", lambda *where: None)
+    monkeypatch.setattr(browser_login.sys, "platform", "win32")
+    assert browser_login.installed() == {}
+    monkeypatch.setattr(browser_login.sys, "platform", "darwin")
+    assert browser_login.installed() == {"Safari": safari}
 
 
 # ------------------------------------------------------------------ the menu

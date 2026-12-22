@@ -9,6 +9,8 @@ normal one isn't touched and no second copy of the login stays behind.
 - **Firefox** keeps its cookies and storage in plain SQLite files, which are read
   after the window closes. Its debugging port isn't used, as it makes the
   browser tell sites that it's automated.
+- **Safari** can't use a profile of its own, so this opens a window with
+  Safari's engine instead: see ``safari_window.py``.
 
 The user closes the window: OnlyFans can ask for an age or ID check after the
 login, so having a login doesn't mean the user is done.
@@ -21,6 +23,7 @@ import json
 import logging
 import os
 import pathlib
+import plistlib
 import shutil
 import socket
 import sqlite3
@@ -33,6 +36,7 @@ import time
 import aiohttp
 import psutil
 
+from ofscraper.utils.auth.utils import safari_window
 from ofscraper.utils.context.run_async import run
 from ofscraper.vendor import browser_cookie3
 
@@ -56,6 +60,7 @@ FIREFOX = {
     "Firefox": ("firefox.exe", "Firefox", ("firefox",)),
     "LibreWolf": ("librewolf.exe", "LibreWolf", ("librewolf",)),
 }
+SAFARI = "/Applications/Safari.app"
 # no welcome pages or default browser question in front of the site
 FIREFOX_PREFS = """\
 user_pref("browser.aboutwelcome.enabled", false);
@@ -77,6 +82,8 @@ def installed() -> dict:
     ):
         return {}
     found = {name: _find(*where) for name, where in {**CHROMIUM, **FIREFOX}.items()}
+    if sys.platform == "darwin" and os.path.isdir(SAFARI):
+        found["Safari"] = SAFARI
     return {name: path for name, path in found.items() if path}
 
 
@@ -105,6 +112,8 @@ def _find(windows, mac, linux):
 def log_in(name: str, path: str) -> dict:
     """Open the browser, wait for the user to log in, and return the
     ``auth.json`` values. Raises ``LoginError`` when there are none to read."""
+    if name == "Safari":
+        return _safari(path)
     profile = tempfile.mkdtemp(prefix="ofscraper-login-")
     try:
         if name in FIREFOX:
@@ -328,3 +337,21 @@ def _firefox_token(profile):
     if row is None:
         return None
     return row[0].decode() if isinstance(row[0], bytes) else row[0]
+
+
+# ------------------------------------------------------------------- Safari
+
+def _safari(path):
+    info = plistlib.loads(pathlib.Path(path, "Contents", "Info.plist").read_bytes())
+    window = subprocess.run(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-", SITE, TOKEN, info["CFBundleShortVersionString"]],
+        input=safari_window.SCRIPT, capture_output=True, encoding="utf-8", check=False,
+    )
+    if window.returncode:
+        log.debug(f"Safari login window: {window.stderr.strip()}")
+        raise LoginError("macOS couldn't show the login window")
+    found = json.loads(window.stdout)
+    auth = _auth(found["cookies"], found["token"], found["agent"])
+    if not auth:
+        raise LoginError("the window was closed before you were logged in")
+    return auth
