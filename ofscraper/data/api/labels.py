@@ -20,6 +20,7 @@ from types import SimpleNamespace
 
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
+import ofscraper.data.api.common.unchanged as unchanged
 import ofscraper.sites as sites
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.live.updater as progress_utils
@@ -44,6 +45,9 @@ API = "Labels"
 @stop.fetching
 async def get_labels(model_id, c=None, username=None):
     labels_ = only_asked_labels(await get_labels_data(model_id, c=c))
+    if username:
+        unchanged.note(model_id, API, labels_, "postsCount")
+        labels_ = [x for x in labels_ if unchanged.wanted(model_id, API, x["id"])]
     known = await get_known_label_posts(labels_, model_id, username)
     # Check mode (no username) always scans fully and leaves the marks alone.
     data = await get_posts_for_labels(

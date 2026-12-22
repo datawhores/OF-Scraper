@@ -168,6 +168,7 @@ Defined in `ofscraper/utils/of_env/values/main.py`.
 | <a id="download_sem_default"></a>`OFSC_DOWNLOAD_SEM_DEFAULT`<br>Key: `DOWNLOAD_SEM_DEFAULT` | **Default:** `6`. Default for `performance_options.download_sems` (number of concurrent downloads). |
 | <a id="fansly_stream_segments"></a>`OFSC_FANSLY_STREAM_SEGMENTS`<br>Key: `FANSLY_STREAM_SEGMENTS` | **Default:** `8`. How many files of one Fansly stream (HLS segments, AES-128 keys, DASH segments) are fetched at once before ffmpeg joins them locally (`fansly_stream_download.py`). [Details](#fansly_stream_segments-details). |
 | <a id="silent_rechecks"></a>`OFSC_SILENT_RECHECKS`<br>Key: `SILENT_RECHECKS` | **Default:** `3`. How many times to recheck a Fansly video that was saved without sound because the CDN refused its separate audio track and the direct file had no audio (`download/utils/silent.py`). [Details](#silent_rechecks-details). |
+| <a id="full_scan_days"></a>`OFSC_FULL_SCAN_DAYS`<br>Key: `FULL_SCAN_DAYS` | **Default:** `7`. How often, in days, an OnlyFans download run scans a creator's archived posts, streams, pinned posts, stories, labels and highlights in full. [Details](#full_scan_days-details). |
 | <a id="fansly_full_scan_days"></a>`OFSC_FANSLY_FULL_SCAN_DAYS`<br>Key: `FANSLY_FULL_SCAN_DAYS` | **Default:** `7`. How often, in days, a Fansly download run scans a creator's timeline and messages in full. [Details](#fansly_full_scan_days-details). |
 | <a id="text_type_default"></a>`OFSC_TEXT_TYPE_DEFAULT`<br>Key: `TEXT_TYPE_DEFAULT` | **Default:** `'letter'`. Default for `file_options.text_type_default` (`letter` or `word`). |
 | <a id="forbidden_characters_default"></a>`OFSC_FORBIDDEN_CHARACTERS_DEFAULT`<br>Key: `FORBIDDEN_CHARACTERS_DEFAULT` | **Default:** `'remove'`. Default for `file_options.forbidden_characters` (`remove` drops the characters a Windows file name can't hold; `replace` puts a look-alike in each one's place). |
@@ -206,6 +207,12 @@ How many files of one Fansly stream (HLS segments, AES-128 keys, DASH segments) 
 **Environment variable:** `OFSC_SILENT_RECHECKS` · **Default:** `3`
 
 How many times to recheck a Fansly video that was saved without sound because the CDN refused its separate audio track and the direct file had no audio (`download/utils/silent.py`). Each check fetches the audio playlist and its first segment with fresh links, once at the end of the run that saved it and once on each later download run for that creator that includes videos. If the audio succeeds, the video is downloaded again and replaces the silent file once it passes checks. After this many refused checks, the video is kept as is. Checks that fail for other reasons (network, rate limit) don't count. 0 turns rechecks off.
+
+##### `FULL_SCAN_DAYS` details
+
+**Environment variable:** `OFSC_FULL_SCAN_DAYS` · **Default:** `7`
+
+How often, in days, an OnlyFans download run scans a creator's archived posts, streams, pinned posts, stories, labels and highlights in full. Between full scans, a run leaves out the ones whose counts on OnlyFans are the same as at the last scan, and says so in the log. The counts miss some changes, such as one post swapped for another, so this is the longest such a change can be missed. A creator with media left to download, `--after`, `--force-all` and `advanced_options.incremental_downloads` off scan everything. 0 scans in full every time (`ofscraper/data/api/common/unchanged.py`).
 
 ##### `FANSLY_FULL_SCAN_DAYS` details
 
