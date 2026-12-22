@@ -59,12 +59,3 @@ async def merge_loop(curr_folder, new_db):
     db_merger = merge.MergeDatabase()
     failed, completed, skipped = await db_merger(curr_folder, new_db)
     return completed, skipped, failed
-
-    # while True:
-    #     failures = merge.batch_database_changes(new_db_folder, folder)
-    # if len(failures)==0:
-    #     return
-    # for failure in failures:
-    #     print("[red]Please read the following selections carfully[/red]")
-    #     model_id=prompts.model_id_prompt()
-    #     if model_id.isnumeric():

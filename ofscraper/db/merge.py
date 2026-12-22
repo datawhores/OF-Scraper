@@ -94,7 +94,6 @@ class MergeDatabase:
         self._data_init = False
         self._media_keys = ["media_id", "model_id"]
         self._media_row_keys = ["media_id", "model_id", "post_id"]
-        self._profile_key = ["user_id", "username"]
         self._model_key = "model_id"
 
     async def __call__(self, old_db_folder, new_db_path):
@@ -141,9 +140,6 @@ class MergeDatabase:
             for x in curr_medias:
                 if x["downloaded"]:
                     self._downloaded_medias.setdefault(self._media_key(x), x)
-            self._curr_profiles = _keys(
-                await get_all_profiles(db_path=self._new_db), self._profile_key
-            )
             self._curr_models = {
                 x[self._model_key] for x in await get_all_models(db_path=self._new_db)
             }
@@ -313,10 +309,8 @@ class MergeDatabase:
 
     async def merge_profiles_helper(self, old_db):
         inserts_old_db = await get_all_profiles(db_path=old_db)
-        # every name, also the ones the merged database has: such a name
-        # keeps its row there, and gets the dates of both
+        # Include existing names to keep the full date range for each name.
         await write_profile_table_transition(inserts_old_db, db_path=self._new_db)
-        self._curr_profiles.update(_keys(inserts_old_db, self._profile_key))
 
     async def merge_models_helper(self, old_db):
         inserts_old_db = get_single_model_via_profile(db_path=old_db)
