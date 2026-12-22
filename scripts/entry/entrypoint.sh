@@ -6,10 +6,8 @@ set -euo pipefail
 # USERNAME/GROUPNAME are still accepted
 APP_USER="${USER_NAME:-${USERNAME:-ofscraper}}"
 APP_GROUP="${GROUP_NAME:-${GROUPNAME:-$APP_USER}}"
-#home
 APP_HOME="${APP_HOME:-/home/ofscraper}"
 
-# ----------------s ---
 CURRENT_UID="$(id -u)"
 # Global flags to indicate if user/group could be set up for gosu
 _group_setup_for_gosu=false
@@ -20,13 +18,10 @@ APP_UID=""
 APP_GID=""
 
 # --- Source Libraries ---
-# Ensure these paths are correct relative to where entrypoint.sh runs
+# The image installs these next to the entrypoint
 . /usr/local/bin/entry/lib_user_setup.sh      # Contains determine_app_ids, setup_group, setup_user
 . /usr/local/bin/entry/lib_permissions.sh    # Contains handle_permissions
 . /usr/local/bin/entry/lib_paths.sh          # Contains functions to modify mount paths
-
-# You might want to place these lib files in a directory like /usr/local/bin
-# within your Docker image.
 
 # Main execution logic
 main() {

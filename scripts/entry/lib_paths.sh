@@ -32,6 +32,6 @@ set_config_dir_path() {
     # If the CONFIG_DIR environment variable is unset or empty,
     # default to a '.config' (hidden) directory relative to APP_HOME.
     if [ -z "${CONFIG_DIR-}" ]; then # Checking the current value of CONFIG_DIR (which would be unset/empty if not provided as ENV var)
-        CONFIG_DIR="$APP_HOME/.config" # Using .config as requested
+        CONFIG_DIR="$APP_HOME/.config"
     fi
 }
