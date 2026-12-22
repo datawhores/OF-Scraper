@@ -302,6 +302,25 @@ def marked(env):
         ).fetchall()
 
 
+@pytest.mark.parametrize(
+    "option, expected", [("--protected-only", [1]), ("--normal-only", [2])]
+)
+def test_db_download_type_limits_display_and_unmark(env, table, option, expected):
+    with contextlib.closing(sqlite3.connect(env.db)) as conn, conn:
+        conn.executemany(
+            "UPDATE medias SET link=? WHERE model_id=? AND media_id=?",
+            [("https://example.invalid/a.mpd", MODEL_ID, 1),
+             ("https://example.invalid/b.mp4", MODEL_ID, 2)],
+        )
+    before = marked(env)
+    assert table.run(option) == expected
+    assert table.run(option, "--unmark-permanent-skips") == expected
+    # Missing links cannot establish a download type.
+    assert marked(env) == [
+        row for row in before if row[0] != MODEL_ID or row[1] not in expected
+    ]
+
+
 def test_db_command_without_the_option_changes_nothing(env, table):
     before = all_rows(env)
     assert table.run() == [1, 2, 3, 4, 5, 6]
