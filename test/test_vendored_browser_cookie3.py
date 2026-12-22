@@ -622,3 +622,41 @@ def test_all_browsers_together_skip_the_ones_that_arent_there(on):
     firefox_file(home / MAC / "librewolf", "librewolf")
     (home / MAC / "librewolf/profiles.ini").write_text("[Profile0]\nPath=.\nDefault=1\n", encoding="utf-8")
     assert values(bc.load(domain_name="onlyfans")) == {"chromium": "1", "librewolf": "made-up"}
+
+
+@pytest.mark.parametrize("problem", ["busy", "not a database"])
+def test_a_copy_that_cant_be_used_is_deleted_too(on, tmp_path, monkeypatch, problem):
+    on("linux")
+    if problem == "busy":
+        file = chromium_file(tmp_path / "Cookies", [])
+        monkeypatch.setattr(bc._DatabaseConnetion, "_DatabaseConnetion__check_connection_ok", lambda self, con: False)
+        expected = bc.BrowserCookieError
+    else:
+        file = str(tmp_path / "Cookies")
+        (tmp_path / "Cookies").write_bytes(b"no database, but as long as one's first page would be" * 100)
+        expected = Exception
+    copies, copy = [], bc.shutil.copyfile
+    monkeypatch.setattr(bc.shutil, "copyfile", lambda src, dst: copies.append(dst) or copy(src, dst))
+    monkeypatch.setattr(bc._DatabaseConnetion, "_DatabaseConnetion__sqlite3_connect_readonly", lambda self: None)
+    with pytest.raises(expected):
+        bc.chrome(cookie_file=file)
+    assert len(copies) == 1 and not os.path.exists(copies[0])
+
+
+def test_the_copy_is_in_a_folder_only_this_user_can_open(on, tmp_path, monkeypatch):
+    on("linux")
+    file = chromium_file(tmp_path / "Cookies", [(SITE, "sess", "made-up", b"")])
+    folders, copy = [], bc.shutil.copyfile
+
+    def note(src, dst):
+        folder = os.path.dirname(dst)
+        folders.append((folder, os.stat(folder).st_mode & 0o777))
+        return copy(src, dst)
+
+    monkeypatch.setattr(bc.shutil, "copyfile", note)
+    monkeypatch.setattr(bc._DatabaseConnetion, "_DatabaseConnetion__sqlite3_connect_readonly", lambda self: None)
+    bc.chrome(cookie_file=file)
+    folder, mode = folders[0]
+    assert folder != bc.tempfile.gettempdir() and not os.path.exists(folder)
+    if os.name == "posix":
+        assert mode == 0o700

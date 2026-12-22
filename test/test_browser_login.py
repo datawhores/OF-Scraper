@@ -462,3 +462,67 @@ def test_no_browser_is_offered_without_a_screen(monkeypatch):
     assert browser_login.installed() == {}
     monkeypatch.setenv("DISPLAY", ":0")
     assert browser_login.installed()["Firefox"] == "/usr/bin/firefox"
+
+
+def test_a_late_answer_isnt_taken_for_the_next_one():
+    """A call that took too long is answered while the next one waits."""
+    class Slow:
+        def __init__(self):
+            self.answers = asyncio.Queue()
+            self.calls = []
+
+        async def send_json(self, call):
+            self.calls.append(call)
+            if len(self.calls) == 2:
+                for asked in self.calls:
+                    self.answers.put_nowait({"id": asked["id"], "result": {"to": asked["method"]}})
+
+        async def receive_json(self):
+            return await self.answers.get()
+
+    async def go():
+        ws = Slow()
+        with pytest.raises(TimeoutError):
+            await browser_login._call(ws, "First")
+        return await browser_login._call(ws, "Second")
+
+    was, browser_login.CLOSE_TIMEOUT = browser_login.CLOSE_TIMEOUT, 0.05
+    try:
+        assert asyncio.run(go()) == {"to": "Second"}
+    finally:
+        browser_login.CLOSE_TIMEOUT = was
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows ends a program at once")
+def test_a_browser_that_ignores_being_ended_is_killed(monkeypatch, tmp_path):
+    monkeypatch.setattr(browser_login, "CLOSE_TIMEOUT", 1)
+    code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('up', flush=True); time.sleep(60)"
+    program = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdout=subprocess.PIPE)
+    try:
+        program.stdout.readline()
+        browser_login._end(tmp_path)
+        assert program.wait(5)
+    finally:
+        program.kill()
+        program.wait()
+        program.stdout.close()
+
+
+@pytest.mark.parametrize("error", [
+    sqlite3.DatabaseError("file is not a database"),
+    browser_login.browser_cookie3.BrowserCookieError("Unable to read database file"),
+    plistlib.InvalidFileException(),
+    json.JSONDecodeError("Expecting value", "", 0),
+    KeyError("CFBundleShortVersionString"),
+])
+def test_a_browser_that_cant_be_read_goes_back_to_the_menu(monkeypatch, error):
+    def fails(name, path):
+        raise error
+
+    said = []
+    monkeypatch.setattr(browser_login, "installed", lambda: {"Edge": "edge"})
+    monkeypatch.setattr(prompt.browser_login, "log_in", fails)
+    monkeypatch.setattr(prompt.console, "get_other_console",
+                        lambda: SimpleNamespace(print=lambda text, **k: said.append(text)))
+    assert prompt.browser_window_login("Edge") is None
+    assert "couldn't be read" in said[-1]

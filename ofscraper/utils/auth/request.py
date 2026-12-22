@@ -201,7 +201,8 @@ def with_other_rules(check, refused):
     the rule may be the cause. Another error is raised, with the first rule
     back in use."""
     global curr_auth
-    first, source = curr_auth, last_attempt["used"]
+    first, before = curr_auth, dict(last_attempt)
+    source = before["used"]
     if first is None:
         return None
     tried = []
@@ -226,7 +227,7 @@ def with_other_rules(check, refused):
             for rule in tried:
                 rejected_rules.remove(rule)
             curr_auth = first
-            last_attempt["used"] = source
+            last_attempt.update(before)
     if answer is not None:
         logging.getLogger("shared").warning(
             f"OnlyFans refused the {source} dynamic rule, so the "

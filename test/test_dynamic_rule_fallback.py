@@ -489,3 +489,12 @@ def test_a_network_failure_with_another_rule_blames_the_network(onlyfans, monkey
     status, message = init.auth_status()
     assert status == "UNAVAILABLE" and message
     assert request.rejected_rules == []
+
+
+def test_a_refused_login_leaves_the_rule_report_as_it_was(onlyfans):
+    """--doctor names the rule in use and the sources that failed."""
+    request.get_request_auth()
+    before = dict(request.last_attempt)
+    onlyfans.accepts = set()
+    assert request.with_other_rules(init.me.scrape_user, lambda e: True) is None
+    assert request.last_attempt == before
