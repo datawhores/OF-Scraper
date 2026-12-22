@@ -678,3 +678,13 @@ def test_bought_posts_sort_last_by_new_cost_either_way(monkeypatch, reverse):
 
     expected = [30, 10, 20] if reverse else [10, 30, 20]
     assert [r["post_id"] for r in app.post_data] == expected
+
+
+def test_post_totals_count_day_long_and_fractional_media(monkeypatch):
+    monkeypatch.setattr(post_metrics, "get_media_ids_downloaded_model_sync", lambda **k: set())
+    items = [
+        _media_obj(1, 1, "videos", duration="1 day, 1:00:00"),
+        _media_obj(2, 1, "videos", duration="0:01:30.500000"),
+    ]
+    (row,) = post_metrics.build_post_centric_rows([_post_obj(1, 0, 1, items)], "creator_a", 1)
+    assert row["_sort_video_length"] == 90000 + 90.5

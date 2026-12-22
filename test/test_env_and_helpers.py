@@ -62,6 +62,37 @@ def test_format_seconds(seconds, expected):
     assert format_seconds(seconds) == expected
 
 
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (None, 0.0),
+        ("", 0.0),
+        ("N/A", 0.0),
+        (90, 90.0),
+        ("01:01:00:00", 90000.0),  # the database's DD:HH:MM:SS
+        ("1:00:00", 3600.0),
+        ("1:30", 90.0),
+        ("1 day, 1:00:00", 90000.0),  # str(timedelta), as Media.numeric_duration
+        ("0:01:30.500000", 90.5),
+        ("2 days, 0:00:01", 172801.0),
+    ],
+)
+def test_duration_seconds_reads_every_stored_format(value, expected):
+    from ofscraper.utils.dates import duration_seconds, parse_duration
+
+    assert duration_seconds(value) == expected
+    assert parse_duration(value) == expected
+
+
+def test_an_unreadable_duration_is_zero_or_an_error():
+    from ofscraper.utils.dates import duration_seconds, parse_duration
+
+    assert duration_seconds("soon") == 0.0
+    # the table's length filter leaves such a row out
+    with pytest.raises(ValueError):
+        parse_duration("soon")
+
+
 def test_list_round_trip():
     assert format_list(["a", "b"]) == "a,b"
     assert format_list("a,b") == "a,b"

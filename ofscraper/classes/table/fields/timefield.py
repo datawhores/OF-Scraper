@@ -6,24 +6,8 @@ from textual.widgets import Label
 import ofscraper.utils.settings as settings
 from ofscraper.classes.table.inputs.intergerinput import IntegerInput
 
-
-def hms_to_seconds(value) -> float:
-    """Seconds in a table length; "N/A" or empty is 0."""
-    if value in (None, "", "N\\A", "N/A"):
-        return 0.0
-    # str(timedelta): "1 day, 1:00:00" from 24 hours, "0:01:30.500000"
-    # for a fraction of a second
-    days = 0
-    text = str(value)
-    if "day" in text:
-        day_part, _, text = text.partition(",")
-        days = int(day_part.split()[0])
-    parts = [float(p) for p in text.strip().split(":")]
-    if len(parts) == 3:
-        return days * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
-    if len(parts) == 2:
-        return parts[0] * 60 + parts[1]
-    return parts[0]
+# a table length to seconds; raises ValueError for one it can't read
+from ofscraper.utils.dates import parse_duration as hms_to_seconds  # noqa: F401
 
 
 class TimeField(Container):

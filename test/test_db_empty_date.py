@@ -339,6 +339,18 @@ def test_export_columns_unchanged(run_db, areas, api_type, expected):
     assert list(written[0]) == expected
 
 
+def test_duration_filters_and_sorts_respect_whole_days(run_db):
+    from ofscraper.utils.dates import format_seconds
+
+    items = [
+        dict(ROWS[0], duration=format_seconds(90000)),
+        dict(ROWS[1], duration=format_seconds(86400)),
+        dict(ROWS[2], duration="23:00:00"),
+    ]
+    written, _ = run_db(items, db_sort="length", length_min=86400)
+    assert [int(row["media_id"]) for row in written] == [2, 1]
+
+
 def test_table_columns_follow_the_export(run_db):
     # The printed table's columns are in the same order as the CSV's (#368)
     written, table = run_db(ROWS)
