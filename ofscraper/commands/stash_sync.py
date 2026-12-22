@@ -26,6 +26,7 @@ from contextlib import closing
 
 import ofscraper.db.creator_rows as creator_rows
 import ofscraper.db.postgres as postgres
+from ofscraper.sites import AmbiguousDatabaseSite
 from ofscraper.sites.fansly.constants import ORIGIN as FANSLY_ORIGIN
 from ofscraper.sites.fansly.normalize import hashtags
 from ofscraper.utils.string import html_lines
@@ -127,7 +128,7 @@ def make_title(text, limit=100):
 
 
 def site_of(database):
-    """The site a database belongs to: Fansly databases carry a site flag."""
+    """Read the database site, including files saved before site flags."""
     with closing(creator_rows.FileRows(database)) as rows:
         return rows.site
 
@@ -227,7 +228,11 @@ def read_creators(creators):
     skipped = []
     for rows in creators:
         with closing(rows):
-            site = rows.site
+            try:
+                site = rows.site
+            except AmbiguousDatabaseSite as error:
+                skipped.append({"database": rows.name, "skipped": str(error)})
+                continue
             if site not in SITES:
                 skipped.append({"database": rows.name, "skipped": f"{site} database; this site isn't supported"})
                 continue

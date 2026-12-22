@@ -16,9 +16,11 @@ import logging
 
 import arrow
 
+import ofscraper.db.operations_.others as others
 import ofscraper.db.operations_.wrapper as wrapper
 import ofscraper.db.utils.columns as db_columns
 import ofscraper.db.utils.rebuild as rebuild
+import ofscraper.sites as sites
 import ofscraper.utils.of_env.of_env as of_env
 
 log = logging.getLogger("shared")
@@ -312,6 +314,13 @@ def check_profile_table_exists(model_id=None, username=None, conn=None, **kwargs
         return False
     with contextlib.closing(conn.cursor()) as cur:
         return wrapper.backend_of(cur).table_exists(cur, "profiles")
+
+
+async def get_database_site(db_path):
+    # a blank flag is no flag: the creator IDs decide
+    recorded = str(others.get_site_flag(db_path=db_path) or "").strip()
+    profiles = [] if recorded else await get_all_profiles(db_path=db_path)
+    return sites.database_site(recorded, (p["user_id"] for p in profiles or []))
 
 
 @wrapper.operation_wrapper_async

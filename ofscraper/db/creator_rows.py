@@ -70,16 +70,16 @@ class FileRows:
 
     @property
     def site(self):
-        """Fansly databases carry a site flag; a file without one is OnlyFans'."""
-        conn = self._connection()
-        if not conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_flags'"
-        ).fetchone():
-            return sites.DEFAULT_SITE
-        row = conn.execute(
-            "SELECT flag_value FROM schema_flags WHERE flag_name = 'site'"
-        ).fetchone()
-        return str(row[0]).lower() if row and row[0] else sites.DEFAULT_SITE
+        recorded = ""
+        if "schema_flags" in self.tables():
+            flags = self.select("schema_flags", ["flag_value"], "flag_name = 'site'")
+            if flags:
+                # a blank flag is no flag: the creator IDs decide
+                recorded = str(flags[0][0] or "").strip()
+        ids = []
+        if not recorded and "user_id" in self.columns("profiles"):
+            ids = self.select("profiles", ["user_id"])
+        return sites.database_site(recorded, (row[0] for row in ids))
 
     def tables(self):
         """Tables only: a view isn't one."""
