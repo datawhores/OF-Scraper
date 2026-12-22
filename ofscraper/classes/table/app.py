@@ -16,7 +16,7 @@ import ofscraper.utils.settings as settings
 from ofscraper.classes.table.compose import composer
 from ofscraper.classes.table.const import AMOUNT_PER_PAGE
 from ofscraper.classes.table.controllers import filters, info
-from ofscraper.classes.table.controllers.cart import CartController
+from ofscraper.classes.table.controllers.cart import CartController, post_key
 from ofscraper.classes.table.controllers.columns import ColumnPrefs
 from ofscraper.classes.table.controllers.pagination import Pager
 from ofscraper.classes.table.controllers.sorting import (
@@ -993,6 +993,7 @@ class InputApp(App):
         prow = next((r for r in self.post_data if str(r["index"]) == str(key)), None)
         if not prow:
             return
+        self.query_one("#username").select_exact(post_key(prow)[1])
         self.query_one("#post_id").update_table_val(str(prow["post_id"]))
         self.filter_table()
         self.query_one(ContentSwitcher).current = "media_table_page"
