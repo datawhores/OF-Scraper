@@ -102,3 +102,18 @@ def test_without_a_username_the_line_has_no_name(run_with, caplog):
     assert cap_lines(caplog) == [
         "1 media left out by max_post_count (4): only the newest 4 are kept"
     ]
+
+
+def test_text_selection_respects_the_selected_media_types(run_with):
+    options = run_with("--action", "download", "--text", "-mt", "Videos")
+    collection = PostCollection(model_id=MODEL_ID, username=USERNAME)
+    photo, video, plain = (item(i, i) for i in (1, 2, 3))
+    video["media"][0]["type"] = "video"
+    plain["media"] = []
+    collection.add_posts(
+        [posts_.Post(row, MODEL_ID, USERNAME, "Timeline") for row in (photo, video, plain)],
+        actions=["text"],
+    )
+    assert [p.id for p in collection.get_posts_for_text_download()] == [2]
+    options.mediatypes = ["Images", "Videos", "Audios"]
+    assert {p.id for p in collection.get_posts_for_text_download()} == {1, 2, 3}

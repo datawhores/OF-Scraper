@@ -171,20 +171,28 @@ def ele_count_filter(media, username=None):
     return media[-count:]
 
 
-def mediatype_type_filter(media):
-    filtersettings = settings.get_settings().mediatypes
-    if isinstance(filtersettings, str):
-        filtersettings = filtersettings.split(",")
-    if isinstance(filtersettings, list):
-        filtersettings = list(map(lambda x: x.lower().replace(" ", ""), filtersettings))
-        filtersettings = list(filter(lambda x: x != "", filtersettings))
-        if len(filtersettings) == 0:
-            return media
-        media = list(filter(lambda x: x.mediatype.lower() in filtersettings, media))
-    else:
-        log.info("The settings you picked for the filter are not valid\nNot Filtering")
-        log.debug(f"[bold]Combined Media Count Filtered:[/bold] {len(media)}")
-    return media
+def _media_types():
+    types = settings.get_settings().mediatypes
+    if isinstance(types, str):
+        types = types.split(",")
+    if isinstance(types, (list, tuple)):
+        return {item.lower().replace(" ", "") for item in types if item.strip()}
+    return set()
+
+
+def captions_by_media_type(posts):
+    types = _media_types()
+    if not types or {"images", "audios", "videos"}.issubset(types):
+        return posts
+    return [post for post in posts if mediatype_type_filter(post.media, types)]
+
+
+def mediatype_type_filter(media, types=None):
+    if types is None:
+        types = _media_types()
+    if not types:
+        return media
+    return [item for item in media if item.mediatype.lower() in types]
 
 
 def _date_filter(items, attr):
