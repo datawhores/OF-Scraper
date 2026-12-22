@@ -144,9 +144,13 @@ def read_rows(rows, site=ONLYFANS):
     tables = rows.tables()
     username = None
     if "profiles" in tables:
-        # the one saved last, which has the highest id
-        profiles = rows.select("profiles", ["username", "id"])
-        username = max(profiles, key=lambda row: sqlite_order(row[1]))[0] if profiles else None
+        # A creator can return to a name saved earlier. Legacy files only have row IDs.
+        seen = "last_seen_at" if "last_seen_at" in rows.columns("profiles") else "NULL"
+        profiles = rows.select("profiles", ["username", "id", seen])
+        if profiles:
+            username = max(
+                profiles, key=lambda row: (sqlite_order(row[2] or None), sqlite_order(row[1]))
+            )[0]
 
     # a bought message is saved in posts too, under the message's ID
     message_ids = (

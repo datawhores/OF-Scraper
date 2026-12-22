@@ -175,6 +175,30 @@ def library(tmp_path):
     return db, media_dir
 
 
+@pytest.mark.parametrize("second_seen", [None, "2024-03-02T00:00:00+00:00"])
+def test_returning_name_is_used_for_the_performer_and_link(library, second_seen):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        original, = conn.execute("SELECT username FROM profiles").fetchone()
+        conn.execute("UPDATE profiles SET last_seen_at = '2024-03-03T00:00:00+00:00'")
+        conn.execute(
+            "INSERT INTO profiles (user_id, username, last_seen_at) VALUES (123, 'previous', ?)",
+            (second_seen,),
+        )
+    username, files = read_model(db)
+    assert username == original
+    post = next(f for f in files if f["path"].endswith("post.mp4"))
+    assert post["meta"]["url"].endswith(f"/1001/{original}")
+
+
+def test_undated_legacy_profiles_use_the_last_row(library):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("ALTER TABLE profiles DROP COLUMN last_seen_at")
+        conn.execute("INSERT INTO profiles (user_id, username) VALUES (123, 'latest')")
+    assert read_model(db)[0] == "latest"
+
+
 def test_read_model_describes_each_file(library):
     db, media_dir = library
     username, files = read_model(db)
