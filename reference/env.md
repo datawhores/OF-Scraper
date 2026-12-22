@@ -126,6 +126,7 @@ Defined in `ofscraper/utils/of_env/values/general.py`.
 | <a id="file_count_placeholder"></a>`OFSC_FILE_COUNT_PLACEHOLDER`<br>Key: `FILE_COUNT_PLACEHOLDER` | **Default:** `True`. When on, appends `_<count>` to multi-media filenames when `file_format` doesn't include a unique filename or media ID placeholder. |
 | <a id="filter_self_media"></a>`OFSC_FILTER_SELF_MEDIA`<br>Key: `FILTER_SELF_MEDIA` | **Default:** `True`. Whether to skip the account's own media: the media in messages you sent, and your own profile's media when you scrape it. Set it to False to download them. |
 | <a id="allow_dupe_media"></a>`OFSC_ALLOW_DUPE_MEDIA`<br>Key: `ALLOW_DUPE_MEDIA` | **Default:** `False`. The default for --allow-dupes: download media that is in several posts once for each post. The option overrides it for one run. |
+| <a id="restricted_users"></a>`OFSC_RESTRICTED_USERS`<br>Key: `RESTRICTED_USERS` | **Default:** `'any'`. The default for --restricted: `any` keeps creators you've restricted on OnlyFans, `only` keeps no one else, `skip` leaves them out. The option overrides it for one run. Any other value counts as `any`. |
 
 #### Data Processing and File Handling
 

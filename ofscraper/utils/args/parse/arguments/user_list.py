@@ -106,6 +106,18 @@ sub_status_option = click.option(
     is_flag=True,
 )
 
+restricted_option = click.option(
+    "--restricted",
+    "restricted",
+    help="""
+    \b
+    Filter by whether you've restricted the creator on OnlyFans:
+    any keeps everyone, only keeps restricted creators, skip leaves them out""",
+    default=None,
+    required=False,
+    type=click.Choice(["any", "only", "skip"], case_sensitive=False),
+)
+
 renewal_option = click.option(
     "-ro/-rf",
     "--renew-on/--renew-off",

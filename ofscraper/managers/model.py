@@ -64,10 +64,13 @@ class ModelManager:
         "all_promo",
         "sub_status",
         "renewal",
+        "restricted",
     )
 
     # on/off flags (--promo-only/--promo-skip and so on): False is a filter too
-    TRISTATE_FILTERS = ("last_seen", "free_trial", "promo", "all_promo", "sub_status", "renewal")
+    TRISTATE_FILTERS = (
+        "last_seen", "free_trial", "promo", "all_promo", "sub_status", "renewal", "restricted",
+    )
 
     @staticmethod
     def built_in_lists(*kinds) -> set:

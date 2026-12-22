@@ -58,6 +58,44 @@ def _priced(name, current, promo, regular):
     )
 
 
+def test_restricted_flag(monkeypatch):
+    models = [
+        Model({"username": "restricted", "id": 1, "isRestricted": True}),
+        Model({"username": "not", "id": 2, "isRestricted": False}),
+        # Fansly, and a placeholder for a deleted account, don't say
+        Model({"username": "unknown", "id": 3}),
+    ]
+    _patch_settings(monkeypatch, restricted=True)
+    assert _names(flags.promoFilterHelper(models)) == ["restricted"]
+    _patch_settings(monkeypatch, restricted=False)
+    assert _names(flags.promoFilterHelper(models)) == ["not", "unknown"]
+    _patch_settings(monkeypatch)
+    assert _names(flags.promoFilterHelper(models)) == ["restricted", "not", "unknown"]
+
+
+@pytest.mark.parametrize(
+    "option, default, expected",
+    [
+        (None, None, None), ("skip", None, False), ("only", None, True),
+        (None, "skip", False), (None, "ONLY", True), (None, "nonsense", None),
+        ("any", "skip", None), ("only", "skip", True),  # the option wins
+    ],
+)
+def test_restricted_option_and_its_default(monkeypatch, option, default, expected):
+    from ofscraper.utils.args.parse.commands.main import program
+
+    argv = ["--restricted", option] if option else []
+    params, _ = program.main(args=argv, standalone_mode=False, prog_name="OF-Scraper")
+    assert params["restricted"] == option
+
+    args = settings.get_args(copy=True)
+    args.restricted = option
+    monkeypatch.setattr(settings.read_args, "retriveArgs", lambda: args)
+    if default:
+        monkeypatch.setenv("RESTRICTED_USERS", default)
+    assert settings.merged_settings().restricted is expected
+
+
 def test_free_trial_flag(monkeypatch):
     models = [
         _priced("trial_current", 0, 5, 10),
