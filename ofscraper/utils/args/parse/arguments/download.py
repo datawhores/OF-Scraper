@@ -31,7 +31,7 @@ download_sem_option = click.option(
     "download_sem",
     help="Number of downloads at the same time (overrides performance_options.download_sems).",
     default=None,
-    type=int,
+    type=click.IntRange(min=1),
 )
 
 download_limit_option = click.option(
