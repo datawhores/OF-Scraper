@@ -57,26 +57,50 @@ async def get_otherlist():
     return await get_list_users(out)
 
 
+def _list_name(row):
+    return str(row.get("name") or "").strip().lower()
+
+
+async def members_for_names(names, *, require_all=False) -> list:
+    """Members of custom lists or built-in subscription lists, read strictly."""
+    import ofscraper.data.api.subscriptions.subscriptions as subscriptions
+    from ofscraper.managers.model import ModelManager
+
+    names = {str(n).strip().lower() for n in names or () if str(n).strip()}
+    if not names:
+        return []
+    reserved = ModelManager.built_in_lists("RESERVED")
+    active = bool(names & (reserved | ModelManager.built_in_lists("ACTIVE")))
+    expired = bool(names & (reserved | ModelManager.built_in_lists("EXPIRED")))
+    custom = names - ModelManager.built_in_lists("RESERVED", "ACTIVE", "EXPIRED")
+    chosen = []
+    if custom:
+        chosen = [row for row in await get_lists(strict=True) if _list_name(row) in custom]
+        missing = custom - {_list_name(row) for row in chosen}
+        if require_all and missing:
+            raise RuntimeError(f"Could not find these lists: {', '.join(sorted(missing))}")
+    members = await get_list_users(chosen, strict=True) if chosen else []
+    if active or expired:
+        async with manager.Manager.session.aget_subscription_session(
+            sem_count=of_env.getattr("SUBSCRIPTION_SEMS"),
+        ) as c:
+            if active:
+                async for page in subscriptions.scrape_subscriptions_active(c, strict=True):
+                    members.extend(page)
+            if expired:
+                async for page in subscriptions.scrape_subscriptions_disabled(c, strict=True):
+                    members.extend(page)
+    return members
+
+
 @run
 async def get_blacklist():
-    out = []
-    if not settings.get_settings().blacklist:
-        return []
+    names = settings.get_settings().blacklist
+    if not names:
+        return set()
     with progress_utils.setup_live("user_list"):
-        if len(settings.get_settings().blacklist or []) >= 1:
-            out.extend(await get_lists())
-        out = list(
-            filter(
-                lambda x: x.get("name").lower() in settings.get_settings().blacklist
-                or [],
-                out,
-            )
-        )
-        log.debug(
-            f"Black lists found on profile {list(map(lambda x:x.get('name').lower(),out))}"
-        )
-        names = list(await get_list_users(out))
-    return set(list(map(lambda x: x["id"], names)))
+        members = await members_for_names(names, require_all=True)
+    return {member["id"] for member in members}
 
 
 async def get_lists(*, strict=False):

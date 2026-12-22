@@ -345,7 +345,7 @@ def serve_models(monkeypatch, fake_get_models, by_name=None, lists=None, expired
     async def expired_subs(*_, **kwargs):
         return list(expired)
 
-    async def members(names):
+    async def members(names, **kwargs):
         return [u for n in names or () for u in (lists or {}).get(n, [])]
 
     async def no_retriever(*_, **__):
@@ -1532,3 +1532,18 @@ def test_without_a_name_looked_up_the_backoff_rows_are_cleared(monkeypatch, only
 
     assert backoffs[-1]["lookup_backoffs"] == []
     assert backoffs[-1]["cleared_lookups"] == ["ghost"]
+
+
+def test_live_exclusions_need_every_list_and_compare_ids_as_text(monkeypatch, onlyfans_settings):
+    onlyfans_settings(live=True, usernames=None, excluded_username=None, blacklist=["omit"])
+    asked = []
+
+    async def members(names, **kwargs):
+        asked.append(kwargs)
+        return [{"id": "1"}]
+
+    monkeypatch.setattr(live, "_list_members", members)
+    models = [SimpleNamespace(id=1, name="a", model={}), SimpleNamespace(id=2, name="b", model={})]
+    targets, _, _ = asyncio.run(live._resolve_target_creators(None, None, True, False, models, {}))
+    assert [t["accountId"] for t in targets] == [2]
+    assert asked == [{"require_all": True}]
