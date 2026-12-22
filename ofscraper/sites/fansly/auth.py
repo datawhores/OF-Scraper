@@ -165,7 +165,7 @@ def make_auth(auth=None) -> dict:
     console = console_.get_other_console()
     console.print(
         "Fansly needs your authorization token and the browser's user agent.\n"
-        "Token: in the browser's devtools on fansly.com, Application > Local Storage >\n"
+        "Token: in the browser's devtools on fansly.com, Application (Firefox: Storage) > Local Storage >\n"
         "session_active_session > token, or the 'authorization' header of an API request.\n"
         f"They are saved to {auth_path()}",
         style="yellow",
