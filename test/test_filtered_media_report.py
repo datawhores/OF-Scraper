@@ -158,3 +158,23 @@ def test_metadata_run_hint_says_force_all_checks_them_again(run_with, monkeypatc
         "[a_creator] 1 media left out: 1 already downloaded"
         " (--force-all updates their metadata too)"
     ]
+
+
+@pytest.mark.parametrize("action", ["like", "unlike"])
+@pytest.mark.parametrize("selection, expected", [
+    (["--post-id", "2"], [2]),
+    (["--after", "2024-05-02", "--before", "2024-05-03"], [2, 3]),
+    (["--post-id", "1", "--after", "2024-05-02"], []),
+])
+def test_pinned_actions_respect_post_scope(run_with, action, selection, expected):
+    opts = run_with("--text", *selection)
+    opts.actions = [action, "download"]
+    collection = PostCollection(model_id=MODEL_ID, username=USERNAME)
+    for i in (1, 2, 3, 4):
+        row = item(i, "caption")
+        row.update(postedAt=f"2024-05-0{i}T00:00:00Z", isFavorite=action == "unlike")
+        collection.add_post(
+            posts_.Post(row, MODEL_ID, USERNAME, "Pinned"), actions=["like", "text"]
+        )
+    assert sorted(p.id for p in collection.get_posts_to_like()) == expected
+    assert sorted(p.id for p in collection.get_posts_for_text_download()) == expected
