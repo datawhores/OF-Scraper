@@ -39,22 +39,18 @@ def read_config(update=True):
 
 def update_config(field: str, value):
     global config
-    config = config_file.open_config()
-    if config.get("config"):
-        config = config["config"]
-    config.update({field: value})
-    new_config = schema.get_current_config_schema(config)
-    config_file.write_config(new_config)
-    log.debug(f"new config: {config}")
-    return new_config
+    current = config_file.unwrap(config_file.open_config())
+    updated = schema.get_current_config_schema({**current, field: value})
+    config_file.write_config(updated)
+    config = updated
+    return config
 
 
 def update_config_full(config_, updated_config):
     """Merge updated_config into config_ (config.json as just read), save it,
     and make it the config read_config() returns."""
     global config
-    config = config_file.unwrap(config_)
-    config.update(config_file.unwrap(updated_config))
-    log.debug(f"new config: {config}")
-    config_file.write_config(config)
+    updated = {**config_file.unwrap(config_), **config_file.unwrap(updated_config)}
+    config_file.write_config(updated)
+    config = updated
     return config
