@@ -564,3 +564,36 @@ def test_messages_with_media_left_are_scanned(repeat):
     repeat.pending = {59}
     repeat.run()
     assert asked(repeat, "Messages")
+
+
+def test_walls_scanned_with_a_full_scan_count_too(repeat):
+    """They were only remembered when the timeline had stopped early."""
+    repeat.areas = ["Labels", "Timeline"]
+    repeat.pages["Labels"] = [page(post_dict(98, [10_098]))]
+    age_full_scan(repeat, 60)
+    repeat.run()
+    assert asked(repeat, "Labels") == ["Labels page 1"]
+    # the page read for the walls is the one the timeline's scan goes on from
+    assert asked(repeat, "Timeline").count("Timeline page 1") == 1
+    new_run(repeat)
+    repeat.run()
+    assert asked(repeat, "Labels") == []
+
+
+def test_text_is_saved_from_walls_that_havent_changed(walls, settings_stub):
+    settings_stub.text = True
+    walls.run()
+    assert asked(walls, "Labels") == ["Labels page 1"]
+
+
+def test_a_newest_message_without_a_date_is_read(repeat):
+    repeat.last_message = (60, None)
+    repeat.run()
+    assert asked(repeat, "Messages") == ["Messages page 1"]
+
+
+def test_walls_are_scanned_when_the_timeline_cant_be_read(walls):
+    level.addtraceback()
+    walls.pages["Timeline"] = [RuntimeError("HTTP 500")]
+    walls.run()
+    assert asked(walls, "Labels") == ["Labels page 1"]

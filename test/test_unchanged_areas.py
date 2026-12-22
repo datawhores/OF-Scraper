@@ -306,3 +306,19 @@ def test_a_creator_nothing_was_bought_from(run):
     run.site.bought = {"id": 1}
     run()
     assert run() == SEVERAL
+
+
+def test_purchases_that_stopped_early_are_scanned_again(run):
+    run.creators = 9  # with this many, unchanged purchases are left out
+    run.site.failing = {"paid"}
+    run()
+    run.site.failing = set()
+    assert "paid" in run()
+    assert "paid" not in run()
+
+
+def test_a_message_with_an_unreadable_date_is_read(run):
+    run.creators = 9
+    run.site.last_message = {"id": 50, "createdAt": "soon"}
+    run()
+    assert "messages" in run()

@@ -158,9 +158,10 @@ def _newest_message(lists, model_id, now):
     """The creator's newest message, or None when unknown or less than a day
     old: a message can be listed before its video is ready."""
     ident, date = lists.chats.get(str(model_id), (None, None))
-    if not date or now - arrow.get(date).float_timestamp < DAY:
+    try:
+        return ident if date and now - arrow.get(date).float_timestamp >= DAY else None
+    except (TypeError, ValueError):
         return None
-    return ident
 
 
 def _said(profile, newest_stream, lists, now):

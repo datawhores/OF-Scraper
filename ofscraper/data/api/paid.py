@@ -12,6 +12,7 @@ r"""
 import difflib
 import logging
 
+import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.manager as manager
@@ -35,7 +36,7 @@ API = "Purchased"
 async def get_paid_posts(username, model_id, c=None):
     tasks = []
     # Create the coroutine; it will return an AsyncGenerator when awaited
-    tasks.append(scrape_paid(c, username))
+    tasks.append(scrape_paid(c, username, model_id=model_id))
     data = await process_tasks(tasks)
     update_check(data, model_id, None, API)
     return data
@@ -56,8 +57,14 @@ async def process_tasks(generators):
     return responseArray
 
 
-def scrape_paid(c, username, offset=0):
+def scrape_paid(c, username, offset=0, model_id=None):
     """A model's purchases, page by page."""
+
+    def on_end(end):
+        warn_if_stopped(end, f"Purchased scan for {username}")
+        if not end.finished and model_id is not None:
+            incomplete.mark_stopped(model_id, API)
+
     return offset_paginate(
         c,
         PageEnd(),
@@ -67,7 +74,7 @@ def scrape_paid(c, username, offset=0):
         on_page=lambda data, batch: trace_progress_log(
             f"{API} individual requests", data
         ),
-        on_end=lambda end: warn_if_stopped(end, f"Purchased scan for {username}"),
+        on_end=on_end,
     )
 
 
