@@ -353,7 +353,7 @@ class _LinuxPasswordManager:
 class _DatabaseConnetion():
     def __init__(self, database_file: os.PathLike, try_legacy_first: bool = False):
         self.__database_file = database_file
-        self.__temp_cookie_file = None
+        self.__temp_folder = None
         self.__connection = None
         self.__methods = [
             self.__sqlite3_connect_readonly,
@@ -380,6 +380,29 @@ class _DatabaseConnetion():
         except sqlite3.OperationalError:
             return False
 
+    def __usable(self, connection):
+        """The connection if it works, else None; one that doesn't is closed"""
+        ok = False
+        try:
+            ok = self.__check_connection_ok(connection)
+        finally:
+            if not ok:
+                connection.close()
+        return connection if ok else None
+
+    def __connect_to_copy(self, copy):
+        """Open a copy. It holds logins, so it's made in a folder only this user can open"""
+        self.__delete_copy()
+        self.__temp_folder = tempfile.mkdtemp()
+        target = os.path.join(self.__temp_folder, 'cookies.sqlite')
+        copy(self.__database_file, target)
+        return self.__usable(sqlite3.connect(target))
+
+    def __delete_copy(self):
+        if self.__temp_folder:
+            shutil.rmtree(self.__temp_folder, ignore_errors=True)
+            self.__temp_folder = None
+
     def __sqlite3_connect_readonly(self):
         uri = Path(self.__database_file).absolute().as_uri()
         for options in ('?mode=ro', '?mode=ro&nolock=1', '?mode=ro&immutable=1'):
@@ -387,19 +410,14 @@ class _DatabaseConnetion():
                 con = sqlite3.connect(uri + options, uri=True)
             except sqlite3.OperationalError:
                 continue
-            if self.__check_connection_ok(con):
+            if self.__usable(con):
                 return con
 
     def __get_connection_legacy(self):
-        with tempfile.NamedTemporaryFile(suffix='.sqlite') as tf:
-            self.__temp_cookie_file = tf.name
         try:
-            shutil.copyfile(self.__database_file, self.__temp_cookie_file)
+            return self.__connect_to_copy(shutil.copyfile)
         except PermissionError:
             return
-        con = sqlite3.connect(self.__temp_cookie_file)
-        if self.__check_connection_ok(con):
-            return con
 
     def __get_connection_shadowcopy(self):
         try:
@@ -410,22 +428,20 @@ class _DatabaseConnetion():
         except ImportError:
             return
 
-        with tempfile.NamedTemporaryFile(suffix='.sqlite') as tf:
-            self.__temp_cookie_file = tf.name
-        shadowcopy.shadow_copy(self.__database_file, self.__temp_cookie_file)
-        con = sqlite3.connect(self.__temp_cookie_file)
-        if self.__check_connection_ok(con):
-            return con
+        return self.__connect_to_copy(shadowcopy.shadow_copy)
 
     def get_connection(self):
         if self.__connection:
             return self.__connection
-        for method in self.__methods:
-            con = method()
-            if con is not None:
-                self.__connection = con
-                return con
-        raise BrowserCookieError('Unable to read database file')
+        try:
+            for method in self.__methods:
+                self.__connection = method()
+                if self.__connection:
+                    return self.__connection
+            raise BrowserCookieError('Unable to read database file')
+        except BaseException:
+            self.close()  # __exit__ isn't called when __enter__ fails
+            raise
 
     def cursor(self):
         return self.connection().cursor()
@@ -433,11 +449,7 @@ class _DatabaseConnetion():
     def close(self):
         if self.__connection:
             self.__connection.close()
-        if self.__temp_cookie_file:
-            try:
-                os.remove(self.__temp_cookie_file)
-            except Exception:
-                pass
+        self.__delete_copy()
 
 
 class ChromiumBased:

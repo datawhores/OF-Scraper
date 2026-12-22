@@ -12,6 +12,7 @@ r"""
 """
 
 import logging
+import sqlite3
 
 import ofscraper.prompts.prompts as prompts
 import ofscraper.utils.auth.utils.browser_login as browser_login
@@ -84,7 +85,10 @@ def browser_window_login(name):
     )
     try:
         return browser_login.log_in(name, path)
-    except (browser_login.LoginError, OSError) as e:
+    except (browser_login.LoginError, browser_cookie3.BrowserCookieError, sqlite3.Error, OSError, ValueError, KeyError) as e:
+        if not isinstance(e, (browser_login.LoginError, OSError)):
+            log.debug("browser login", exc_info=True)
+            e = f"The login couldn't be read from {name}."
         out.print(
             f"\n[bold red]You're not logged in yet[/bold red]\n{escape_text(e)}\n"
             "To try again, choose how to log in below.",

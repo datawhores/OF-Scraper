@@ -19,6 +19,7 @@ login, so having a login doesn't mean the user is done.
 import asyncio
 import contextlib
 import http.server
+import itertools
 import json
 import logging
 import os
@@ -119,7 +120,8 @@ def log_in(name: str, path: str) -> dict:
     _delete_leftovers()
     if name == "Safari":
         return _safari(path)
-    profile = tempfile.mkdtemp(prefix=PROFILE)
+    # the full path: a browser that restarts itself can name it that way (see _using)
+    profile = os.path.realpath(tempfile.mkdtemp(prefix=PROFILE))
     try:
         if name in FIREFOX:
             return _firefox(path, pathlib.Path(profile))
@@ -132,7 +134,7 @@ def log_in(name: str, path: str) -> dict:
 def _delete_leftovers():
     """Delete the profiles of logins that were cut off, such as by closing
     the terminal. A recent one may belong to a login that's just starting."""
-    for profile in pathlib.Path(tempfile.gettempdir()).glob(f"{PROFILE}*"):
+    for profile in pathlib.Path(tempfile.gettempdir()).resolve().glob(f"{PROFILE}*"):
         with contextlib.suppress(OSError):
             if time.time() - profile.stat().st_mtime > 600 and not _using(profile):
                 shutil.rmtree(profile, ignore_errors=True)
@@ -156,13 +158,14 @@ def _in_use(profile) -> bool:
 
 def _end(profile):
     """Give the browser a moment to close, then end it."""
-    for _ in range(CLOSE_TIMEOUT):
-        if not _using(profile):
-            return
-        time.sleep(1)
-    for program in _using(profile):
-        with contextlib.suppress(psutil.Error):
-            program.terminate()
+    for end in (None, "terminate", "kill"):
+        for program in _using(profile) if end else ():
+            with contextlib.suppress(psutil.Error):
+                getattr(program, end)()
+        for _ in range(CLOSE_TIMEOUT):
+            if not _using(profile):
+                return
+            time.sleep(1)
 
 
 def _delete(profile):
@@ -199,13 +202,18 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+_call_ids = itertools.count(1)
+
+
 async def _call(ws, method, **params):
-    """One DevTools call's result."""
-    await ws.send_json({"id": 1, "method": method, "params": params})
+    """One DevTools call's result. Each has its own number, so the late
+    answer to one that was given up isn't taken for the next one's."""
+    number = next(_call_ids)
+    await ws.send_json({"id": number, "method": method, "params": params})
     async with asyncio.timeout(CLOSE_TIMEOUT):
         while True:
             answer = await ws.receive_json()
-            if answer.get("id") == 1:
+            if answer.get("id") == number:
                 return answer.get("result") or {}
 
 
@@ -274,7 +282,11 @@ async def _chromium(path, profile):
         raise LoginError(CLOSED)
     finally:
         await asyncio.to_thread(_end, profile)
-        browser.wait()
+        try:
+            browser.wait(CLOSE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            browser.kill()
+            browser.wait()
 
 
 async def _devtools(http, base, profile) -> str:
