@@ -664,6 +664,23 @@ def test_post_date_filter_excludes_undated_posts_only_with_a_bound(table_env):
     _drive([], steps, post_rows=post_rows, size=(250, 60))
 
 
+def test_date_bounds_parsed_once_per_filter(table_env, monkeypatch):
+    from unittest.mock import Mock
+
+    async def steps(app, pilot):
+        field = app.query_one("#post_date")
+        app.query_one("#minDate").value = "2023-01-01"
+        parse = Mock(wraps=field._parse_day)
+        monkeypatch.setattr(field, "_parse_day", parse)
+        app.filter_table()
+        assert sum(c.args == ("2023-01-01",) for c in parse.call_args_list) == 1
+        app.query_one("#minDate").value = "2025-01-01"
+        app.filter_table()
+        assert not app._filtered_rows
+
+    _drive([_row(i) for i in range(5)], steps)
+
+
 @pytest.mark.parametrize(
     "now, posted",
     [
@@ -751,3 +768,11 @@ def test_fractional_length_cell_filter_keeps_its_source_row():
             assert [r["index"] for r in app._filtered_rows] == [idx + 1]
 
     _drive([rows[0]], steps)
+
+
+def test_a_new_date_field_starts_with_no_cached_bounds():
+    from ofscraper.classes.table.fields.datefield import DateField
+
+    field = DateField("post_date")
+    # set before it is mounted, so nothing reads a missing attribute
+    assert (field._date_inputs, field._last_bounds, field._days) == ((), None, (None, None))

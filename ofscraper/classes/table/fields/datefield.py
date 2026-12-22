@@ -28,6 +28,10 @@ class DateField(Container):
         super().__init__(id=name, classes="container")
         self.filter_name = name
         self.label_text = label or "Post Date (YYYY.MM.DD or YYYY-MM-DD)"
+        # the two inputs, found once mounted, and the bounds last parsed
+        self._date_inputs = ()
+        self._last_bounds = None
+        self._days = (None, None)
 
     def compose(self):
         yield Label(self.label_text)
@@ -42,6 +46,7 @@ class DateField(Container):
         Self-Aware Logic: Maps 'post_date' to settings 'posted_after' / 'posted_before'
         Runs immediately after the widget is drawn.
         """
+        self._date_inputs = tuple(self.query(Input))
         prefix = "posted" if self.filter_name in {"post_date", "post_post_date"} else self.filter_name
 
         min_val = getattr(settings.get_settings(), f"{prefix}_after", None)
@@ -91,12 +96,15 @@ class DateField(Container):
             return None
 
     def compare(self, value):
-        min_id = "#minDate" if self.filter_name == "post_date" else f"#{self.filter_name}_minDate"
-        max_id = "#maxDate" if self.filter_name == "post_date" else f"#{self.filter_name}_maxDate"
-        min_val = self._parse_day(self.query_one(min_id).value)
-        max_val = self._parse_day(self.query_one(max_id).value)
-        # an empty or unreadable bound is no limit; with neither set the
-        # filter is off and keeps rows without a date
+        if not self._date_inputs:
+            self._date_inputs = tuple(self.query(Input))
+        lower, upper = self._date_inputs
+        bounds = (lower.value, upper.value)
+        if bounds != self._last_bounds:
+            self._days = tuple(self._parse_day(raw) for raw in bounds)
+            self._last_bounds = bounds
+        min_val, max_val = self._days
+        # With both bounds empty, keep rows without a date.
         if min_val is None and max_val is None:
             return True
         # a row without a readable date ("Probably Deleted") is outside it
