@@ -503,6 +503,19 @@ def test_a_missing_file_isnt_pointed_at_a_file_this_run_moved_for_another_row(tm
     assert library.recorded() == [str(library.root / NEW / "Posts" / "x.jpg"), str(missing)]
 
 
+def test_a_rerun_leaves_a_destination_already_owned_by_another_row(tmp_path):
+    library = Library(tmp_path, names=tuple(SEEN.items()))
+    library.add(f"{OLD}/Posts/Images", content=b"abc")
+    missing = library.add(f"{FIRST}/Posts/Images", content=b"xyz", on_disk=False)
+    assert tool.on_file(library.db, apply=True)["rows_changed"] == 1
+    before = library.everything()
+    for apply in (False, True):
+        result = tool.on_file(library.db, apply=apply)
+        assert result["left"] == [{"file": str(missing), "why": tool.NOT_FOUND}]
+        assert result["rows_changed"] == 0
+        assert library.everything() == before
+
+
 def test_a_path_with_two_of_the_creators_names_is_left_and_listed(library):
     old = library.add(f"{OLD}/{NEW}/Posts", "a.jpg")
     before = library.everything()
