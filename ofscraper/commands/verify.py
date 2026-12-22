@@ -10,7 +10,6 @@ next normal run downloads it again. See VERIFY.md.
 """
 
 import argparse
-import io
 import json
 import os
 import re
@@ -34,6 +33,7 @@ from ofscraper.commands.recover_collisions import (
 )
 from ofscraper.commands.stash_sync import map_path
 from ofscraper.commands.utils.db_cli import from_another_system
+from ofscraper.utils.digest import file_hash
 from ofscraper.utils.paths.spelling import Spellings
 
 MISSING, EMPTY, SIZE_DIFFERS, HASH_DIFFERS, NO_FILE_RECORDED, OK = (
@@ -95,17 +95,6 @@ def _full_path(directory, filename, path_root, mappings):
             raise ValueError("Relative recorded paths require --path-root (the original working directory)")
         path = os.path.join(path_root, path)
     return os.path.abspath(path)
-
-
-def file_hash(path):
-    """The hash the scraper records with remove_hash_match (utils/hash.py)."""
-    import xxhash
-
-    hasher = xxhash.xxh128()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(io.DEFAULT_BUFFER_SIZE * 128), b""):
-            hasher.update(block)
-    return hasher.hexdigest()
 
 
 def _check(path, recorded_size, recorded_hash=None, hashing=False):

@@ -489,3 +489,17 @@ def test_downloaders_record_and_use_final_path(tmp_path, monkeypatch, downloader
     assert dating.call_args.args[0] == final
     ele.add_filepath.assert_called_once_with(final)
     manager._after_download_script.assert_awaited_once_with(final, ele)
+
+
+def test_overwrite_hashes_the_new_file(tmp_path, collision_mode, monkeypatch):
+    import xxhash
+
+    from ofscraper.utils import hash as hash_util
+
+    collision_mode["value"] = "overwrite"
+    monkeypatch.setattr(hash_util.settings, "get_settings", lambda: SimpleNamespace(hash=True))
+    target = tmp_path / "photo.jpg"
+    first = _move(tmp_path, target, 1, b"one")
+    assert hash_util.get_hash(first) == xxhash.xxh128(b"one").hexdigest()
+    second = _move(tmp_path, target, 1, b"two")
+    assert hash_util.get_hash(second) == xxhash.xxh128(b"two").hexdigest()
