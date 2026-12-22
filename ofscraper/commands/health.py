@@ -13,25 +13,12 @@ import pathlib
 import sys
 from datetime import datetime, timedelta, timezone
 
+from ofscraper.utils.timestamps import parse_utc
+
 DEFAULT_MAX_QUIET_MINUTES = 60
 AUTH_EXIT_CODE = 3
 OK_EXIT_CODES = (0, 4)  # ok, partial
 INTERRUPTED_EXIT_CODE = 130  # Ctrl+C or SIGTERM
-
-
-def _parse_iso(value):
-    if not isinstance(value, str) or not value.strip():
-        return None
-    text = value.strip()
-    if text.endswith("Z"):
-        text = text[:-1] + "+00:00"
-    try:
-        dt = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
 
 
 def _main_profile(config_home, paths):
@@ -88,10 +75,10 @@ def _since_start(data, when):
     from before it (carried over from the daemon that ran earlier) says
     nothing about the daemon running now. A file without "started" (written
     before it was recorded) is judged as a whole."""
-    started = _parse_iso(data.get("started"))
+    started = parse_utc(data.get("started"))
     if started is None:
         return True
-    at = _parse_iso(when)
+    at = parse_utc(when)
     return at is not None and at >= started
 
 
@@ -192,7 +179,7 @@ def evaluate(data, max_quiet_minutes=DEFAULT_MAX_QUIET_MINUTES, now=None):
     if state == "running" or (state == "idle" and data.get("next_pass_at") is None):
         # idle with no next pass is the moment between a pass and its
         # scheduling: as quiet as a running pass may be, no longer
-        hb = _parse_iso(data.get("heartbeat"))
+        hb = parse_utc(data.get("heartbeat"))
         if hb is None:
             return False, f"unhealthy: daemon is {state} with no valid heartbeat"
         age = now_utc - hb
@@ -205,7 +192,7 @@ def evaluate(data, max_quiet_minutes=DEFAULT_MAX_QUIET_MINUTES, now=None):
     if state == "idle":
         next_at = data.get("next_pass_at")
         if next_at is not None:
-            parsed = _parse_iso(next_at)
+            parsed = parse_utc(next_at)
             if parsed is None:
                 return False, "unhealthy: daemon is idle with an invalid next_pass_at"
             overdue = now_utc - parsed
