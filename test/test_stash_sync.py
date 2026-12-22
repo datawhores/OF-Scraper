@@ -291,6 +291,64 @@ def test_path_map_finds_files_stash_sees_elsewhere(library):
     assert report["totals"]["updated"] == 1
 
 
+@pytest.mark.parametrize(
+    "local, source_sep, remote, target_sep",
+    [
+        (r"D:\dl", "\\", "/data", "/"),
+        ("/dl", "/", r"D:\data", "\\"),
+    ],
+)
+def test_scan_uses_the_parents_of_the_mapped_files(
+    library, monkeypatch, local, source_sep, remote, target_sep
+):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute(
+            "UPDATE medias SET directory = CASE WHEN media_id = 1 THEN ? ELSE ? END",
+            [local + source_sep + name for name in ("one", "two")],
+        )
+    parents = [remote + target_sep + name for name in ("one", "two")]
+    stash = FakeStash(
+        scenes=[parents[0] + target_sep + "post.mp4"],
+        images=[parents[1] + target_sep + "post.jpg"],
+    )
+    scanned = []
+    monkeypatch.setattr(stash_sync, "scan", lambda client, folders: scanned.extend(folders))
+    result = sync([db], stash, apply=True, mappings=[(local, remote)], do_scan=True)
+    assert scanned == parents
+    assert result["totals"]["updated"] == 2
+
+
+def test_missing_directory_stops_scan_before_any_mutation(library):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE medias SET directory = NULL")
+    stash = FakeStash()
+    with pytest.raises(StashError, match="folder"):
+        sync([db], stash, apply=True, do_scan=True)
+    assert not stash.mutations
+
+
+def test_a_downloaded_audio_without_a_folder_does_not_stop_the_scan(library, monkeypatch):
+    db, _ = library
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE medias SET directory = NULL WHERE media_type = 'Audios'")
+    scanned = []
+    monkeypatch.setattr(stash_sync, "scan", lambda client, folders: scanned.extend(folders))
+    result = sync([db], FakeStash(), apply=True, do_scan=True)
+    # audio has no Stash item: it is counted, not scanned
+    assert scanned and result["totals"]["unsupported_type"] == 1
+
+
+@pytest.mark.parametrize("mapping", [("", "/data"), ("/source", " ")])
+def test_empty_map_stops_before_scan(library, mapping):
+    db, _ = library
+    stash = FakeStash()
+    with pytest.raises(StashError, match="--path-map"):
+        sync([db], stash, apply=True, do_scan=True, mappings=[mapping])
+    assert not stash.mutations
+
+
 def test_map_path():
     assert map_path(r"C:\dl\a\b.jpg", [(r"C:\dl", "/data")]) == "/data/a/b.jpg"
     assert map_path(r"C:\dl2\b.jpg", [(r"C:\dl", "/data")]) == r"C:\dl2\b.jpg"
