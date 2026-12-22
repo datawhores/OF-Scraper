@@ -262,6 +262,14 @@ def test_one_area_date_sorts_and_filters(run_db, options, expected):
     assert [int(r["media_id"]) for r in written] == expected
 
 
+@pytest.mark.parametrize("cap, expected", [
+    (-2, [1, 2, 3]), (0, [1, 2, 3]), (1, [1]), (9, [1, 2, 3]),
+])
+def test_only_positive_media_caps_limit_db_rows(run_db, cap, expected):
+    written, _ = run_db(ROWS, max_post_count=cap)
+    assert [int(row["media_id"]) for row in written] == expected
+
+
 def test_export_with_custom_date_format(run_db, monkeypatch):
     # Given a date format arrow can't read back
     real = db_command.of_env.getattr
