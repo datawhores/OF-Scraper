@@ -42,12 +42,17 @@ def is_purchased_copy(item):
     )
 
 
+def download_key(media_id, post_id, *, per_post):
+    """The identity repeat scans and the download queue share for one media."""
+    return (media_id, post_id) if per_post else media_id
+
+
 def media_key(item):
     """What makes a media one download and one database row: its id, or with
     allow-dupes its id and post, so each post gets its own copy (Purchased
     copies too; --skip-purchased-dupes is applied by
     ``skip_purchased_copies`` when picking downloads, not here)."""
-    return (item.id, item.post_id) if settings.allow_dupes() else item.id
+    return download_key(item.id, getattr(item, "post_id", None), per_post=settings.allow_dupes())
 
 
 # dupe filters that prioritize viewable

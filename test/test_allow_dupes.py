@@ -215,6 +215,53 @@ def test_on_downloads_a_copy_per_post_and_a_later_run_fetches_the_missing_one(en
     assert todo(items) == []
 
 
+@pytest.mark.parametrize("area", ["timeline", "messages"])
+@pytest.mark.parametrize("saved", [False, True])
+def test_repeat_scan_reaches_the_oldest_missing_copy(env, monkeypatch, area, saved):
+    import arrow
+
+    from ofscraper.data.api import messages, timeline
+    from ofscraper.data.api.common import pending
+
+    source = timeline if area == "timeline" else messages
+    monkeypatch.setattr(source, "get_after_pre_checks", lambda *_: None)
+    env.stub.allow_dupe_downloads = True
+    items = [item(7, 1, area), item(7, 2, area)]
+    todo(items)
+    if saved:
+        mark(items[1], "copy.jpg")
+
+    async def anchors():
+        start = await source.get_after(MODEL_ID, USERNAME)
+        missing = await pending.get_posts_missing_media(MODEL_ID, USERNAME)
+        return start, missing
+
+    start, missing = asyncio.run(anchors())
+    assert start == arrow.get(items[0].post.date).float_timestamp
+    assert missing == ({"1"} if saved else {"1", "2"})
+    if saved:
+        env.stub.allow_dupe_downloads = False
+        assert asyncio.run(pending.get_posts_missing_media(MODEL_ID, USERNAME)) == set()
+
+
+def test_pending_reads_media_types_given_as_one_string(monkeypatch):
+    from types import SimpleNamespace
+
+    from ofscraper.data.api.common import pending
+
+    monkeypatch.setattr(pending.settings, "allow_dupes", lambda: True)
+    monkeypatch.setattr(
+        pending.settings, "get_settings", lambda: SimpleNamespace(mediatypes="Images, videos")
+    )
+    rows = [
+        {"media_id": 1, "post_id": 1, "media_type": "images"},
+        {"media_id": 2, "post_id": 1, "media_type": "videos"},
+        {"media_id": 3, "post_id": 1, "media_type": "audios"},
+    ]
+    missing = asyncio.run(pending.missing_rows(rows, set(), None, MODEL_ID, USERNAME))
+    assert [row["media_id"] for row in missing] == [1, 2]
+
+
 def test_on_force_model_unique_reads_pairs_of_this_creator(env):
     env.stub.allow_dupe_downloads = True
     env.stub.force_model_unique = True

@@ -22,7 +22,7 @@ import arrow
 
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
-import ofscraper.utils.const as const
+import ofscraper.data.api.common.pending as pending
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 from ofscraper.data.api.common.logs.logs import trace_log_raw, trace_progress_log
@@ -361,48 +361,14 @@ async def get_after(m, media, youngest_date, model_id, username):
     if len(curr) == 0:
         return arrow.get("2000").float_timestamp
 
-    curr_downloaded = await m.get_media_ids_downloaded_model(
-        model_id=model_id, username=username
+    deleted = await m.get_deleted_post_ids(model_id=model_id, username=username)
+    missing = await pending.missing_rows(
+        curr, deleted, m.get_media_ids_downloaded_model, model_id, username
     )
-    deleted_posts = await m.get_deleted_post_ids(model_id=model_id, username=username)
-
-    active_media = settings.get_settings().mediatypes or ["Videos", "Audios", "Images"]
-    active_media_mapped = {
-        const.MEDIA_ALIASES.get(t.lower(), t.lower()) for t in active_media
-    }
-
-    # 1. Filter out what we already have, what is dead, OR what we don't want
-    filtered_items = [
-        x
-        for x in curr
-        if x.get("downloaded") != 1
-        and x.get("media_id") not in curr_downloaded
-        and x.get("post_id") not in deleted_posts
-        and x.get("unlocked") != 0
-        and const.MEDIA_ALIASES.get(
-            str(x.get("media_type", "")).lower(), str(x.get("media_type", "")).lower()
-        )
-        in active_media_mapped
-    ]
-
-    if len(filtered_items) == 0:
+    if not missing:
         youngest = await youngest_date(model_id=model_id, username=username)
         return date_or_2000(youngest)
-
-    # 3. Deduplicate (Keeping newest instance for anchor)
-    unique_missing = {}
-    for item in filtered_items:
-        mid = item.get("media_id")
-        if mid not in unique_missing or arrow.get(
-            item.get("posted_at") or 0
-        ) > arrow.get(unique_missing[mid].get("posted_at") or 0):
-            unique_missing[mid] = item
-
-    # 4. Sort and return the oldest gap anchor
-    missing_items = sorted(
-        list(unique_missing.values()), key=lambda x: arrow.get(x.get("posted_at") or 0)
-    )
-    return date_or_2000(missing_items[0]["posted_at"])
+    return date_or_2000(pending.earliest_missing(missing))
 
 
 def date_or_2000(value):
