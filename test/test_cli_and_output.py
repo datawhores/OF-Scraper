@@ -627,8 +627,97 @@ def _run_cleanup(monkeypatch, root):
     monkeypatch.setattr(
         paths.settings, "get_settings", lambda: SimpleNamespace(auto_resume=False)
     )
-    monkeypatch.setattr(paths.data, "get_TempDir", lambda *a, **k: str(root))
+    folder = None if root is None else str(root)
+    monkeypatch.setattr(paths.data, "get_TempDir", lambda *a, **k: folder)
     paths.temp_cleanup()
+
+
+def test_blank_temp_folder_skips_cleanup(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    marker = tmp_path / "temp_unrelated"
+    marker.touch()
+    for root in ("", "   ", None, "."):
+        _run_cleanup(monkeypatch, root)
+        assert marker.exists()
+
+
+def test_cleanup_does_not_collapse_a_missing_folder(monkeypatch, tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    marker = project / "temp_unrelated"
+    marker.touch()
+
+    _run_cleanup(monkeypatch, project / "missing" / "..")
+
+    assert marker.exists()
+
+
+def test_cleanup_refuses_parent_traversal_before_resolution(monkeypatch, tmp_path):
+    # Windows can normalize the parent component even with strict resolution.
+    child = tmp_path / "downloads"
+    child.mkdir()
+    marker = tmp_path / "temp_unrelated"
+    marker.touch()
+
+    _run_cleanup(monkeypatch, child / "..")
+
+    assert marker.exists()
+
+
+def test_cleanup_preserves_system_temp_but_accepts_its_subfolders(monkeypatch, tmp_path):
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    child = tmp_path / "downloads"
+    child.mkdir()
+    marker = tmp_path / "unrelated.part"
+    marker.touch()
+    own = child / "video.part"
+    own.touch()
+
+    _run_cleanup(monkeypatch, tmp_path)
+    assert marker.exists() and own.exists()
+    _run_cleanup(monkeypatch, child)
+    assert marker.exists() and not own.exists()
+
+
+def test_cleanup_never_scans_files_or_filesystem_roots(monkeypatch, tmp_path):
+    path = tmp_path / "file"
+    path.touch()
+    # Even a regression must not attempt a real scan of the filesystem.
+    monkeypatch.setattr(type(path), "glob", lambda *a, **k: pytest.fail("unexpected scan"))
+    _run_cleanup(monkeypatch, path)
+    _run_cleanup(monkeypatch, path.anchor)
+
+
+def test_cleanup_skips_ancestors_of_working_directory(monkeypatch, tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    marker = tmp_path / "unrelated.part"
+    marker.touch()
+
+    _run_cleanup(monkeypatch, "..")
+
+    assert marker.exists()
+
+
+def test_cleanup_skips_aliased_home_and_its_parents(monkeypatch, tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    alias = tmp_path / "alias"
+    try:
+        alias.symlink_to(home, target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory symlinks unavailable")
+    monkeypatch.setenv("HOME", str(alias))
+    monkeypatch.setenv("USERPROFILE", str(alias))
+    marker = home / "unrelated.part"
+    marker.touch()
+
+    for root in (home, alias, tmp_path):
+        _run_cleanup(monkeypatch, root)
+        assert marker.exists()
 
 
 def test_removes_temp_prefixed_files(monkeypatch, tmp_path):
