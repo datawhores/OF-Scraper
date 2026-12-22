@@ -43,6 +43,10 @@ jobs:
         run: uv run --no-sync python scripts/lint/check_blind_except.py
   run:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # signs in to Codecov, which refuses uploads from main without it
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +75,8 @@ jobs:
         if: ${{ !cancelled() && matrix.python-version == '3.15.2' }}
         uses: codecov/codecov-action@v7
         with:
+          # a pull request from a fork can't sign in, and doesn't have to
+          use_oidc: ${{ github.event_name == 'push' }}
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
           fail_ci_if_error: false
