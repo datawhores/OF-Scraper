@@ -10,6 +10,7 @@ from ofscraper.utils.args.parse.arguments.user_list import (
     regular_price_option,
     renewal_option,
     renewal_price_option,
+    restricted_option,
     sub_status_option,
 )
 
@@ -26,6 +27,7 @@ userlist_options_tuple = (
     all_promo_option,
     sub_status_option,
     renewal_option,
+    restricted_option,
 )
 # Create the option group
 userlist_options = click.option_group(

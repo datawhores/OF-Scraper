@@ -13,6 +13,7 @@ def resetUserFilters(args=None):
     args.promo = None
     args.all_promo = None
     args.free_trial = None
+    args.restricted = None
     args.regular_price = None
     args.renewal_price = None
     args.current_price = None

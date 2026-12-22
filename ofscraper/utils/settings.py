@@ -290,6 +290,13 @@ def merged_settings():
     )
     merged.skip_purchased_dupes = bool(getattr(args, "skip_purchased_dupes", False))
 
+    # --- Restricted creators: --restricted, else RESTRICTED_USERS ---
+    # as the other yes/no filters: True keeps only them, False leaves them out
+    restricted = getattr(args, "restricted", None) or of_env.getattr("RESTRICTED_USERS")
+    merged.restricted = {"only": True, "skip": False}.get(
+        str(restricted).strip().lower()
+    )
+
     # --- CLI Overrides ---
     merged.text = args.text or args.text_only
     merged.text_only = args.text_only

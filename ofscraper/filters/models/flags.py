@@ -52,6 +52,15 @@ def promoFilterHelper(filterusername):
         "last seen flag no",
     )
 
+    log.debug(f"Restricted flag: {current.restricted}")
+    filterusername = yes_no_filter(
+        filterusername,
+        current.restricted,
+        lambda x: bool(x.isRestricted),
+        "restricted flag yes",
+        "restricted flag no",
+    )
+
     log.debug(f"Free trial flag: {current.free_trial}")
     return yes_no_filter(
         filterusername,

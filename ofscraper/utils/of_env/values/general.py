@@ -81,6 +81,10 @@ def load_general_config():
         "OFSC_ALLOW_DUPE_MEDIA", "False"
     ).lower() in ("true", "1")
 
+    # RESTRICTED_USERS: The default for --restricted: `any` keeps creators you've restricted on OnlyFans, `only` keeps no one else, `skip` leaves them out. The option overrides it for one run. Any other value counts as `any`.
+    # Default: "any"
+    config["RESTRICTED_USERS"] = os.getenv("OFSC_RESTRICTED_USERS", "any")
+
     # --- Data Processing and File Handling ---
     # NUMBER_REGEX: Single-character regex class used to match numeric IDs in URLs for `manual` and `*_check` commands.
     # Default: "[0-9]"

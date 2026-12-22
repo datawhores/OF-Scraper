@@ -148,11 +148,25 @@ def modify_subtype_prompt(args):
                     Choice(None, "Both"),
                 ],
             },
+            {
+                "type": "list",
+                "name": "restricted",
+                "default": {True: "only", False: "skip"}.get(
+                    settings.get_settings().restricted, "any"
+                ),
+                "message": "Filter accounts by whether you've restricted them on OnlyFans",
+                "choices": [
+                    Choice("only", "Restricted Only"),
+                    Choice("skip", "Not Restricted"),
+                    Choice("any", "Both"),
+                ],
+            },
         ]
     )
 
     args.renewal = answer["renewal"]
     args.sub_status = answer["expire"]
+    args.restricted = answer["restricted"]
     return args
 
 

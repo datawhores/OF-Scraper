@@ -227,6 +227,8 @@ def get_current_filters(prompt_):
 subscription => [bold deep_sky_blue2]{'active' if settings.get_settings().sub_status else 'expired' if settings.get_settings().sub_status is False else 'expired and active'}[/bold deep_sky_blue2]
 ---------------------------------------------------------------------------------------
 renew => [bold deep_sky_blue2]{'renew on' if settings.get_settings().renewal else 'renew off' if settings.get_settings().renewal is False else 'renew on/off'}[/bold deep_sky_blue2]
+---------------------------------------------------------------------------------------
+restricted => [bold deep_sky_blue2]{'restricted only' if settings.get_settings().restricted else 'not restricted' if settings.get_settings().restricted is False else 'restricted or not'}[/bold deep_sky_blue2]
 ==========================================================================================================================================
 
 user-list in use=> [bold deep_sky_blue2]{settings.get_settings().userlist or 'no userlist'}[/bold deep_sky_blue2]
