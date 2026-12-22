@@ -121,8 +121,8 @@ def stream_is_active(payload):
 async def still_live(c, username):
     """True / False from OnlyFans; None when the check fails."""
     try:
-        async with c.requests_async(url=_stream_active_url(username)) as r:
-            if r.status == 404:
+        async with c.requests_async(url=_stream_active_url(username), is_answer=live_agora.is_over) as r:
+            if r.status in (403, 404):
                 return False
             if not (200 <= r.status < 300):
                 return None
@@ -135,7 +135,7 @@ async def still_live(c, username):
 async def active_stream(c, username) -> dict:
     """The creator's current stream as OnlyFans describes it; empty when it doesn't."""
     try:
-        async with c.requests_async(url=_stream_active_url(username)) as r:
+        async with c.requests_async(url=_stream_active_url(username), is_answer=live_agora.is_over) as r:
             data = await r.json_() if 200 <= r.status < 300 else None
             return data if isinstance(data, dict) else {}
     except Exception as e:

@@ -1027,11 +1027,25 @@ def to_mp4(ffmpeg, src: pathlib.Path) -> pathlib.Path | None:
 # ------------------------------------------------------------------ a recording
 
 
+def is_over(status: int, text: str) -> bool:
+    """Whether a refusal means the stream has ended."""
+    return status == 403 and "stream is unavailable" in text.lower()
+
+
+def about_the_stream(status: int, text: str) -> bool:
+    """Whether a refusal is about the stream (over, or not paid for) and not the login."""
+    return is_over(status, text) or (status == 403 and "ensure you have paid" in text.lower())
+
+
 async def fetch_credentials(c, user_id) -> Credentials | None:
     """Viewer credentials, or None when the creator isn't live."""
-    async with c.requests_async(url=join_url(user_id)) as r:
+    async with c.requests_async(url=join_url(user_id), is_answer=about_the_stream) as r:
         if r.status in (400, 404):
             return None
+        if r.status == 403:
+            if is_over(r.status, await r.text_()):
+                return None
+            r.raise_for_status()
         if not 200 <= r.status < 300:
             raise ConnectionError(f"OnlyFans answered {r.status} for the stream's credentials")
         payload = await r.json_()

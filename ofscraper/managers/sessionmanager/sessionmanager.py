@@ -9,7 +9,7 @@ import time
 import traceback
 import weakref
 from contextlib import contextmanager
-from typing import Any, AsyncGenerator, Dict, Generator, Optional, Union
+from typing import Any, AsyncGenerator, Callable, Dict, Generator, Optional, Union
 from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
@@ -927,8 +927,11 @@ class sessionManager:
         read_timeout: float = None,
         actions: Optional[list] = None,
         exceptions: Optional[list] = None,
+        is_answer: Optional[Callable[[int, str], bool]] = None,
         **kwargs,
     ) -> AsyncGenerator[httpx.Response, None]:
+        """is_answer(status, text) says whether an error reply is an answer the
+        caller wants: it's then handed over like any other, not retried."""
         actions = actions or []
         exceptions = exceptions or []
         retries = retries if retries is not None else self._retries
@@ -1014,6 +1017,9 @@ class sessionManager:
                     range_refused = r.status_code == 416 and "Range" in (headers or {})
                     if not r.ok and r.status_code != 404 and not range_refused:
                         error_text = await r.text_()
+                        if is_answer and is_answer(r.status_code, error_text):
+                            # ends the retry loop, as any reply that's no error does
+                            continue
                         self._log.debug(f"[bold]failed: [bold] {hide_link(r.url)}")
                         self._log.debug(f"[bold]status: [bold] {r.status_code}")
                         self._log.debug(f"[bold]response text [/bold]: {error_text}")
