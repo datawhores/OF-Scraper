@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 import arrow
 
+import ofscraper.classes.of.fields as fields
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
 import ofscraper.data.api.common.pending as pending
@@ -254,6 +255,7 @@ async def scrape_posts(
                 if not batch:
                     break
                 log.debug(f"Received batch with {len(batch)} items.")
+                fields.warn_missing(batch, fields.POST)
 
                 # an undated post is kept; it doesn't move the page cursor
                 batch_timestamps = []

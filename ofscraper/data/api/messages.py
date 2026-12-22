@@ -16,6 +16,7 @@ import traceback
 
 import arrow
 
+import ofscraper.classes.of.fields as fields
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
 import ofscraper.data.api.common.pending as pending
@@ -262,6 +263,7 @@ async def scrape_messages(
                     if has_more:
                         incomplete.mark_incomplete(model_id, API, "empty page with more messages")
                     break
+                fields.warn_missing(batch, fields.MESSAGE)
 
                 # Extract timestamps and IDs
                 # an undated message is kept; it doesn't count as the oldest
