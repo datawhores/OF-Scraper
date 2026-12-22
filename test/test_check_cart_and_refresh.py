@@ -159,6 +159,66 @@ def test_a_retried_failure_reported_again_as_skipped_isnt_counted_as_failed(
     assert batch.totals["failed"] == 0
 
 
+def test_text_only_is_not_a_failed_media_batch(monkeypatch, batch):
+    from unittest.mock import AsyncMock
+
+    # Real batch, retry and process_dicts. Replace text I/O and network.
+    for media in batch.media:
+        media.post = SimpleNamespace(id=media.id, text_status="saved")
+    monkeypatch.setattr(
+        download.settings, "get_settings", lambda: SimpleNamespace(text=True, text_only=True)
+    )
+    write_text = AsyncMock()
+    monkeypatch.setattr(download, "textDownloader", write_text)
+    with asyncio.Runner() as runner:
+        runner.get_loop()
+        batch.go()
+    assert (
+        write_text.await_count,
+        batch.refill.call_count,
+        batch.totals["failed"],
+    ) == (1, 0, 0)
+
+
+def test_text_only_reports_failed_writes_for_every_row_of_the_post(monkeypatch, batch):
+    import ofscraper.utils.text as text
+    from ofscraper.classes.of.posts import Post
+
+    for media, pid in zip(batch.media, (10, 10, 20, 30), strict=True):
+        media.post = Post(
+            {"id": pid, "text": "caption" if pid != 30 else ""}, 1, "a_creator", "timeline"
+        )
+    monkeypatch.setattr(check.manager.Manager, "stats_manager", Mock(), raising=False)
+    monkeypatch.setattr(
+        download.settings, "get_settings",
+        lambda: SimpleNamespace(text=True, text_only=True, force_all=False, force_model_unique=False),
+    )
+    monkeypatch.setattr(text, "logging", Mock())
+    monkeypatch.setattr(text, "file_text", lambda value: value)
+    original_write = text._write_text
+
+    async def write(post):
+        if post.id == 20:
+            post.mark_text("saved")
+        else:
+            await original_write(post)
+
+    monkeypatch.setattr(text, "_write_text", write)
+    paths = Mock(side_effect=PermissionError("directory is read-only"))
+    monkeypatch.setattr(text.placeholder, "Textholders", paths)
+    with asyncio.Runner() as runner:
+        runner.get_loop()
+        batch.go()
+    paths.assert_called_once()
+    assert batch.media[0].post.text_status == "failed"
+    assert [call.args[1] for call in batch.updates.call_args_list] == [
+        "[failed]", "[failed]", "[skipped]", "[skipped]",
+    ]
+    assert batch.totals["failed"] == 2
+    batch.refill.assert_not_called()
+    batch.record.assert_not_called()
+
+
 def test_unreported_file_is_failed_after_one_refill_and_retry(monkeypatch, batch, caplog):
     calls = []
 
@@ -702,3 +762,22 @@ def test_stop_exception_during_paid_refresh_restores_pending_rows(monkeypatch, r
         (("0", "[added]", "bold light_goldenrod2"),),
         (("1", "[added]", "bold light_goldenrod2"),),
     ]
+
+
+def test_text_only_turned_on_mid_batch_keeps_downloaded_rows(monkeypatch, batch):
+    options = SimpleNamespace(text_only=False)
+    monkeypatch.setattr(check.settings, "get_settings", lambda: options)
+    for media in batch.media:
+        media.post = SimpleNamespace(id=media.id, text_status="saved")
+
+    def process(username, model_id, media, posts, on_result=None):
+        for m in media:
+            on_result(m, "downloaded")
+        # another part of the program changes the setting while the batch runs
+        options.text_only = True
+        return (0, 0, len(media), 0, 0)
+
+    monkeypatch.setattr(check, "process_dicts", process)
+    batch.go()
+    states = [call.args[1] for call in batch.updates.call_args_list]
+    assert states == ["[downloaded]"] * 4
