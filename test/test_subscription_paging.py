@@ -8,7 +8,6 @@ import pytest
 
 import ofscraper.data.api.subscriptions.subscriptions as subscriptions
 
-
 WORKERS = [
     (subscriptions.scrape_subscriptions_active, "subscriptionsActiveEP"),
     (subscriptions.scrape_subscriptions_disabled, "subscriptionsExpiredEP"),
@@ -250,3 +249,98 @@ def test_active_accepts_positional_strict():
     with pytest.raises(asyncio.TimeoutError):
         asyncio.run(run())
 
+
+
+@pytest.mark.parametrize("next_offset", [None, 0, -1, 5])
+def test_list_members_need_an_advancing_offset(monkeypatch, next_offset):
+    from unittest.mock import Mock
+
+    from ofscraper.data.api.subscriptions import lists
+
+    monkeypatch.setattr(lists.progress_updater, "userlist", Mock())
+    server = SubscriptionServer(1, 1)
+    first = {"list": [], "hasMore": True}
+    if next_offset is not None:
+        first["nextOffset"] = next_offset
+
+    @asynccontextmanager
+    async def pages(url):
+        server.offsets.append(int(parse_qs(urlsplit(url).query)["offset"][0]))
+
+        async def read():
+            if len(server.offsets) == 1:
+                return first
+            return {"list": [{"id": 1}], "hasMore": False}
+
+        yield SimpleNamespace(status=200, json_=read)
+
+    server.requests_async = pages
+
+    def members(client):
+        return lists.scrape_list_members(client, {"id": 1, "name": "test"}, strict=True)
+
+    if next_offset == 5:
+        assert collect(members, server) == [1]
+        assert server.offsets == [0, 5]
+    else:
+        with pytest.raises(RuntimeError, match="offset"):
+            collect(members, server)
+        assert server.offsets == [0]
+
+
+def _list_server(first, second):
+    server = SubscriptionServer(1, 1)
+
+    @asynccontextmanager
+    async def pages(url):
+        server.offsets.append(int(parse_qs(urlsplit(url).query)["offset"][0]))
+
+        async def read():
+            return first if len(server.offsets) == 1 else second
+
+        yield SimpleNamespace(status=200, json_=read)
+
+    server.requests_async = pages
+    return server
+
+
+def _quiet_lists(monkeypatch):
+    from unittest.mock import Mock
+
+    from ofscraper.data.api.subscriptions import lists
+
+    monkeypatch.setattr(lists.progress_updater, "userlist", Mock())
+    return lists
+
+
+def test_a_null_next_offset_falls_back_to_the_page_size(monkeypatch):
+    lists = _quiet_lists(monkeypatch)
+    server = _list_server(
+        {"list": [{"id": 1}, {"id": 2}], "hasMore": True, "nextOffset": None},
+        {"list": [{"id": 3}], "hasMore": False},
+    )
+    members = collect(
+        lambda c: lists.scrape_list_members(c, {"id": 1, "name": "test"}, strict=True), server
+    )
+    assert members == [1, 2, 3]
+    assert server.offsets == [0, 2]
+
+
+def test_a_stalled_offset_without_strict_warns_and_keeps_what_it_has(monkeypatch, caplog):
+    lists = _quiet_lists(monkeypatch)
+    server = _list_server(
+        {"list": [{"id": 1}], "hasMore": True, "nextOffset": 0},
+        {"list": [{"id": 2}], "hasMore": False},
+    )
+    members = collect(lambda c: lists.scrape_list_members(c, {"id": 1, "name": "test"}), server)
+    assert members == [1]
+    assert server.offsets == [0]
+    assert "Paging stopped at offset 0" in caplog.text
+
+
+def test_user_lists_stop_on_an_empty_page_that_says_there_is_more(monkeypatch):
+    lists = _quiet_lists(monkeypatch)
+    server = _list_server({"list": [], "hasMore": True}, {"list": [{"id": 9}], "hasMore": False})
+    with pytest.raises(RuntimeError, match="offset"):
+        collect(lambda c: lists.scrape_for_list(c, strict=True), server)
+    assert server.offsets == [0]
