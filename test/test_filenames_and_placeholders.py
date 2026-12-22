@@ -1038,3 +1038,18 @@ def test_placeholder_trace_omits_config_and_skips_when_disabled(monkeypatch):
     assert "webhooks/secret" not in logged[0]
     assert "'config'" not in logged[0]
     assert "'args'" not in logged[0]
+
+
+@pytest.mark.parametrize("prefix", ["x" * 260, "界" * 260])
+def test_truncation_keeps_both_ids_of_a_partial_file(naming, monkeypatch, tmp_path, prefix):
+    naming("{filename}.{ext}", "caption")
+    monkeypatch.setattr(placeholder.data, "get_TempDir", lambda: str(tmp_path))
+    paths = set()
+    for media in make_post("caption", 2).all_media:
+        suffix = f"_{media.id}_{media.post_id}.part"
+        temp = placeholder.tempFilePlaceholder(media, prefix + suffix)
+        path = asyncio.run(temp.init()).tempfilepath
+        assert path.name.endswith(suffix)
+        assert asyncio.run(temp.init()).tempfilepath == path
+        paths.add(path)
+    assert len(paths) == 2

@@ -387,11 +387,13 @@ class tempFilePlaceholder(basePlaceholder):
     async def init(self):
         dir = await self.gettempDir(self._ele)
         file = self._tempname
-        # remove for now
-        # if env.getattr("ALLOW_DUPE_MEDIA"):
-        #     file=f"{''.join(random.choice(string.ascii_letters + string.digits) for _ in range(6))}{file}"
         script_name = await naming_script(dir, file, self._ele, self._placeholder.templates()[1:])
-        self._tempfilepath = final_path(script_name or pathlib.Path(dir, file))
+        path = pathlib.Path(script_name or pathlib.Path(dir, file))
+        # Two media in the same post can share a long filename prefix.
+        suffix = f"_{getattr(self._ele, 'id', None)}_{getattr(self._ele, 'post_id', None)}.part"
+        self._tempfilepath = final_path(
+            path, keep_suffix=suffix if path.name.endswith(suffix) else ""
+        )
         return self
 
     @basePlaceholder.async_wrapper
