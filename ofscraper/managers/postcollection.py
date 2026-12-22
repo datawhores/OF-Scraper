@@ -27,7 +27,6 @@ class PostCollection:
         self.username = username
         self.model_id = model_id
         self.mode = mode
-        # Internal dictionary to store posts, using post_id as the key for de-duplication
         self._posts_map = {}
         self._left_out_logged = False
         # reason -> media the final filters left out ("already downloaded")
@@ -321,60 +320,58 @@ class PostCollection:
         log.debug(f"Aggregated {len(all_media)} media items for metadata processing.")
         return all_media
 
+    def _previous_key(self, post, key, overwrite):
+        """A refresh may correct the area. Older purchases can lack a type.
+
+        In either case, match across kinds only if all media IDs agree. A
+        post without media has nothing to match by, so it keeps its own key,
+        also with overwrite.
+        """
+        if key in self._posts_map or not post.post_media:
+            return key
+        for kind in ("post", "message", "purchase", "story", "profile"):
+            candidate = (kind, str(post.id))
+            other = self._posts_map.get(candidate)
+            if other is None:
+                continue
+            # the same test post_key uses for a purchase of unknown kind
+            if not overwrite and not any(
+                helpers.is_untyped_purchase(p) for p in (post, other)
+            ):
+                continue
+            if {m.id for m in other.all_media} == {m.id for m in post.all_media}:
+                return candidate
+        return key
+
     def _process_and_add_post(self, item, actions: list[str], overwrite: bool):
-        """
-        Processes a single item (Post, Media, or dict), adds it to the
-        collection, and returns the definitive Post object. This is the
-        core internal logic.
-        """
-        post_to_process, post_id = None, None
-
-        # Resolve the item to its core Post data and ID
+        """Keep the best copy and all actions requested for the same post."""
         if isinstance(item, Media):
-            post_to_process = item.post
-        elif isinstance(item, (Post, dict)):
-            post_to_process = item
-        else:
-            log.info(f"Skipping item of invalid type: {type(item)}")
+            item = item.post
+        if isinstance(item, dict):
+            item = Post(item, self.model_id, self.username, mode=self.mode)
+        if not isinstance(item, Post) or not item.post.get("id"):
+            log.info("Skipping invalid post or missing ID")
             return None
 
-        post_id = (
-            post_to_process.id
-            if isinstance(post_to_process, Post)
-            else post_to_process.get("id")
-        )
+        key = helpers.post_key(item)
+        old_key = self._previous_key(item, key, overwrite)
+        previous = None if overwrite else self._posts_map.get(old_key)
+        kept = helpers.preferred_post(previous, item)
+        if old_key != key and kept is item:
+            del self._posts_map[old_key]
+        self._posts_map[helpers.post_key(kept)] = kept
 
-        if not post_id:
-            log.info(f"Skipping item because it's missing an 'id': {post_to_process}")
-            return None
+        if previous is not None and previous is not item:
+            other = previous if kept is item else item
+            kept.is_like_candidate |= other.is_like_candidate
+            kept.is_download_candidate |= other.is_download_candidate
+            kept.is_text_candidate |= other.is_text_candidate
+            kept.is_metadata_candidate |= other.is_metadata_candidate
+            if other.responsetype != "Paid" or getattr(other, "found_outside_purchased", False):
+                kept.found_outside_purchased = True
 
-        # Perform the core logic of adding/updating the post
-        if post_id not in self._posts_map or overwrite:
-            post_object = (
-                post_to_process
-                if isinstance(post_to_process, Post)
-                else Post(post_to_process, self.model_id, self.username, mode=self.mode)
-            )
-            self._posts_map[post_id] = post_object
-
-        existing_post = self._posts_map[post_id]
-        # a post found in Purchased and in another area is that post, not a
-        # Purchased copy, whichever area was added first
-        # (--skip-purchased-dupes, filters.is_purchased_copy)
-        if (
-            isinstance(post_to_process, Post)
-            and post_to_process is not existing_post
-            and str(post_to_process.responsetype).lower() != "paid"
-        ):
-            existing_post.found_outside_purchased = True
-
-        # Set eligibility flags
-        if "like" in actions:
-            existing_post.is_like_candidate = True
-        if "download" in actions:
-            existing_post.is_download_candidate = True
-        if "text" in actions:
-            existing_post.is_text_candidate = True
-        if "metadata" in actions:
-            existing_post.is_metadata_candidate = True
-        return existing_post
+        kept.is_like_candidate |= "like" in actions
+        kept.is_download_candidate |= "download" in actions
+        kept.is_text_candidate |= "text" in actions
+        kept.is_metadata_candidate |= "metadata" in actions
+        return kept

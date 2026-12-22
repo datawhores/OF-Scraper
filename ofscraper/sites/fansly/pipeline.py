@@ -228,7 +228,7 @@ class _Run:
         self.model_id = ele.id
         self.collection = PostCollection(model_id=ele.id, username=ele.name)
         self.media = []  # every media queued, in order
-        self.offered = set()  # post ids whose media was selected
+        self.offered = set()  # offer a replacement if a later page unlocks more media
         self.finished = []  # areas whose scan reached its end
         # downloaded area -> (newest post id, oldest post id, scanned to the last page)
         self.scanned = {}
@@ -430,8 +430,8 @@ async def _take_page(run, area, posts, download, number):
     new = []
     for item in posts:
         kept = run.collection.add_post(item, actions=actions)
-        if download and kept.id not in run.offered:
-            run.offered.add(kept.id)
+        if download and kept is not None and kept not in run.offered:
+            run.offered.add(kept)
             new.append(kept)
     media = run.selector.select(new)
     log.info(f"[{run.username}] {area}: page {number}, {len(media)} to download")
