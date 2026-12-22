@@ -21,7 +21,7 @@ import arrow
 import ofscraper.utils.ads as ads
 import ofscraper.utils.args.accessors.read as read_args
 import ofscraper.utils.args.mutators.write as write_args
-import ofscraper.utils.config.data as config_data  # <-- IMPORTING THE REAL DATA.PY
+import ofscraper.utils.config.data as config_data
 import ofscraper.utils.config.naming_check as naming_check
 import ofscraper.utils.const as const
 import ofscraper.utils.of_env.of_env as of_env
@@ -31,6 +31,7 @@ from ofscraper.utils.args.mutators.user import (
 from ofscraper.utils.args.mutators.user import (
     resetUserSelect as resetUserSelectArg,
 )
+from ofscraper.utils.config.utils.wrapper import config_snapshot
 from ofscraper.utils.of_env.load import load_env_files
 
 # Global lock and settings cache
@@ -78,22 +79,12 @@ def get_settings():
 
 
 def setup_settings():
-    # 1. PRE-SCAN: Get the list of .env files from config before doing anything else
-    # We call the raw config reader directly so we don't trigger a full merge yet
-    # --env-files replaces the config's list
-    env_files = chosen_env_files(get_args())
-
-    # 2. LOAD: Initialize the environment so of_env.getattr works correctly
-    load_env_files(env_files)
-    of_env.get_all_configs(forced=True)
-
-    # 3. MERGE: Now that defaults are loaded, merge everything into the final object
-    merged = merged_settings()
-
-    # Cache it globally
     global settings
-    settings = merged
-    return merged
+    # Command-line files replace the configured list. Load them before the merge.
+    load_env_files(chosen_env_files(get_args()))
+    of_env.get_all_configs(forced=True)
+    settings = merged_settings()
+    return settings
 
 
 def allow_dupes():
@@ -146,6 +137,7 @@ def _warn_rejected_dynamic_rule(args, used):
         )
 
 
+@config_snapshot()
 def merged_settings():
     args = read_args.retriveArgs()
     merged = deepcopy(args)

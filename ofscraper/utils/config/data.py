@@ -15,7 +15,6 @@ import contextlib
 
 from humanfriendly import InvalidSize, parse_size
 
-import ofscraper.utils.config.file as config_file
 import ofscraper.utils.config.naming_check as naming_check
 import ofscraper.utils.config.utils.wrapper as wrapper
 import ofscraper.utils.of_env.of_env as of_env
@@ -628,7 +627,7 @@ def cache_mode_helper(config=None):
     if config is False:
         return of_env.getattr("CACHEDEFAULT")
     if config is None:
-        config = config_file.open_config()
+        config = wrapper.current_config()
     final_data = _truthy_value(
         config, "CACHEDEFAULT", "cache-mode", "advanced_options.cache-mode"
     )
