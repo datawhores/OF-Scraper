@@ -16,7 +16,6 @@ import ofscraper.utils.args.accessors.quality as quality
 import ofscraper.utils.config.data as data
 import ofscraper.utils.dates as dates
 import ofscraper.utils.host_allowlist as host_allowlist
-import ofscraper.utils.logs.utils.sensitive as sensitive
 import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.utils.async_cached_property import async_cached_property
 
@@ -720,11 +719,6 @@ class Media(base.base):
         for prot in adapt_set.content_protections:
             if prot.value is None:
                 kId = prot.pssh[0].pssh
-                # escaped: a base64 PSSH can hold "+" and "/", which as a raw
-                # regex would break the pattern and every log line after it
-                sensitive.add_sensitive_pattern(
-                    re.compile(re.escape(str(kId))), "pssh_code"
-                )
                 break
 
         origname = f"{selected_repr.base_urls[0].base_url_value}"

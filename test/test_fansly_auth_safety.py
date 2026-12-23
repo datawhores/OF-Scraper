@@ -85,7 +85,8 @@ def test_token_is_masked_in_logs_once_auth_is_read(tmp_path, clean_patterns):
         f"request headers {{'authorization': '{TOKEN}', 'origin': 'https://fansly.com'}}"
     )
     assert TOKEN not in line
-    assert "{fansly_token}" in line
+    assert "'authorization': '{hidden}'" in line
+    assert SensitiveFormatter()._filter(f"token {TOKEN}") == "token {fansly_token}"
     assert "https://fansly.com" in line
 
 

@@ -5,8 +5,9 @@ import ofscraper.utils.paths.common as paths
 
 # The other cookies the app sends, hidden by name like the auth cookies: the
 # CloudFront cookies of a signed stream (OnlyFans and Fansly), and the ones
-# OnlyFans sets, which the session's cookie jar keeps and sends back.
-_OTHER_COOKIES = r"fp|st|csrf|auth_hash|CloudFront-(?:Policy|Signature|Key-Pair-Id)"
+# OnlyFans and its Cloudflare set, which the session's cookie jar keeps and
+# sends back.
+_OTHER_COOKIES = r"fp|st|csrf|auth_hash|__cf_bm|cf_clearance|CloudFront-(?:Policy|Signature|Key-Pair-Id)"
 # Fansly's ID headers. Only the token is registered by value.
 _FANSLY_IDS = r"fansly-client-id|fansly-session-id"
 
@@ -24,6 +25,18 @@ _DEFAULT_PATTERNS = {
     r"""(\b[a-zA-Z][\w+.-]*://)[^\s/'"<>]+@""": r"\g<1>{hidden}@",
     # Redacts common sensitive info
     r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b": "{ip_address}",  # IP Addresses
+    # IPv6: eight groups, or two and more before a "::". A time has three.
+    r"(?i)(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){2,6}(?::[0-9a-f]{1,4}){1,5})(?![\w:])": "{ip_address}",
+    # The Discord webhook, in the config and in a link: whoever has the
+    # address can post to the channel
+    r"""(?i)(['"])discord\1(\s*:\s*)(['"])[^'"]+\3""": r"\g<1>discord\g<1>\g<2>\g<3>{hidden}\g<3>",
+    r"(?i)(discord(?:app)?\.com/api/(?:v\d+/)?webhooks/)[^\s?'\"<>)\]]+": r"\g<1>{hidden}",
+    # The header with a token (Fansly's, a proxy's), whatever the token
+    r"""(?i)(['"])((?:proxy-)?authorization(?:_token)?)\1(\s*:\s*)(['"])[^'"]+\4""": r"\g<1>\g<2>\g<1>\g<3>\g<4>{hidden}\g<4>",
+    r"(?i)\b((?:proxy-)?authorization\s*[:=]\s*)(?!['\"])(?:(?:bearer|basic)\s+)?[^\s'\",;&]+": r"\g<1>{hidden}",
+    # A DRM video's init data, base64 of a box that starts with its length
+    # and "pssh"
+    r"(?<![\w+/])AAAA[\w+/][3HXn]Bzc2g[\w+/]*={0,2}": "pssh_code",
     # Auth values by name, whatever the value. Masking by value covers only
     # what auth.json holds: OnlyFans can send a new session cookie in a
     # set-cookie, and a failed request logs its headers, IDs included. The
@@ -83,6 +96,19 @@ def hide_links(text: Any, hide_path: bool = False) -> str:
     return _LINK.sub(lambda m: hide_link(m.group(0), hide_path), str(text))
 
 
+def whole_word(value: Any) -> str:
+    """The pattern for a name where it isn't part of a longer word. The value
+    is escaped: a display name is free text, and "Jane (VIP" as a raw regex is
+    broken. The lookarounds work like \\b, also for a name that starts or
+    ends with a symbol."""
+    return rf"(?<!\w){re.escape(str(value))}(?!\w)"
+
+
+def whole_number(value: Any) -> str:
+    """The pattern for an ID where it isn't part of a longer number."""
+    return rf"(?<!\d){re.escape(str(value))}(?!\d)"
+
+
 def add_sensitive_pattern(pattern: Any, replacement: Any = "{hidden}"):
     """
     Dynamically adds a new pattern. It intelligently handles strings,
@@ -96,6 +122,11 @@ def add_sensitive_pattern(pattern: Any, replacement: Any = "{hidden}"):
     else:
         # For anything else (numbers, strings), use str() as a safe fallback
         key = str(pattern)
+        try:
+            re.compile(key)
+        except re.error:
+            # no regex: a value that wasn't escaped, which still has to be hidden
+            key = re.escape(key)
 
     _USER_ADDED_PATTERNS[key] = str(replacement)
 
