@@ -18,7 +18,6 @@ from copy import deepcopy
 
 import arrow
 
-import ofscraper.utils.ads as ads
 import ofscraper.utils.args.accessors.read as read_args
 import ofscraper.utils.args.mutators.write as write_args
 import ofscraper.utils.config.data as config_data
@@ -170,12 +169,8 @@ def merged_settings():
     merged.trunicate = False if args.original else config_data.get_truncation()
 
     # --- Ad Blocking & Filters ---
-    # a copy: appending to the args list grew it on every settings rebuild
-    neg = list(args.neg_filter or [])
     merged.block_ads = bool(args.block_ads or config_data.get_block_ads())
-    if merged.block_ads:
-        neg.append(ads.get_ad_key_words())
-    merged.neg_filter = neg
+    merged.neg_filter = list(args.neg_filter or [])
 
     # --- Lists ---
     def _listhelper(out):

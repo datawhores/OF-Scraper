@@ -5,7 +5,7 @@ import ofscraper.data.api.profile as profile
 import ofscraper.filters.media.filters as helpers
 import ofscraper.utils.settings as settings
 from ofscraper.classes.of.media import Media
-from ofscraper.classes.of.posts import Post
+from ofscraper.classes.of.posts import BLOCK_ADS, Post
 
 log = logging.getLogger("shared")
 
@@ -183,6 +183,10 @@ class PostCollection:
         log.info(
             f"[{self.username}] {total} media left out: {', '.join(reasons)}{hint}"
         )
+        blocked = [f"{p.responsetype} {p.id}" for p in self.posts if (p.left_out or {}).get(BLOCK_ADS)]
+        if blocked:
+            # to check for posts that aren't ads
+            log.debug(f"[{self.username}] posts left out by block_ads: {', '.join(blocked)}")
 
     def get_media_for_processing(self):
         if settings.get_settings().command == "metadata":

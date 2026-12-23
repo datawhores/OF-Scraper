@@ -6,6 +6,7 @@ from collections import defaultdict
 import arrow
 
 import ofscraper.db.operations_.wrapper as db_wrapper
+import ofscraper.utils.ads as ads
 import ofscraper.utils.const as const
 import ofscraper.utils.me as me_util
 import ofscraper.utils.of_env.of_env as of_env
@@ -499,9 +500,11 @@ def post_neg_text_filter(media):
 
 
 def post_ads_filter(media):
-    """With block_ads, leave out messages and posts that only advertise (Post.is_ad)."""
+    """With block_ads, leave out posts with an ad word, and messages and posts
+    that only advertise (Post.is_ad)."""
     if not settings.get_settings().block_ads:
         return media
+    media = _text_filter(media, [ads.get_ad_key_words()], keep_matches=False)
     return [x for x in media if not x.is_ad]
 
 
