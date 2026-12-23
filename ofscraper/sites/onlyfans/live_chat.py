@@ -255,7 +255,8 @@ class StreamChat:
         return pages
 
     def save(self, starts: dict, paths: list):
-        """Write the chat beside each recorded file, which started at ``starts[file]``. Never raises."""
+        """Write the chat beside each recorded file, which started at ``starts[file]``. One that can't be written is only
+        logged."""
         log.info(f"{self.username}: stream chat: {self.summary()}")
         paths = [path for path in paths if path in starts]
         for path, after in zip(paths, [*paths[1:], None]):
