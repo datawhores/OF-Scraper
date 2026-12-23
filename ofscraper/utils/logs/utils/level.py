@@ -15,6 +15,7 @@ def logForLevel(level):
 
 def logToRoot(level):
     def inner(message, *args, **kwargs):
+        kwargs["stacklevel"] = kwargs.get("stacklevel", 1) + 1
         logging.log(level, message, *args, **kwargs)
 
     return inner

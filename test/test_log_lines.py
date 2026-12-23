@@ -94,3 +94,17 @@ def test_the_download_progress_is_one_tidy_line(lines, monkeypatch):
     assert lines == [
         "In progress -> 1 MB (6 downloads total \\[3 videos, 2 audios, 1 photos], 4 skipped, 5 failed, 5 stopped)"
     ]
+
+
+def test_the_first_pages_offset_is_in_the_trace_log(monkeypatch):
+    import ofscraper.data.api.common.logs.logs as page_logs
+
+    lines = []
+    monkeypatch.setattr(page_logs, "is_trace", lambda: True)
+    monkeypatch.setattr(page_logs, "log", type("Log", (), {"trace": staticmethod(lines.append)}))
+    for offset in (0, 10, None, False):
+        page_logs.trace_progress_log("posts", ["entry"], offset=offset)
+    pages = lines[1::2]
+    assert "0" in pages[0] and pages[0] != pages[2]
+    assert "10" in pages[1]
+    assert pages[2] == pages[3]
