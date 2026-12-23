@@ -19,6 +19,7 @@ import datetime
 import html
 import json
 import logging
+import os
 import pathlib
 import re
 import time
@@ -100,6 +101,7 @@ class StreamChat:
         self._heard = 0.0  # of the tips the socket told about, what that total didn't have yet
         self._source = None
         self._read = None  # the ids of the comments that were read; None before the first look
+        self._reading = asyncio.Lock()  # the last look can come during another
 
     def handlers(self) -> dict:
         return {"stream_comment": self._comment, "stream_tips": self._tip,
@@ -117,7 +119,7 @@ class StreamChat:
             now, said = self._clock(), event.get("timestamp")
             # one that was read says when it was posted
             at = min(float(said), now) if isinstance(said, (int, float)) and said > 0 else now
-            self._say(("comment", str(event.get("comment_id"))), Line(at, name, text))
+            self._say(("comment", str(event.get("comment_id") or (at, name, text))), Line(at, name, text))
 
     def _tip(self, event):
         amount = _dollars(event) if self._mine(event) else None
@@ -131,7 +133,7 @@ class StreamChat:
         self._heard += amount
         if not event.get("isPrivate"):
             line = Line(now, _name(event.get("from_user")) or "Someone", _plain(event.get("message")), amount)
-            self._say(("tip", event.get("id")), line)
+            self._say(("tip", number), line)
 
     def _say(self, key, line: Line):
         if key in self.lines:
@@ -160,7 +162,7 @@ class StreamChat:
 
     def details(self, stream: dict):
         """The stream's details as OnlyFans gives them; its tip goal and what was tipped since the last ones are kept."""
-        if "tipsSumm" in stream:
+        if stream.get("tipsSumm") is not None:  # not known isn't $0: the next total would all count as new
             self._total(_amount(stream["tipsSumm"]) or 0.0)
         if "tipsGoalSum" not in stream:
             return
@@ -218,6 +220,10 @@ class StreamChat:
 
     async def _read_comments(self) -> bool:
         """Keep the comments that weren't there at the last look. Whether OnlyFans answered."""
+        async with self._reading:
+            return await self._new_comments()
+
+    async def _new_comments(self) -> bool:
         first, found, offset = self._read is None, [], 0
         for _ in range(MOST_PAGES):
             rows, more = await self._page("STREAM_COMMENTS_URL", offset)
@@ -230,7 +236,7 @@ class StreamChat:
             if first or not more or len(new) < len(rows) or not rows:
                 break
         if found or rows is not None:
-            self._read = (self._read or set()) | {row.get("comment_id") for row in found}
+            self._read = (self._read or set()) | {row.get("comment_id") for row in found} - {None}
         for row in reversed(found):
             self._comment(row)
         return rows is not None
@@ -344,7 +350,10 @@ def _kept() -> dict:
 
 
 def _keep(kept: dict):
-    _files().write_text(json.dumps(kept), encoding="utf-8")
+    # all of it or nothing: a file that isn't in the list would never be deleted
+    new = _files().with_suffix(".tmp")
+    new.write_text(json.dumps(kept), encoding="utf-8")
+    os.replace(new, _files())
 
 
 def delete_old():

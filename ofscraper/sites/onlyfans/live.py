@@ -785,7 +785,8 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 saved = []
                 while True:
                     chat = None
-                    if opts["chat"]:
+                    # the live screen can turn it on and off
+                    if getattr(watcher, "chat_enabled", opts["chat"]):
                         chat = live_chat.StreamChat(stream["accountId"], stream["username"], auth.get("auth_id"),
                                                    shown=bool(opts.get("view")))
                     recorded = _Recorded(checks, stream["username"], chat)
@@ -894,6 +895,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 jitter=opts["jitter"],
                 once=not watch,
                 site="onlyfans",
+                chat_enabled=opts["chat"],
                 include_following=shared.wants_all_usernames(raw_u),
                 extra_usernames=init_names,
                 excluded_usernames=opts["excluded"],

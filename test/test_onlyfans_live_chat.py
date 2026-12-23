@@ -301,3 +301,52 @@ def test_comments_are_read_more_often_only_while_theyre_shown(monkeypatch, shown
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(chat.follow(None, 5))
     assert slept == waits
+
+
+def test_a_total_that_isnt_known_yet_isnt_counted_as_nothing():
+    room = chat()
+    for total in (None, 100, None, 105):  # the 100 came before the recording
+        room.details({"tipsSumm": total})
+    assert [amount for _, amount, _ in room.records()[0]] == [5]
+
+
+def test_entries_without_an_id_are_all_kept():
+    room = chat()
+    hear(room, stream_comment=comment(None, "one"))
+    hear(room, stream_comment=comment(None, "two"))
+    hear(room, stream_tips=tip(None, "$5.00"))
+    assert [line.said for line in room.lines.values()] == ["one", "two", "tipped $5"]
+
+
+def test_the_last_look_waits_for_the_one_that_is_going_on():
+    room, site, now, most = chat(), OnlyFans(), [0], [0]
+    page = room._page
+
+    async def slow(url, offset):
+        now[0] += 1
+        most[0] = max(most[0], now[0])
+        await asyncio.sleep(0.02)
+        now[0] -= 1
+        return await page(url, offset)
+
+    async def run():
+        room._page, room._source = slow, (site, 11)
+        site.comments = [comment(1, "one")]
+        await asyncio.gather(room._read_comments(), room.last_look())
+
+    asyncio.run(run())
+    assert most == [1] and len(room.lines) == 1
+
+
+def test_the_list_of_chat_files_survives_a_full_disk(monkeypatch):
+    live_chat._keep({"a.srt": 5.0})
+
+    def full(self, *args, **kwargs):
+        with open(self, "w") as file:
+            file.write("{")
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(live_chat.pathlib.Path, "write_text", full)
+    with pytest.raises(OSError):
+        live_chat._keep({"a.srt": 5.0, "b.srt": 6.0})
+    assert live_chat._kept() == {"a.srt": 5.0}
