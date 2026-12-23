@@ -278,6 +278,8 @@ def rewrite_notes(old, new, defaults, reads):
 
 def _replaced(old, new, default):
     """old was swapped for the default, not unset or saved in another form"""
+    if isinstance(old, str):
+        old = old.strip()
     if old in (None, "") or old == new or new != default:
         return False
     return not _same_setting(old, new)

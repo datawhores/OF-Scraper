@@ -8,6 +8,7 @@ import pytest
 
 import ofscraper.main.open.load  # noqa: F401
 import ofscraper.utils.config.data as data
+import ofscraper.utils.config.file as config_file
 import ofscraper.utils.config.schema as schema
 import ofscraper.utils.paths.common as common_paths
 from ofscraper.sites.onlyfans import download_new, mark_read, watch_list
@@ -170,6 +171,11 @@ def test_a_creator_added_later_gets_downloads(config, monkeypatch):
             await until(lambda: compared == ["first", "second"])
 
     asyncio.run(go())
+
+
+def test_a_list_of_only_spaces_is_empty_and_not_warned_about():
+    assert not config_file._replaced("   ", [], [])
+    assert config_file._replaced(5, [], [])
 
 
 def test_the_lists_stay_in_the_config():
