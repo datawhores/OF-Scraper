@@ -786,7 +786,8 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 while True:
                     chat = None
                     if opts["chat"]:
-                        chat = live_chat.StreamChat(stream["accountId"], stream["username"], auth.get("auth_id"))
+                        chat = live_chat.StreamChat(stream["accountId"], stream["username"], auth.get("auth_id"),
+                                                   shown=bool(opts.get("view")))
                     recorded = _Recorded(checks, stream["username"], chat)
                     try:
                         with site_socket.also(handlers, chat.handlers() if chat else {}):

@@ -276,3 +276,28 @@ def test_handlers_are_only_called_while_wanted():
         raise KeyError
     site_socket.dispatch('{"a": 3, "b": 4}', handlers)
     assert seen == [("always", 1), ("also", 1), 2, ("always", 3)]
+
+
+@pytest.mark.parametrize("shown, answered, waits", [
+    (False, True, [30, 30]), (True, True, [10, 10]), (True, False, [20, 40]),
+])
+def test_comments_are_read_more_often_only_while_theyre_shown(monkeypatch, shown, answered, waits):
+    chat, slept = live_chat.StreamChat(1, "ann", shown=shown), []
+
+    async def comments():
+        return answered
+
+    async def viewers():
+        return 1
+
+    async def sleep(seconds):
+        slept.append(seconds)
+        if len(slept) == 2:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(chat, "_read_comments", comments)
+    monkeypatch.setattr(chat, "_read_viewers", viewers)
+    monkeypatch.setattr(live_chat.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(chat.follow(None, 5))
+    assert slept == waits

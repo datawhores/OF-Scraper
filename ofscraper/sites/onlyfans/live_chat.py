@@ -1,7 +1,7 @@
 """An OnlyFans livestream's chat, kept beside its recording (``--live-chat``).
 
 While a stream is recorded, its comments, the total of its tips, its tip goal and its viewers are read from OnlyFans every
-``LOOK_EVERY`` seconds, as its site reads them for a page that shows them. Nothing is posted, and nothing says that this
+``LOOK_EVERY`` seconds (comments sooner while they're shown), as its site reads them for a page that shows them. Nothing is posted, and nothing says that this
 account is watching: the connection the site opens beside the video would, and puts the account on the stream's list of
 viewers, which the creator sees. So who gave which tip isn't known. Should OnlyFans' own socket (see ``site_socket``) send
 the stream's events all the same, they're kept too, each once.
@@ -34,6 +34,7 @@ FILES = "live_chat_files.json"
 SHOWN_SECONDS = 10  # how long a line stays on screen
 SHOWN_LINES = 4
 LOOK_EVERY = 30
+LOOK_EVERY_SHOWN = 10  # while the chat is shown as it comes (--live-view)
 VIEWERS_EVERY = 60  # for each page of them
 LONGEST_WAIT = 300  # between two looks while OnlyFans doesn't answer
 PAGE = 100
@@ -85,9 +86,10 @@ def _amount(value) -> float | None:
 class StreamChat:
     """What's said, tipped and watched during one creator's recording."""
 
-    def __init__(self, account_id, username: str, own_id=None, clock=time.time):
+    def __init__(self, account_id, username: str, own_id=None, clock=time.time, shown=False):
         self.account_id, self.username = str(account_id), username
         self._own_id, self._clock = str(own_id or ""), clock
+        self._look_every = LOOK_EVERY_SHOWN if shown else LOOK_EVERY
         self.lines = {}  # comments and tips that aren't private, by their own ids
         self.tips = {}  # every tip: (when, amount)
         self.viewers = {}  # the most in each minute since 1970
@@ -185,12 +187,12 @@ class StreamChat:
         """Read the stream's comments and viewers until cancelled. ``c`` is a session; the stream's details come through
         ``details``."""
         self._source = (c, stream_id)
-        wait, viewers_due = LOOK_EVERY, 0.0
+        wait, viewers_due = self._look_every, 0.0
         while True:
             answered = await self._read_comments()
             if answered and time.monotonic() >= viewers_due:
                 viewers_due = time.monotonic() + VIEWERS_EVERY * await self._read_viewers()
-            wait = LOOK_EVERY if answered else min(wait * 2, LONGEST_WAIT)
+            wait = self._look_every if answered else min(wait * 2, LONGEST_WAIT)
             await asyncio.sleep(wait)
 
     async def last_look(self):
