@@ -110,9 +110,9 @@ def test_a_second_setup_doesnt_double_the_lines(start):
 
 
 def test_everything_is_as_before_once_the_log_is_closed(start):
-    shown = warnings.showwarning
+    shown, hook = warnings.showwarning, threading.excepthook
     start()()
-    assert threading.excepthook is threading.__excepthook__
+    assert threading.excepthook is hook
     assert warnings.showwarning is shown
 
 
@@ -120,3 +120,38 @@ def test_without_a_log_file_the_warnings_stay_where_they_were(start):
     root = logging.getLogger().handlers[:]
     start("OFF")
     assert logging.getLogger().handlers == root
+
+
+def test_without_a_log_file_python_shows_them_itself(start, monkeypatch):
+    def hook(args):
+        pass
+
+    monkeypatch.setattr(threading, "excepthook", hook)
+    root = logging.getLogger().handlers[:]
+    start("OFF")
+    assert threading.excepthook is hook
+    assert logging.getLogger().handlers == root
+    close.gracefulClose()
+    assert threading.excepthook is hook
+
+
+def test_a_file_for_errors_only_leaves_the_warnings_to_python(start, monkeypatch):
+    before, root = threading.excepthook, logging.getLogger().handlers[:]
+    start("PROMPT")
+    assert logging.getLogger().handlers == root
+    assert threading.excepthook is not before
+    close.gracefulClose()
+    assert threading.excepthook is before
+
+
+def test_the_db_loggers_lines_are_in_the_file_once(start):
+    db = logging.getLogger("db")
+    before = db.level, db.propagate, db.handlers[:]
+    read = start()
+    try:
+        other.add_other_handler(db)
+        db.warning("a table")
+        assert read().count("a table") == 1
+    finally:
+        db.setLevel(before[0])
+        db.propagate, db.handlers[:] = before[1], before[2]

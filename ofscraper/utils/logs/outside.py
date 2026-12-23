@@ -6,21 +6,30 @@ import threading
 import traceback
 from logging.handlers import QueueHandler
 
+import ofscraper.utils.logs.utils.level as log_helpers
+import ofscraper.utils.settings as settings
+
 _handler = None
+_hook_before = None
 
 
 def log_outside():
     """Write these to the log file as well. Without this they are printed over
     the live screen, or lost. Only from WARNING up: the libraries' other lines
-    are about every request."""
-    global _handler
+    are about every request. What the file wouldn't have at its level is left to
+    Python, which prints it."""
+    global _handler, _hook_before
     leave_outside()
-    threading.excepthook = _thread_stopped
-    _handler = next(
+    handler = next(
         (h for h in logging.getLogger("shared").handlers if isinstance(h, QueueHandler)), None
     )
-    if _handler is None:
+    level = log_helpers.getNumber(settings.get_settings().log_level)
+    if handler is None or level > logging.ERROR:
         return
+    _hook_before, threading.excepthook = threading.excepthook, _thread_stopped
+    if level > logging.WARNING:
+        return
+    _handler = handler
     # the libraries' loggers all pass their lines on to the root logger, whose
     # own level is WARNING
     logging.getLogger().addHandler(_handler)
@@ -29,8 +38,9 @@ def log_outside():
 
 def leave_outside():
     """Back to how Python shows them, for when the log is closed."""
-    global _handler
-    threading.excepthook = threading.__excepthook__
+    global _handler, _hook_before
+    if _hook_before is not None:
+        threading.excepthook, _hook_before = _hook_before, None
     if _handler is not None:
         logging.getLogger().removeHandler(_handler)
         logging.captureWarnings(False)
