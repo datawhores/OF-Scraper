@@ -26,6 +26,7 @@ class Response:
 class OnlyFans:
     def __init__(self):
         self.asked, self.marked = [], []
+        self.failing = 0  # lookups that fail before one works
 
     @contextlib.asynccontextmanager
     async def requests_async(self, url=None, method="get", **_):
@@ -39,6 +40,9 @@ class OnlyFans:
         else:
             name = url.rsplit("/", 1)[1]
             self.asked.append(name)
+            if self.failing:
+                self.failing -= 1
+                raise ConnectionError("no answer")
             yield Response(200, {"id": IDS[name]}) if name in IDS else Response(404)
 
 
@@ -98,6 +102,38 @@ def test_a_creator_that_isnt_found_is_named_once(config, caplog):
             config({"mark_read": ["gone", "first"]})
             await until(lambda: wanted.creators)
         assert caplog.text.count("gone wasn't found") == 1
+
+    asyncio.run(go())
+
+
+def test_a_creator_whose_lookup_failed_is_tried_again(config, caplog, monkeypatch):
+    monkeypatch.setattr(watch_list, "RETRY_EVERY", 0.02, raising=False)
+
+    async def go():
+        site = OnlyFans()
+        site.failing = 3
+        wanted = watch_list.WatchList([], data.get_live_download_new, "{} wasn't found")
+        async with running(wanted.follow(site)):
+            config({"download_new": ["first"]})
+            await until(lambda: wanted.creators == {"101": "first"})
+            await asyncio.sleep(0.1)
+        assert site.asked == ["first"] * 4
+        assert "wasn't found" not in caplog.text
+        assert caplog.text.count("first couldn't be looked up") == 1
+
+    asyncio.run(go())
+
+
+def test_the_same_creators_in_another_order_are_no_change(config):
+    async def go():
+        wanted = watch_list.WatchList([], data.get_live_download_new, "{} wasn't found")
+        async with running(wanted.follow(OnlyFans())):
+            config({"download_new": ["first", "second"]})
+            await until(lambda: len(wanted.creators) == 2 and wanted.changed.is_set())
+            wanted.changed.clear()
+            config({"download_new": ["second", "first", "@first"]})
+            await asyncio.sleep(0.1)
+            assert not wanted.changed.is_set()
 
     asyncio.run(go())
 
