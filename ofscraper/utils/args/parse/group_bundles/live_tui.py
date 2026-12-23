@@ -5,6 +5,7 @@ from ofscraper.utils.args.parse.arguments.automatic import (
     live_interval_option,
     live_jitter_option,
     live_max_option,
+    live_view_option,
     mark_read_option,
     refresh_users_option,
 )
@@ -51,6 +52,7 @@ def live_tui_args(func):
         live_jitter_option,
         live_max_option,
         live_chat_option,
+        live_view_option,
         mark_read_option,
         refresh_users_option,
         help="Control livestream polling, concurrency, and Fansly live chat capture",
