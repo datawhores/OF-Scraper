@@ -476,6 +476,26 @@ def test_a_recorded_streams_details_are_saved_in_the_database(
                    "created_at": STREAM["startedAt"], "duration": None, "views_count": None, "model_id": 1}
 
 
+def test_a_stream_ended_when_its_last_picture_came_not_after_the_wait(monkeypatch, onlyfans_settings, database):
+    onlyfans_settings(live=True)
+    monkeypatch.setattr(live, "active_stream", lambda c, username: asyncio.sleep(0, next(answers)))
+    answers = iter([STREAM, {}])
+    install_session(monkeypatch, Client(Response(404)))
+
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}]
+
+    async def capture(c, out, ended, **kwargs):
+        ended(1_800_000_000.0)
+        return [out]
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live_agora, "capture", capture)
+    monkeypatch.setattr(live_agora, "to_mp4", lambda ffmpeg, path: None)
+    asyncio.run(live.run(False, asyncio.Event()))
+    assert saved_streams(database)[0]["finished_at"].startswith("2027-01-15T08:00:00")
+
+
 def test_the_length_is_the_recordings_and_the_views_are_read_while_its_on(monkeypatch, onlyfans_settings, database):
     import av
 

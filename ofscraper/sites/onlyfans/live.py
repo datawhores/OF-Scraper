@@ -167,6 +167,7 @@ class _Recorded:
     def __init__(self, c, username, chat=None):
         self._session, self._username, self._chat = c, username, chat
         self.next_started = False
+        self._ended = None
         # alongside joining, which it mustn't hold up
         self._asked = asyncio.ensure_future(self._ask())
         self._latest = {}
@@ -204,6 +205,12 @@ class _Recorded:
             if following:
                 following.cancel()
 
+    def ended(self, when: float):
+        """The last picture or sound came then; the recorder waited for more after it."""
+        self._ended = datetime.datetime.fromtimestamp(when, datetime.timezone.utc).isoformat()
+        if self._chat:
+            self._chat.ended = when
+
     def over(self):
         """Nothing is recorded any more."""
         self._looking.cancel()
@@ -221,7 +228,7 @@ class _Recorded:
 
         Read while it's on, and once more now: OnlyFans has nothing more to say about a
         stream that's over (streams/{id} answers 404). Its length is the recording's."""
-        ended = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        ended = self._ended or datetime.datetime.now(datetime.timezone.utc).isoformat()
         try:
             details = await self.details()
             if not details.get("id"):
@@ -783,7 +790,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     recorded = _Recorded(checks, stream["username"], chat)
                     try:
                         with site_socket.also(handlers, chat.handlers() if chat else {}):
-                            files = await record_stream(stream, stop_event, auth, recorded.same, chat)
+                            files = await record_stream(stream, stop_event, auth, recorded, chat)
                         if files:
                             saved += files
                             # alongside: the next stream may be on already
@@ -802,7 +809,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                         return saved
                     log.info(f"{stream['username']}: a new livestream started, recording it to its own file")
 
-            async def record_stream(stream: dict, stop_event: asyncio.Event, auth: dict, same_stream, chat):
+            async def record_stream(stream: dict, stop_event: asyncio.Event, auth: dict, recorded, chat):
                 username = stream["username"]
                 out = recording_path(save_location, username, model_id=stream["accountId"])
                 emit(stream, "joining", part_path=out, part_num=1, reason="Joining the stream...")
@@ -816,8 +823,9 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     user_agent=auth.get("user_agent"),
                     proxy=_session_proxy(c),
                     account_id=str(stream["accountId"]),
-                    same_stream=same_stream,
+                    same_stream=recorded.same,
                     chat=chat,
+                    ended=recorded.ended,
                 )
 
             async def to_mp4(stream: dict, saved: list) -> list:

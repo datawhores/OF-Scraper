@@ -68,6 +68,17 @@ def test_the_most_viewers_of_each_minute_are_kept(caplog):
     assert "lists this account" in caplog.text
 
 
+def test_minutes_after_the_stream_ended_arent_kept_as_empty():
+    """The recorder waits a few minutes for the creator to come back; nobody watches a stream that's over."""
+    now = [NOW]
+    room = chat(lambda: now[0])
+    for total in (0, 30, 0, 0):
+        hear(room, stream_look={"total": total, "stream_user_id": 7, "user": {"id": 3}})
+        now[0] += 60
+    room.ended = NOW + 125
+    assert [most for _, most in room.records()[1]] == [0, 30]
+
+
 def test_the_tip_goal_is_kept_each_time_it_changes():
     now = [NOW]
     room = chat(lambda: now[0])

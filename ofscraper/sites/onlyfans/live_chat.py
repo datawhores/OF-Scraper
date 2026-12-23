@@ -92,6 +92,7 @@ class StreamChat:
         self.tips = {}  # every tip: (when, amount)
         self.viewers = {}  # the most in each minute since 1970
         self.goals = []  # (when, text, goal, progress), each time one of them changed; a goal of 0 is none
+        self.ended = None  # when the last picture or sound came, once the recording is over
         self._listed = False
         self._tipped = None  # the stream's total at the last look
         self._heard = 0.0  # of the tips the socket told about, what that total didn't have yet
@@ -261,9 +262,14 @@ class StreamChat:
             return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).isoformat(timespec="seconds")
 
         return ([(tip, amount, when(at)) for tip, (at, amount) in self.tips.items()],
-                [(when(minute * 60), most) for minute, most in sorted(self.viewers.items())],
+                [(when(minute * 60), most) for minute, most in sorted(self.viewers.items()) if not self._after(minute, most)],
                 # the last of each second
                 [(at, *goal) for at, goal in {when(at): goal for at, *goal in self.goals}.items()])
+
+    def _after(self, minute: int, most: int) -> bool:
+        """Whether a minute came after the stream, while the recorder waited for it to come back."""
+        last = self.ended // 60 if self.ended else minute
+        return minute > last or (self.ended is not None and minute == last and not most)
 
     def summary(self) -> str:
         """What came in, for the log; only what was heard counts."""
