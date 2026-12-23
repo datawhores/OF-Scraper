@@ -6,6 +6,8 @@ senstiveDict = {}
 def logForLevel(level):
     def inner(self, message, *args, **kwargs):
         if self.isEnabledFor(level):
+            # one level up: the line is from the caller, not from here
+            kwargs["stacklevel"] = kwargs.get("stacklevel", 1) + 1
             self._log(level, message, args, **kwargs)
 
     return inner

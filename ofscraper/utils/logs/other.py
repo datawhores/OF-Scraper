@@ -21,7 +21,8 @@ def add_other_handler(log, clear=True):
     if clear:
         log.handlers.clear()
 
-    format = r" %(asctime)s:\[%(module)s.%(funcName)s:%(lineno)d]  %(message)s"
+    # "\[" as the line is read as Rich markup once: that would leave out the brackets and what's in them
+    format = r"%(asctime)s %(levelname)-10s \[%(module)s.%(funcName)s:%(lineno)d] %(message)s"
     log.setLevel(1)
     log_helpers.addtraceback()
     log_helpers.addtrace()

@@ -29,7 +29,7 @@ def test_highlight_final_count_is_a_number(monkeypatch, caplog):
     monkeypatch.setattr(highlights, "trace_log_raw", lambda *a, **k: None)
     with caplog.at_level(logging.DEBUG, logger="shared"):
         asyncio.run(highlights.process_task_highlights([]))
-    assert "Final count[bold]: 2 post(s)" in caplog.text
+    assert "Final count[/bold]: 2 post(s)" in caplog.text
 
 
 # ------------------------------------------------------------ current price

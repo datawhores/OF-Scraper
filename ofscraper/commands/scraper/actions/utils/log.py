@@ -28,7 +28,7 @@ def path_to_file_logger(placeholderObj, ele, innerlog=None, attempt=None):
         f"{get_medialog(ele)} \\[attempt {attempt.get()}/{of_env.getattr('API_NUM_TRIES')}] full path from config {safe_filepath}"
     )
     innerlog.debug(
-        f"{get_medialog(ele)} \\[attempt {attempt.get()}/{of_env.getattr('API_NUM_TRIES')}] full path trunicated from config {safe_trunicated_filepath}"
+        f"{get_medialog(ele)} \\[attempt {attempt.get()}/{of_env.getattr('API_NUM_TRIES')}] full path truncated from config {safe_trunicated_filepath}"
     )
 
 
@@ -36,9 +36,9 @@ def temp_file_logger(placeholderObj, ele, innerlog=None, attempt=None):
     innerlog = innerlog or common_globals.log
     attempt = attempt or common_globals.attempt
 
-    safe_tempfilepath = re.escape(str(placeholderObj.tempfilepath))
+    safe_tempfilepath = str(placeholderObj.tempfilepath)
     innerlog.debug(
-        f"{get_medialog(ele)} \\[attempt {attempt.get()}/{of_env.getattr('API_NUM_TRIES')}] filename from config {safe_tempfilepath}"
+        f"{get_medialog(ele)} \\[attempt {attempt.get()}/{of_env.getattr('API_NUM_TRIES')}] temp file path {safe_tempfilepath}"
     )
 
 
@@ -65,7 +65,8 @@ def log_download_progress(media_type):
         + common_globals.stopped
     ) % 20 == 0:
         common_globals.log.debug(
-            f"In progress -> {format_size(common_globals.total_bytes )}) ({common_globals.photo_count+common_globals.audio_count+common_globals.video_count} \
-downloads total \\[{common_globals.video_count} videos, {common_globals.audio_count} audios, {common_globals.photo_count} photos], \
-            {common_globals.forced_skipped} skipped, {common_globals.skipped} failed, {common_globals.stopped} stopped)"
+            f"In progress -> {format_size(common_globals.total_bytes)} "
+            f"({common_globals.photo_count + common_globals.audio_count + common_globals.video_count} downloads total "
+            f"\\[{common_globals.video_count} videos, {common_globals.audio_count} audios, {common_globals.photo_count} photos], "
+            f"{common_globals.forced_skipped} skipped, {common_globals.skipped} failed, {common_globals.stopped} stopped)"
         )
