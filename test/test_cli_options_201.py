@@ -65,7 +65,7 @@ def test_neg_filter_does_not_grow_on_each_settings_build(monkeypatch):
     first = settings.merged_settings().neg_filter
     second = settings.merged_settings().neg_filter
     assert args.neg_filter == ["foo"]
-    assert first == second and len(second) == 2
+    assert first == second == ["foo"]
 
 
 def test_table_time_field_accepts_decimal_seconds():
@@ -231,8 +231,8 @@ def _kept_by_block_ads(monkeypatch, texts):
     monkeypatch.setattr(settings.read_args, "retriveArgs", lambda *a, **k: args)
     merged = settings.merged_settings()
     monkeypatch.setattr(filters.settings, "get_settings", lambda: merged)
-    media = [SimpleNamespace(text=t) for t in texts]
-    return [m.text for m in filters.post_neg_text_filter(media)]
+    media = [SimpleNamespace(text=t, is_ad=False) for t in texts]
+    return [m.text for m in filters.post_ads_filter(media)]
 
 
 @pytest.mark.parametrize("text", [

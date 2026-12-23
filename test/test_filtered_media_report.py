@@ -384,7 +384,19 @@ def test_media_left_out_by_block_ads_is_reported(run_with, caplog):
         media = collection.get_media_to_download()
     assert [m.id for m in media] == [10]
     assert skip_lines(caplog) == [
-        "[a_creator] 3 media left out: 3 by --neg-filter or block_ads"
+        "[a_creator] 3 media left out: 3 by block_ads"
+    ]
+
+
+def test_ads_and_your_own_words_are_counted_apart_and_the_ads_are_listed_for_checking(run_with, caplog):
+    run_with("--block-ads", "--neg-filter", "boring")
+    collection = collect([item(1, "a boring giveaway"), item(2, "huge giveaway", kinds=("photo", "video")), item(3, "new")])
+    with caplog.at_level(logging.DEBUG):
+        assert [m.id for m in collection.get_media_to_download()] == [30]
+    assert skip_lines(caplog) == ["[a_creator] 3 media left out: 1 by --neg-filter, 2 by block_ads"]
+    listed = [r for r in caplog.records if "posts left out by block_ads" in r.getMessage()]
+    assert [(r.levelname, r.getMessage()) for r in listed] == [
+        ("DEBUG", "[a_creator] posts left out by block_ads: Timeline 2")
     ]
 
 
@@ -419,7 +431,7 @@ def test_the_report_counts_each_media_once(run_with, caplog):
         collection.get_media_to_download()  # e.g. the ordered Fansly path asks again
         collection.log_left_out()
     assert skip_lines(caplog) == [
-        "[a_creator] 1 media left out: 1 by --neg-filter or block_ads"
+        "[a_creator] 1 media left out: 1 by block_ads"
     ]
 
 
@@ -432,7 +444,7 @@ def test_media_left_out_as_already_downloaded_is_counted(run_with, monkeypatch, 
         media = collection.get_media_to_download()
     assert [m.id for m in media] == [30]
     assert skip_lines(caplog) == [
-        "[a_creator] 2 media left out: 1 already downloaded, 1 by --neg-filter or block_ads"
+        "[a_creator] 2 media left out: 1 already downloaded, 1 by block_ads"
         + AGAIN
     ]
 
