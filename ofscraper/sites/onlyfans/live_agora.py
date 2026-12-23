@@ -28,6 +28,8 @@ cookies or headers are sent there.
 import asyncio
 import dataclasses
 import fractions
+import functools
+import io
 import json
 import logging
 import pathlib
@@ -660,6 +662,25 @@ class FastStart:
         return round(self.times[self.end] - (self.times[self.end] - ms) * FAST_START_PACE)
 
 
+@functools.cache
+def _opus_header():
+    """A file with an Opus track to copy the header from. The stream comes without one, Matroska requires it, and
+    Android's player refuses a file that has none."""
+    import av
+
+    file = io.BytesIO()
+    with av.open(file, "w", format="matroska") as made:
+        track = made.add_stream("libopus", rate=48000, layout="stereo")
+        silence = av.AudioFrame(format="s16", layout="stereo", samples=960)
+        silence.sample_rate = 48000
+        for plane in silence.planes:
+            plane.update(bytes(plane.buffer_size))
+        for packet in (*track.encode(silence), *track.encode(None)):
+            made.mux(packet)
+    file.seek(0)
+    return av.open(file)
+
+
 class MkvWriter:
     """Writes encoded frames to Matroska files as they arrive, unchanged.
 
@@ -718,7 +739,7 @@ class MkvWriter:
         if video_codec:
             self.video = self.container.add_mux_stream(video_codec, width=size[0], height=size[1])
             self.video.time_base = fractions.Fraction(1, 1000)
-        self.audio = self.container.add_mux_stream("opus", rate=48000)
+        self.audio = self.container.add_stream_from_template(_opus_header().streams.audio[0])
         self.audio.time_base = fractions.Fraction(1, 1000)
         self.video_codec = video_codec
         self.part_start_ms = None
