@@ -14,7 +14,7 @@ class JsonFormatter(LogFileFormatter):
 
     def format(self, record: logging.LogRecord) -> str:
         time = datetime.datetime.fromtimestamp(record.created).astimezone()
-        return json.dumps(
+        line = json.dumps(
             {
                 "time": time.isoformat(timespec="milliseconds"),
                 "run": getattr(record, "run", None),
@@ -30,3 +30,5 @@ class JsonFormatter(LogFileFormatter):
             },
             ensure_ascii=False,
         )
+        # JSON allows these as they are, but some programs end a line there
+        return line.replace("\x85", "\\u0085").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")

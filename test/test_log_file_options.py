@@ -123,3 +123,28 @@ def test_runs_that_share_a_file_are_told_apart(start, tmp_path):
 def test_a_run_with_its_own_file_has_no_id_on_its_lines(start, tmp_path):
     start().info("first")
     assert _only(tmp_path)[0].split()[2] == "INFO"
+
+
+def test_it_goes_on_in_the_full_file_until_the_next_one_can_be_made(start, tmp_path, monkeypatch, capsys):
+    log = start(LOG_MAX_SIZE="1KB")
+    handler = other.log_queue_listener.handlers[0]
+    real, refused = handler._open, []
+
+    def refuse():
+        if len(refused) < 3:
+            refused.append(1)
+            raise PermissionError("locked")
+        return real()
+
+    monkeypatch.setattr(handler, "_open", refuse)
+    for number in range(20):
+        log.info(f"line {number} " + "x" * 100)
+    files = _files(tmp_path)
+    assert len(refused) == 3 and len(files) > 1
+    text = "\n".join(line for lines in files.values() for line in lines)
+    assert all(f"line {number} " in text for number in range(20))
+
+
+def test_json_has_no_other_line_ends(start, tmp_path):
+    start(LOG_FORMAT="json").info("a\u2028b\u2029c\x85d")
+    assert json.loads(_only(tmp_path)[0])["message"] == "a\u2028b\u2029c\x85d"

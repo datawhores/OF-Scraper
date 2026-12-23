@@ -87,12 +87,13 @@ def next_log_file():
     daemon pass has its own. Lines logged meanwhile wait in the queue."""
     if not log_queue_listener:
         return
-    new_run()
     try:
         file_handler = _open_log_file(log_queue_listener.handlers[0].formatter)
     except OSError as E:
         logging.getLogger("shared").warning(f"Couldn't start a new log file, using the last one: {E}")
+        new_run()
         return
+    new_run()
     if any(
         getattr(handler, "baseFilename", None) == file_handler.baseFilename
         for handler in log_queue_listener.handlers
