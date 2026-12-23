@@ -80,7 +80,7 @@ def compose_live_tui():
     with Horizontal(id="bottom_split"):
         with Vertical(id="log_pane", classes="pane_box"):
             yield Static("Activity & Scraper Logs", classes="pane_title")
-            yield LiveConsole(id="live_console", wrap=True, highlight=True, markup=True, max_lines=1000)
+            yield LiveConsole(id="live_console", wrap=True, highlight=True, markup=False, max_lines=1000)
         with Vertical(id="chat_pane", classes="pane_box"):
             yield Static("Fansly Live Chat (--live-chat)", id="chat_pane_title", classes="pane_title")
             yield RichLog(id="live_chat_log", wrap=True, highlight=False, markup=False, max_lines=1000)

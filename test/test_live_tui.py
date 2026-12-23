@@ -114,6 +114,8 @@ def test_compose_sets_max_lines_on_log_widgets(tui_env):
             chat_widget = app.query_one("#live_chat_log", RichLog)
             assert console_widget.max_lines == 1000
             assert chat_widget.max_lines == 1000
+            # it gets plain text: a "[creator]" isn't formatting
+            assert not console_widget.markup
             if app._live_thread:
                 app._live_thread.stop(timeout=5)
 
