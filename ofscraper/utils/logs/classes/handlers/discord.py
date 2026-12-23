@@ -1,11 +1,19 @@
 import logging
 import queue
 import threading
+import time
 
 import ofscraper.managers.sessionmanager.sessionmanager as sessionManager
 import ofscraper.utils.config.data as data
 import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.managers.sessionmanager.sleepers import sleepers
+
+log = logging.getLogger("shared")
+
+# How long closing waits for the next message to be sent. Longer than the
+# longest wait after a rate limit (OFSC_DISCORD_SESSION_SLEEP_MAX, 60 s), so
+# only a Discord that doesn't answer runs into it.
+CLOSE_WAIT = 90
 
 
 class DiscordHandler(logging.Handler):
@@ -24,6 +32,8 @@ class DiscordHandler(logging.Handler):
         self._baseurl = data.get_discord()
         self._url = self._baseurl
         self.chunk_size = 1500
+        self._failing = False
+        self._last_sent = time.monotonic()
 
         # --- Threading and Queue Setup ---
         self.queue = queue.Queue()
@@ -38,6 +48,7 @@ class DiscordHandler(logging.Handler):
             if record is None:
                 break
             self._send_to_discord(record)
+            self._last_sent = time.monotonic()
             self.queue.task_done()
 
     def emit(self, record):
@@ -59,11 +70,17 @@ class DiscordHandler(logging.Handler):
         if message and message.strip():
             self.queue.put(message)
 
+    def sends_to(self, url):
+        """Whether this handler still sends, and to this webhook."""
+        return self._thread.is_alive() and self._baseurl == url
+
     def close(self) -> None:
         # Signal the worker thread to exit
         self.queue.put(None)
-        # Wait for the worker thread to finish
-        self._thread.join()
+        # Wait for the worker thread to finish, as long as it gets on
+        self._last_sent = time.monotonic()
+        while self._thread.is_alive() and time.monotonic() - self._last_sent < CLOSE_WAIT:
+            self._thread.join(timeout=0.2)
         self.sess._session.close()
         super().close()
 
@@ -84,6 +101,13 @@ class DiscordHandler(logging.Handler):
                 start = last_space + 1
         return chunks
 
+    def _report(self, reason):
+        """Say once that sending fails, until it works again. In the log, not
+        print(): that breaks the live screen. Never sent to Discord itself."""
+        if not self._failing:
+            self._failing = True
+            log.warning(f"Couldn't send log lines to Discord: {reason}", extra={"skip_discord": True})
+
     def _send_to_discord(self, log_message):
         if not self._url:
             return
@@ -99,10 +123,11 @@ class DiscordHandler(logging.Handler):
                         json={"content": chunk},
                     ) as response:
                         if response.status_code not in {200, 204}:
-                            print(
-                                f"Request failed for log chunk: '{chunk[:50]}...', status: {response.status_code}"
-                            )
+                            self._report(f"status {response.status_code}")
+                        else:
+                            self._failing = False
                 except Exception as e:
-                    print(f"Error sending Discord log chunk: '{chunk[:50]}...': {e}")
+                    # the type only: the text can hold the webhook's address
+                    self._report(type(e).__name__)
         except Exception as e:
-            print(f"Error in _send_to_discord: {e}")
+            self._report(type(e).__name__)
