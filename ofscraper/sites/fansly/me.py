@@ -66,8 +66,8 @@ def scrape_user(c=None):
         if r.status_code == 401:
             raise FanslyAuthError("Fansly rejected the token (401)")
         data = parse_me(r.json_())
-    sensitive.add_sensitive_pattern(str(data["id"]), "userid")
-    sensitive.add_sensitive_pattern(
-        f"{data['username']} | {data['username']}|\\b{data['username']}\\b", "username"
-    )
+    sensitive.add_sensitive_pattern(sensitive.whole_number(data["id"]), "userid")
+    # an empty value would match every space or word edge
+    if data.get("username"):
+        sensitive.add_sensitive_pattern(sensitive.whole_word(data["username"]), "username")
     return data
