@@ -38,6 +38,8 @@ GETTER_PATHS = {
     "get_live_save_location": ["live_options.save_location"],
     "get_live_dirformat": ["live_options.dir_format"],
     "get_live_fileformat": ["live_options.file_format"],
+    "get_live_download_new": ["live_options.download_new"],
+    "get_live_mark_read": ["live_options.mark_read"],
     "get_type_options": ["type_options"],
     "get_creator_options": ["creator_options"],
     "get_filesize_max": [
@@ -341,6 +343,8 @@ EXPECTED_GETTERS = {
     "get_live_save_location": (31, "9f4c03d1961c2578"),
     "get_live_dirformat": (31, "3a8ad22d76cefd20"),
     "get_live_fileformat": (31, "ed12a60e2493a1df"),
+    "get_live_download_new": (31, "1ceb54adb9e41eb4"),
+    "get_live_mark_read": (31, "7321797d05a90daf"),
     "get_type_options": (25, "fd67cb0746bdf8e6"),
     "get_creator_options": (25, "88e7a07b3eb1df81"),
     "get_filesize_max": (712, "b813936078f849ae"),
@@ -581,18 +585,19 @@ def _schema_results(path):
 # flat_legacy sets its key mode; the others take the default, now manual;
 # every file gains script_options.alert_script (null) and empty live_options
 # and type_options sections (#850), file_options.forbidden_characters:
-# remove, creator_options, download_options.photo_preview_fallback (true) and
+# remove, creator_options, empty live_options.download_new and mark_read lists,
+# download_options.photo_preview_fallback (true) and
 # download_options.nfo (false)
 EXPECTED_SCHEMA = {
-    "false": "65f7e86b908a1bf2",
-    "empty": "65f7e86b908a1bf2",
-    "empty:written": "65f7e86b908a1bf2",
-    "flat_legacy": "b94fe610deae5211",
-    "flat_legacy:written": "b94fe610deae5211",
-    "nested_legacy": "67163aad3c9b05b1",
-    "nested_legacy:written": "67163aad3c9b05b1",
-    "explicit_falsy": "a6936dbdd745ebca",
-    "explicit_falsy:written": "a6936dbdd745ebca",
+    "false": "17f1f0f2dd1d3bee",
+    "empty": "17f1f0f2dd1d3bee",
+    "empty:written": "17f1f0f2dd1d3bee",
+    "flat_legacy": "1dc2b69600904e58",
+    "flat_legacy:written": "1dc2b69600904e58",
+    "nested_legacy": "b64a1f0381e3c498",
+    "nested_legacy:written": "b64a1f0381e3c498",
+    "explicit_falsy": "5e61debdffef634c",
+    "explicit_falsy:written": "5e61debdffef634c",
 }
 
 

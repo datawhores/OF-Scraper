@@ -35,6 +35,7 @@ import pathlib
 from urllib.parse import quote
 
 import ofscraper.managers.manager as manager
+import ofscraper.utils.config.data as config_data
 import ofscraper.utils.events as events
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
@@ -48,6 +49,7 @@ from ofscraper.sites.onlyfans import (
     mark_read,
     site_socket,
 )
+from ofscraper.sites.onlyfans.watch_list import WatchList
 from ofscraper.utils import username_match
 from ofscraper.utils.live import runtime as shared
 
@@ -901,20 +903,21 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
             if watch:
                 import ofscraper.utils.auth.file as auth_file
 
+                handlers[live_start.EVENT] = [starts.on_start]
+                # also without any creators yet: the lists in config.json can get some later
+                messages = asyncio.Queue()
+                takers = handlers.setdefault(mark_read.EVENT, [])
+                takers.append(messages.put_nowait)
+                chats = WatchList(opts["mark_read"], config_data.get_live_mark_read, mark_read.NOT_FOUND)
+                marking = asyncio.create_task(mark_read.run(c, chats, messages))
+                # should it end early, nothing takes its messages
+                marking.add_done_callback(lambda _: takers.remove(messages.put_nowait))
+                tasks.append(marking)
+                posters = WatchList(opts["download_new"], config_data.get_live_download_new, download_new.NOT_FOUND)
+                tasks.append(asyncio.create_task(download_new.run(c, posters, handlers)))
                 tasks.append(asyncio.create_task(
                     site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
                 ))
-                handlers[live_start.EVENT] = [starts.on_start]
-                if opts["mark_read"]:
-                    messages = asyncio.Queue()
-                    takers = handlers.setdefault(mark_read.EVENT, [])
-                    takers.append(messages.put_nowait)
-                    marking = asyncio.create_task(mark_read.run(c, opts["mark_read"], messages))
-                    # it ends when none of the creators is found; then nothing takes the messages
-                    marking.add_done_callback(lambda _: takers.clear())
-                    tasks.append(marking)
-                if opts["download_new"]:
-                    tasks.append(asyncio.create_task(download_new.run(c, opts["download_new"], handlers)))
                 events.subscribe("live_poll", starts.on_poll)
                 events.subscribe("live_poll", noted)
                 tasks.append(asyncio.create_task(

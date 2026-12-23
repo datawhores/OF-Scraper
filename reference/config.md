@@ -41,6 +41,8 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`live_options.save_location`](#live_optionssave_location) | **Default:** `""` |
 | [`live_options.dir_format`](#live_optionsdir_format) | **Default:** `""` |
 | [`live_options.file_format`](#live_optionsfile_format) | **Default:** `""` |
+| [`live_options.download_new`](#live_optionsdownload_new) | **Default:** `[]` |
+| [`live_options.mark_read`](#live_optionsmark_read) | **Default:** `[]` |
 | [`type_options`](#type_options) | **Default:** `{}` |
 | [`creator_options`](#creator_options) | **Default:** `{}` |
 | [`download_options.filter`](#download_optionsfilter) | **Default:** `["Images", "Audios", "Videos"]` · **CLI:** `--mediatype` · **Env:** [`FILTER_DEFAULT`](env.md#filter_default) |
@@ -230,6 +232,18 @@ Optional folder pattern for livestream recordings, relative to `save_location` (
 **Default:** `""` · **Read by:** `get_live_fileformat()` in `ofscraper/utils/config/data.py`
 
 Optional filename pattern (without extension) for livestream recordings. When empty, defaults to `{model_username}_{date}_live`. When neither livestream template has `{date}` or `{timestamp}`, `_YYYYMMDD_HHMMSS` (the start time) is added to the name, with a warning at startup, so a creator's recordings don't share a file. It takes the placeholders listed under `live_options.dir_format`. The path is shortened to fit the system's limit as other downloads are, unless `truncation_default` is false.
+
+### `live_options.download_new`
+
+**Default:** `[]` · **Read by:** `get_live_download_new()` in `ofscraper/utils/config/data.py`
+
+OnlyFans creators whose new posts and messages `--live-watch` downloads as they arrive, in addition to the ones named with `--download-new`: a list or comma-separated string of usernames. A running `--live-watch` sees a change to this list within about 5 seconds, without a restart, so recordings go on. A creator who is added gets what's posted from then on; run a normal download for what's already there. While the file isn't valid JSON, the last list stays in use. See [`--download-new`](cli.md).
+
+### `live_options.mark_read`
+
+**Default:** `[]` · **Read by:** `get_live_mark_read()` in `ofscraper/utils/config/data.py`
+
+OnlyFans creators whose chats `--live-watch` marks as read as their messages arrive, in addition to the ones named with `--mark-read`: a list or comma-separated string of usernames. As with `live_options.download_new`, a running `--live-watch` sees a change without a restart. A creator who is added has their unread messages marked at once.
 
 ## `download_options`
 

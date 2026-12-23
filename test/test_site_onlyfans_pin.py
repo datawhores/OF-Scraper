@@ -127,7 +127,8 @@ SECTION_KEYS = {
                      "streams", "timeline"],
     # live_options and type_options were added on purpose (#850): path
     # overrides for livestream recordings and for each media type
-    "live_options": ["dir_format", "file_format", "save_location"],
+    # download_new and mark_read were added on purpose: lists a running watcher reads
+    "live_options": ["dir_format", "download_new", "file_format", "mark_read", "save_location"],
     "type_options": [],
     # creator_options was added on purpose: the same for one creator
     "creator_options": [],
