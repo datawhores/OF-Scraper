@@ -498,3 +498,28 @@ def test_a_refused_login_leaves_the_rule_report_as_it_was(onlyfans):
     onlyfans.accepts = set()
     assert request.with_other_rules(init.me.scrape_user, lambda e: True) is None
     assert request.last_attempt == before
+
+
+@pytest.mark.parametrize(
+    "fmt",
+    [
+        "{0:999999999}:{:x}",
+        "1:{0:>99999999}:{1:x}:2",
+        "1:{}:{:x}:2\r\nx: y",
+        "1:{}:2",
+        "1:{0.__class__}:{:x}:2",
+        "1:{}:{:x}:" + "2" * 500,
+    ],
+)
+def test_a_format_that_could_do_more_than_sign_is_refused(fmt):
+    rule = {
+        "static_param": "S",
+        "format": fmt,
+        "checksum_indexes": [1],
+        "checksum_constant": 3,
+    }
+    with pytest.raises(request.UnusableDynamicRule, match="format"):
+        request.request_auth_helper_picker(rule)
+    suffixed = {**rule, "prefix": "1", "suffix": fmt}
+    with pytest.raises(request.UnusableDynamicRule, match="format"):
+        request.request_auth_helper_picker(suffixed)
