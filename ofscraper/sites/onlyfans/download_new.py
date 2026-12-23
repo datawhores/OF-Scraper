@@ -22,6 +22,7 @@ import sys
 import arrow
 
 import ofscraper.main.close.exit_status as exit_status
+import ofscraper.utils.config.file as config_file
 import ofscraper.utils.live.turns as turns
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
@@ -107,16 +108,6 @@ async def _run(command) -> int:
     finally:
         if proc.poll() is None:
             await asyncio.to_thread(multi_profile._stop_child, proc, STOP_WAIT)
-
-
-async def _config_is_there():
-    """Wait while config.json is missing: a scan would make one with the default settings and download with those."""
-    said = False
-    while not common_paths.get_config_path().exists():
-        if not said:
-            log.warning("config.json is missing, so new posts and messages are downloaded once it's back")
-        said = True
-        await asyncio.sleep(CONFIG_WAIT)
 
 
 def _openable(item) -> frozenset:
@@ -270,7 +261,9 @@ class Arrivals:
             await wanted.wait_for_change(CHECK_EVERY)
 
     async def _scan_creator(self, name, areas: dict):
-        await _config_is_there()
+        # without the file, a scan would make one with the default settings and download with those
+        while not config_file.keep_file():
+            await asyncio.sleep(CONFIG_WAIT)
         log.info(f"{name}: something new, downloading it")
         older = set().union(*areas.values())
         commands = [scan_command(name, areas)]
