@@ -1,5 +1,7 @@
 import logging
 
+from ofscraper.utils.logs.outside import leave_outside
+
 
 def gracefulClose():
     """
@@ -26,6 +28,7 @@ def gracefulClose():
         for handler in logger.handlers:
             handler.close()
         logger.handlers.clear()
+    leave_outside()
 
 
 def sendCloseMessage():

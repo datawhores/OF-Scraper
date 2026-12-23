@@ -4,6 +4,7 @@ import ofscraper.utils.dates as dates
 import ofscraper.utils.logs.utils.level as log_helpers
 from ofscraper.utils.logs.classes.handlers.text import TextHandler
 from ofscraper.utils.logs.other import add_other_handler
+from ofscraper.utils.logs.outside import log_outside
 from ofscraper.utils.logs.stdout import add_stdout_handler
 
 
@@ -37,6 +38,8 @@ def get_shared_logger(name=None):
     logger.setLevel(1)
     # don't propate to root
     logger.propagate = False
+    if logger.name == "shared":
+        log_outside()
     return logger
 
 
