@@ -132,9 +132,15 @@ def keep_file():
     try:
         # never over a file that came back; and not where the folder is gone too, as with an unplugged drive
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, _last_read[2])
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
-            stream.write(_last_read[1])
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+                stream.write(_last_read[1])
+        except OSError:
+            # half of it, as on a full disk, would be read as a broken config
+            path.unlink(missing_ok=True)
+            raise
     except FileExistsError:
+        _missing_since = None
         return path.exists()
     except OSError as e:
         if not _cant_make_said:

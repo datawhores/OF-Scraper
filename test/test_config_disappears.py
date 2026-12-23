@@ -131,3 +131,32 @@ def test_new_posts_are_downloaded_once_the_file_is_back(path, monkeypatch):
         await asyncio.gather(worker, return_exceptions=True)
 
     asyncio.run(go())
+
+
+def test_half_a_file_is_not_left_behind(path, monkeypatch, caplog):
+    write(path, "mine")
+    text = path.read_bytes()
+    data.get_live_dirformat()
+    path.unlink()
+    data.get_live_dirformat()
+    monkeypatch.setattr(config_file, "MAKE_AGAIN_AFTER", 0)
+    real = os.fdopen
+
+    def full_disk(fd, *args, **kwargs):
+        stream = real(fd, *args, **kwargs)
+        write_all = stream.write
+
+        def half(text):
+            write_all(text[: len(text) // 2])
+            raise OSError(28, "No space left on device")
+
+        stream.write = half
+        return stream
+
+    monkeypatch.setattr(config_file.os, "fdopen", full_disk)
+    assert not config_file.keep_file()
+    assert not path.exists()
+    assert "couldn't be made again" in caplog.text
+    monkeypatch.setattr(config_file.os, "fdopen", real)
+    assert config_file.keep_file()
+    assert path.read_bytes() == text
