@@ -28,6 +28,8 @@ def get_current_config_schema(config: dict = None) -> dict:
             "save_location": data.get_live_save_location(config=config),
             "dir_format": data.get_live_dirformat(config=config),
             "file_format": data.get_live_fileformat(config=config),
+            "download_new": data.get_live_download_new(config=config),
+            "mark_read": data.get_live_mark_read(config=config),
         },
         "type_options": data.get_type_options(config=config),
         "creator_options": data.get_creator_options(config=config),

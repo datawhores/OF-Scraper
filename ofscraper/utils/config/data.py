@@ -810,6 +810,23 @@ def get_live_fileformat(config=None):
     return val if isinstance(val, str) else ""
 
 
+def _usernames(val):
+    """usernames from a list or a comma- or space-separated string"""
+    if isinstance(val, str):
+        val = val.replace(",", " ").split()
+    return [name.strip() for name in val if isinstance(name, str) and name.strip()] if isinstance(val, list) else []
+
+
+@wrapper.config_reader
+def get_live_download_new(config=None):
+    return _usernames(_lookup(config, "live_options.download_new")) if config else []
+
+
+@wrapper.config_reader
+def get_live_mark_read(config=None):
+    return _usernames(_lookup(config, "live_options.mark_read")) if config else []
+
+
 TYPE_OPTION_FIELDS = ("save_location", "dir_format", "file_format")
 
 

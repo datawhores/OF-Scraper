@@ -3,7 +3,8 @@
 OnlyFans' own socket says when a message comes in (see ``site_socket``). Only a message from a named creator leads
 to a request, which marks that one chat as read.
 
-The named chats are also checked at the start and every hour, for messages the socket didn't report.
+The named chats are also checked at the start, when the list of creators changes (see ``watch_list``) and every hour,
+for messages the socket didn't report.
 """
 
 import asyncio
@@ -30,10 +31,10 @@ async def _read(c, url) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-NOT_FOUND = "--mark-read: {} wasn't found on OnlyFans, so their messages stay unread"
+NOT_FOUND = "{} wasn't found on OnlyFans, so their messages stay unread"
 
 
-async def find_ids(c, names, not_found=NOT_FOUND) -> dict:
+async def find_ids(c, names, not_found) -> dict:
     """The account id of each creator, as ``{id: username}``. One that can't be found is named in the log."""
     found = {}
     for name in names:
@@ -63,7 +64,7 @@ async def mark(c, uid: str, name: str) -> bool:
 
 async def sweep(c, creators: dict):
     """Mark the named chats that have unread messages."""
-    for uid, name in creators.items():
+    for uid, name in list(creators.items()):
         try:
             unread = (await _read(c, of_env.getattr("CHAT_URL").format(uid))).get("unreadMessagesCount")
         except Exception as e:
@@ -81,22 +82,26 @@ def sender(message) -> str | None:
         return None
 
 
-async def run(c, names, messages: asyncio.Queue):
-    """Keep the named creators' chats read until cancelled. ``messages`` gets each new message from the socket."""
-    creators = await find_ids(c, clean_names(names))
-    if not creators:
-        return
-    log.info(f"Marking messages from {', '.join(creators.values())} as read")
+async def run(c, wanted, messages: asyncio.Queue):
+    """Keep the chats of a ``WatchList``'s creators read until cancelled. ``messages`` gets each new message from the
+    socket."""
+    creators = wanted.creators
 
     async def arrivals():
+        await wanted.looked_up.wait()
         while True:
             uid = sender(await messages.get())
             if uid in creators:
                 await mark(c, uid, creators[uid])
 
     async def sweeps():
+        before = []
         while True:
+            now = list(creators.values())
+            if now != before:
+                log.info(f"Marking messages from {', '.join(now)} as read" if now else "No longer marking messages as read")
+                before = now
             await sweep(c, creators)
-            await asyncio.sleep(SWEEP_EVERY)
+            await wanted.wait_for_change(SWEEP_EVERY)
 
-    await asyncio.gather(arrivals(), sweeps())
+    await asyncio.gather(wanted.follow(c), arrivals(), sweeps())
