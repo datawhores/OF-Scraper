@@ -72,8 +72,8 @@ def _known_options():
     return known
 
 
-def _strip_parent_flags(raw_argv, known=None):
-    """Remove the daemon/profile options from ``raw_argv`` so a child runs
+def _strip_parent_flags(raw_argv, known=None, strip=_STRIP_VALUE_FLAGS):
+    """Remove the daemon/profile options (``strip``) from ``raw_argv`` so a child runs
     once for one profile, reading it the way click does: an option's value is
     copied as it is, even when it starts with a dash (-u -draft), and
     -dc=LOW is the option -dc, not -d with the value c=LOW."""
@@ -100,7 +100,7 @@ def _strip_parent_flags(raw_argv, known=None):
             # not an option the parent knows: leave it to the child to reject
             name, width = None, 1
         chunk = items[i : i + width]
-        if name not in _STRIP_VALUE_FLAGS:
+        if name not in strip:
             cleaned.extend(chunk)
         i += width
     return cleaned

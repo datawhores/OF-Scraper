@@ -10,7 +10,7 @@ from click.testing import CliRunner
 import ofscraper.main.open.load  # noqa: F401
 from ofscraper.sites.onlyfans import mark_read
 from ofscraper.utils.args.parse.arguments import automatic
-from ofscraper.utils.args.parse.group_bundles.main import check_mark_read
+from ofscraper.utils.args.parse.group_bundles.main import check_live_watch_options
 
 NOISY, OTHER = 101, 202
 MARK = "/mark-as-read"
@@ -122,6 +122,6 @@ def test_the_option_takes_several_names_and_needs_live_watch():
     assert CliRunner().invoke(command, ["--mark-read", "a,@b", "--mark-read", "a c"]).exit_code == 0
     assert sorted(mark_read.clean_names(got["names"])) == ["a", "b", "c"]
     with pytest.raises(cloup.UsageError, match="--live-watch"):
-        check_mark_read({"mark_read": ["a"]})
-    check_mark_read({"mark_read": ["a"], "live_watch": True})
-    check_mark_read({})
+        check_live_watch_options({"mark_read": ["a"]})
+    check_live_watch_options({"mark_read": ["a"], "live_watch": True})
+    check_live_watch_options({})

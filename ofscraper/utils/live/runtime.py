@@ -889,6 +889,7 @@ def options(s=None) -> dict:
         "check_concurrency": _int_env("LIVE_CHECK_CONCURRENCY", 5, minimum=1),
         "chat": bool(getattr(s, "live_chat", False)),
         "mark_read": getattr(s, "mark_read", None) or [],
+        "download_new": getattr(s, "download_new", None) or [],
         "usernames": getattr(s, "usernames", None),
         "excluded": getattr(s, "excluded_username", None),
         "username_search": getattr(s, "username_search", None),

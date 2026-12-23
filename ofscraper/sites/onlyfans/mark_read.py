@@ -30,7 +30,10 @@ async def _read(c, url) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-async def find_ids(c, names) -> dict:
+NOT_FOUND = "--mark-read: {} wasn't found on OnlyFans, so their messages stay unread"
+
+
+async def find_ids(c, names, not_found=NOT_FOUND) -> dict:
     """The account id of each creator, as ``{id: username}``. One that can't be found is named in the log."""
     found = {}
     for name in names:
@@ -40,7 +43,7 @@ async def find_ids(c, names) -> dict:
             log.debug(f"Reading {name}'s profile failed: {type(e).__name__}")
             uid = None
         if uid is None:
-            log.warning(f"--mark-read: {name} wasn't found on OnlyFans, so their messages stay unread")
+            log.warning(not_found.format(name))
         else:
             found[str(uid)] = name
     return found

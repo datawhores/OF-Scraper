@@ -95,7 +95,7 @@ def test_each_event_reaches_its_handler_whatever_else_arrives():
                 raise ValueError("bad event")
 
         texts = ["not json", "[]", '{"other": 3}', '{"mine": 1}', '{"mine": 2, "other": 4}']
-        async with server(client, texts) as logins, listening(client, {"mine": handler}):
+        async with server(client, texts) as logins, listening(client, {"mine": [handler]}):
             await until(lambda: len(got) == 2)
         assert got == [1, 2]
         assert logins == [{"act": "connect", "token": "token"}]
@@ -108,7 +108,7 @@ def test_it_connects_again_after_the_socket_closes(monkeypatch):
 
     async def go():
         client, got = Client(), []
-        async with server(client, [], ['{"mine": 1}']) as logins, listening(client, {"mine": got.append}):
+        async with server(client, [], ['{"mine": 1}']) as logins, listening(client, {"mine": [got.append]}):
             await until(lambda: got)
         assert len(logins) == 2
 
@@ -204,7 +204,7 @@ def test_a_stream_start_is_recorded_long_before_the_next_check(monkeypatch, tmp_
     stub = SimpleNamespace(**{
         **dict(settings.get_settings()), "site": "onlyfans", "usernames": None, "excluded_username": None,
         "live": False, "live_watch": True, "live_interval": 3600, "live_max": None, "live_chat": False,
-        "mark_read": [],
+        "mark_read": [], "download_new": [],
     })
     monkeypatch.setattr(settings, "get_settings", lambda: stub)
     monkeypatch.setattr(settings, "get_args", lambda copy=False: stub)
