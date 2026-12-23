@@ -323,7 +323,7 @@ The maximum download speed in bytes per second, shared across downloads. It acce
 
 **Default:** `false` · **CLI override:** `--block-ads` · **Env default:** [`BLOCKED_ADS_DEFAULT`](env.md#blocked_ads_default) · **Read by:** `get_block_ads()` in `ofscraper/utils/config/data.py`
 
-When true, posts whose text matches a built-in advertising regex (#ad, giveaway, shoutout, promo and similar) are excluded. This is added on top of any `--neg-filter` patterns. Free messages with up to three files are also excluded when they tag or link to another creator, or were sent after your subscription ended. Posts and paid messages that tag someone are kept, except free posts with up to three files from an OnlyFans account whose profile links to onlymybesties.com, a network of accounts that advertise each other. The `-ba`/`--block-ads` flag turns it on for one run.
+When true, posts whose text matches a built-in advertising regex (#ad, giveaway, shoutout, promo and similar) are excluded. This is added on top of any `--neg-filter` patterns. Free messages with up to three files are also excluded when they tag or link to another creator, or were sent after your subscription ended. Posts and paid messages that tag someone are kept, except free posts with up to three files from an OnlyFans account whose profile links to onlymybesties.com or findmybesties.com, networks of accounts that advertise each other. The `-ba`/`--block-ads` flag turns it on for one run.
 
 ### `content_filter_options.file_size_max`
 
