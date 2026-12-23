@@ -130,6 +130,7 @@ EXPECTED_ROWS = {
     ),
     "livestream_tips": (["id", "stream_id", "tip_id", "amount", "created_at", "model_id"], []),
     "livestream_viewers": (["id", "stream_id", "created_at", "viewers", "model_id"], []),
+    "livestream_goals": (["id", "stream_id", "created_at", "text", "goal", "progress", "model_id"], []),
 }
 
 

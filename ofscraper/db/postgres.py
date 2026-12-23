@@ -193,6 +193,17 @@ CREATE TABLE IF NOT EXISTS livestream_viewers (
     model_id BIGINT NOT NULL,
     UNIQUE (stream_id, created_at, model_id)
 )""",
+    "livestream_goals": """
+CREATE TABLE IF NOT EXISTS livestream_goals (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    stream_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    text TEXT,
+    goal NUMERIC,
+    progress NUMERIC,
+    model_id BIGINT NOT NULL,
+    UNIQUE (stream_id, created_at, model_id)
+)""",
     "profiles": """
 CREATE TABLE IF NOT EXISTS profiles (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -253,7 +264,7 @@ UNIQUE_KEYS = {
 # creator's rows
 CREATOR_INDEXES = (
     "medias", "posts", "messages", "stories", "others", "products", "labels", "livestreams",
-    "livestream_tips", "livestream_viewers",
+    "livestream_tips", "livestream_viewers", "livestream_goals",
 )
 # The columns added since the first version that could use PostgreSQL, each
 # with the upgrade step that adds it to a SQLite file: (step, table, columns).

@@ -28,6 +28,7 @@ The watcher, the Ctrl+C handling and the options are shared with Fansly
 """
 
 import asyncio
+import contextlib
 import contextvars
 import datetime
 import logging
@@ -157,33 +158,53 @@ async def _price_to_join(c, username) -> str | None:
 
 # how often the view count is read while a stream is recorded: OnlyFans gives none once it's over
 _LOOK_EVERY = 300
+# after a tip, how long OnlyFans gets to count it towards the goal, and the least time between two such looks
+_COUNTED_AFTER, _LOOK_AGAIN = 5, 55
 
 
 class _Recorded:
     """The stream being recorded, told from one the creator starts after it."""
 
-    def __init__(self, c, username):
-        self._session, self._username = c, username
+    def __init__(self, c, username, chat=None):
+        self._session, self._username, self._chat = c, username, chat
         self.next_started = False
         # alongside joining, which it mustn't hold up
-        self._asked = asyncio.ensure_future(active_stream(c, username))
+        self._asked = asyncio.ensure_future(self._ask())
         self._latest = {}
         self._looking = asyncio.ensure_future(self._keep_looking())
 
     async def details(self) -> dict:
         return await self._asked
 
+    async def _ask(self) -> dict:
+        """The stream that's on when recording begins."""
+        stream = await active_stream(self._session, self._username)
+        if self._chat:
+            self._chat.details(stream)
+        return stream
+
     async def _look(self) -> dict:
         """The stream that's on now; kept when it's still the recorded one."""
         now = await active_stream(self._session, self._username)
         if now.get("id") is not None and now["id"] == (await self.details()).get("id"):
             self._latest = now
+            if self._chat:
+                self._chat.details(now)
         return now
 
     async def _keep_looking(self):
+        moved = self._chat.goal_moved if self._chat else asyncio.Event()
         while True:
-            await asyncio.sleep(_LOOK_EVERY)
+            # OnlyFans doesn't promise word of the goal with each tip, so a tip brings the next look forward
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(moved.wait(), _LOOK_EVERY)
+            tipped = moved.is_set()
+            if tipped:
+                await asyncio.sleep(_COUNTED_AFTER)
+            moved.clear()
             await self._look()
+            if tipped:
+                await asyncio.sleep(_LOOK_AGAIN)
 
     def over(self):
         """Nothing is recorded any more."""
@@ -758,10 +779,10 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 """Record what's on, and the streams the creator starts right after it, each in its own file."""
                 saved = []
                 while True:
-                    recorded = _Recorded(checks, stream["username"])
                     chat = None
                     if opts["chat"]:
                         chat = live_chat.StreamChat(stream["accountId"], stream["username"], auth.get("auth_id"))
+                    recorded = _Recorded(checks, stream["username"], chat)
                     try:
                         with site_socket.also(handlers, chat.handlers() if chat else {}):
                             files = await record_stream(stream, stop_event, auth, recorded.same, chat)

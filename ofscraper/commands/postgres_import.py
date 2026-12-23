@@ -32,7 +32,7 @@ import ofscraper.db.postgres as postgres
 # every row of these belongs to a creator (model_id)
 DATA_TABLES = (
     "medias", "posts", "messages", "stories", "others", "products", "labels", "livestreams",
-    "livestream_tips", "livestream_viewers",
+    "livestream_tips", "livestream_viewers", "livestream_goals",
 )
 # small, and shared between creators: a row that is already there is left
 SHARED_TABLES = ("profiles", "models")

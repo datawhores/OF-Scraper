@@ -12,8 +12,10 @@ from ofscraper.db.operations_.labels import (
     write_labels_table_transition,
 )
 from ofscraper.db.operations_.livestream_chat import (
+    get_all_livestream_goals_transition,
     get_all_livestream_tips_transition,
     get_all_livestream_viewers_transition,
+    write_livestream_goals_table_transition,
     write_livestream_tips_table_transition,
     write_livestream_viewers_table_transition,
 )
@@ -105,6 +107,11 @@ COPIED_TABLES = {
         ("stream_id", "created_at", "model_id"),
         get_all_livestream_viewers_transition,
         write_livestream_viewers_table_transition,
+    ),
+    "livestream_goals": _CopiedTable(
+        ("stream_id", "created_at", "model_id"),
+        get_all_livestream_goals_transition,
+        write_livestream_goals_table_transition,
     ),
     "messages": _CopiedTable(
         _POST_KEY, get_all_messages_transition, write_messages_table_transition
@@ -255,7 +262,7 @@ class MergeDatabase:
     async def merge_individual(self, db_path):
         await self.merge_media_helper(db_path)
         for name in ("labels", "posts", "products", "others", "stories", "livestreams",
-                     "livestream_tips", "livestream_viewers"):
+                     "livestream_tips", "livestream_viewers", "livestream_goals"):
             await self._merge_table(db_path, name)
         await self.merge_profiles_helper(db_path)
         await self.merge_models_helper(db_path)

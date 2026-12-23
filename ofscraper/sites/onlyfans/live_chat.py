@@ -3,7 +3,8 @@
 OnlyFans' own socket (see ``site_socket``) sends a stream's comments, tips and viewer count to someone who has joined
 it. The comments and tips are written to a subtitle file with the recording's name, so any player shows them at their
 place in the video. Such a file names other people, so it's deleted after ``KEPT_DAYS`` days. The creator's database
-keeps no names or texts, only each tip's amount and time, and the number of viewers each minute.
+keeps no names or comments, only each tip's amount and time, the creator's tip goal and its progress, and the number of
+viewers each minute.
 
 Everything here only listens. Nothing is posted, and the site's request that announces a viewer is never sent.
 """
@@ -25,7 +26,7 @@ import ofscraper.utils.paths.common as common_paths
 
 log = logging.getLogger("shared")
 
-EVENTS = ("stream_comment", "stream_tips", "stream_look", "stream_unlook")
+EVENTS = ("stream_comment", "stream_tips", "stream_look", "stream_unlook", "stream_update")
 KEPT_DAYS = 7
 FILES = "live_chat_files.json"
 SHOWN_SECONDS = 10  # how long a line stays on screen
@@ -59,11 +60,14 @@ def _name(user) -> str:
 
 def _dollars(event: dict) -> float | None:
     """A tip's amount. The one the site shows ("$5.00") comes first, as its unit is certain."""
-    for value in (event.get("amount_human"), event.get("amount")):
-        with contextlib.suppress(ValueError):
-            amount = round(float(re.sub(r"[^0-9.]", "", str(value or ""))), 2)
-            if amount > 0:
-                return amount
+    return _amount(event.get("amount_human")) or _amount(event.get("amount"))
+
+
+def _amount(value) -> float | None:
+    with contextlib.suppress(ValueError):
+        amount = round(float(re.sub(r"[^0-9.]", "", str(value or ""))), 2)
+        if amount > 0:
+            return amount
     return None
 
 
@@ -76,11 +80,13 @@ class StreamChat:
         self.lines = {}  # comments and tips that aren't private, by their own ids
         self.tips = {}  # every tip: (when, amount)
         self.viewers = {}  # the most in each minute since 1970
+        self.goals = []  # (when, text, goal, progress), each time one of them changed; a goal of 0 is none
+        self.goal_moved = asyncio.Event()  # a tip came while there's a goal
         self._listed = False
 
     def handlers(self) -> dict:
         return {"stream_comment": self._comment, "stream_tips": self._tip,
-                "stream_look": self._watching, "stream_unlook": self._watching}
+                "stream_look": self._watching, "stream_unlook": self._watching, "stream_update": self._update}
 
     def _mine(self, event) -> bool:
         return isinstance(event, dict) and str(event.get("stream_user_id")) == self.account_id
@@ -99,6 +105,8 @@ class StreamChat:
             return
         now = self._clock()
         self.tips.setdefault(str(event.get("id") or now), (now, amount))
+        if self.goals and self.goals[-1][2]:
+            self.goal_moved.set()
         if not event.get("isPrivate"):
             line = Line(now, _name(event.get("from_user")) or "Someone", _plain(event.get("message")), amount)
             self._say(("tip", event.get("id")), line)
@@ -121,6 +129,20 @@ class StreamChat:
             self._listed = True
             log.info(f"{self.username}: OnlyFans lists this account among the stream's viewers")
 
+    def _update(self, stream):
+        # the stream itself, with its creator in it
+        user = stream.get("user") if isinstance(stream, dict) else None
+        if isinstance(user, dict) and str(user.get("id")) == self.account_id:
+            self.details(stream)
+
+    def details(self, stream: dict):
+        """The stream's details as OnlyFans gives them; its tip goal is kept."""
+        if "tipsGoalSum" not in stream:
+            return
+        goal = (_plain(stream.get("tipsGoal")), _amount(stream["tipsGoalSum"]) or 0, _amount(stream.get("tipsGoalProgress")) or 0)
+        if goal != (self.goals[-1][1:] if self.goals else ("", 0, 0)) and (goal[1] or self.goals):
+            self.goals.append((self._clock(), *goal))
+
     def save(self, starts: dict, paths: list):
         """Write the chat beside each recorded file, which started at ``starts[file]``. Never raises."""
         log.info(f"{self.username}: stream chat: {self.summary()}")
@@ -132,12 +154,14 @@ class StreamChat:
                 log.warning(f"{self.username}: couldn't save the stream's chat: {e.strerror or type(e).__name__}")
 
     def records(self) -> tuple:
-        """The tips and viewers as the database keeps them, with the time as text."""
+        """The tips, viewers and tip goals as the database keeps them, with the time as text."""
         def when(seconds):
             return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).isoformat(timespec="seconds")
 
         return ([(tip, amount, when(at)) for tip, (at, amount) in self.tips.items()],
-                [(when(minute * 60), most) for minute, most in sorted(self.viewers.items())])
+                [(when(minute * 60), most) for minute, most in sorted(self.viewers.items())],
+                # the last of each second
+                [(at, *goal) for at, goal in {when(at): goal for at, *goal in self.goals}.items()])
 
     def summary(self) -> str:
         """What came in, for the log; only what was heard counts."""
@@ -147,6 +171,9 @@ class StreamChat:
             said.append(f"{len(amounts)} tips of at least ${sum(amounts):,.2f}, the biggest ${max(amounts):,.2f}")
         if self.viewers:
             said.append(f"up to {max(self.viewers.values())} watching")
+        goal = next((goal for goal in reversed(self.goals) if goal[2]), None)
+        if goal:
+            said.append(f"${goal[3]:,.2f} of a tip goal of ${goal[2]:,.2f}")
         return ", ".join(said)
 
 

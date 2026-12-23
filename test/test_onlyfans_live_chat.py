@@ -52,7 +52,7 @@ def test_comments_and_tips_are_kept_once_and_private_ones_arent():
     assert [f"{line.name}: {line.said}" for line in room.lines.values()] == [
         "Bob: hi & I <3 you", "Bob: GIF", "Ann: tipped $1,234.50 for you"]
     # of the private tip, the amount alone
-    tips, _ = room.records()
+    tips = room.records()[0]
     assert [(number, amount) for number, amount, _ in tips] == [("1", 1234.5), ("2", 5)]
     assert room.summary() == "2 comments, 2 tips of at least $1,239.50, the biggest $1,234.50"
 
@@ -68,6 +68,28 @@ def test_the_most_viewers_of_each_minute_are_kept(caplog):
         hear(room, stream_look={"total": 13, "stream_user_id": 7, "user": {"id": 42}})
     assert [most for _, most in room.records()[1]] == [30, 13]
     assert "lists this account" in caplog.text
+
+
+def test_the_tip_goal_is_kept_each_time_it_changes():
+    now = [NOW]
+    room = chat(lambda: now[0])
+
+    def update(later, creator=7, **stream):
+        now[0] += later
+        hear(room, stream_update={"id": 1, "user": {"id": creator}, **stream})
+
+    none = {"tipsGoal": None, "tipsGoalSum": None, "tipsGoalProgress": None}
+    camera = {"tipsGoal": "<p>New camera</p>", "tipsGoalSum": 500}
+    update(0, **none)
+    update(1, likesCount=3)
+    update(1, creator=8, **camera)
+    assert room.records()[2] == []
+    update(10, **camera, tipsGoalProgress=0)
+    update(10, **camera, tipsGoalProgress=0)
+    update(10, **camera, tipsGoalProgress="310.5")
+    assert room.summary() == "0 comments, $310.50 of a tip goal of $500.00"
+    update(10, **none)
+    assert [goal[1:] for goal in room.records()[2]] == [("New camera", 500, 0), ("New camera", 500, 310.5), ("", 0, 0)]
 
 
 def test_the_subtitles_show_each_line_at_its_place_in_the_video():
