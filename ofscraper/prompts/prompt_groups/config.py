@@ -375,7 +375,10 @@ def file_config():
         more_instruction=prompt_strings.CONFIG_MENU,
     )
     answer["live_options"] = {
-        key: answer.pop(f"live_{key}") for key, _label, _default in _live_fields()
+        **{key: answer.pop(f"live_{key}") for key, _label, _default in _live_fields()},
+        # not asked for, only kept
+        "download_new": data.get_live_download_new(),
+        "mark_read": data.get_live_mark_read(),
     }
     return _apply_config_updates(answer)
 

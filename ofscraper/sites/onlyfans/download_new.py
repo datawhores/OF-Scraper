@@ -137,7 +137,8 @@ class Arrivals:
 
     def on_post(self, value):
         """The socket's handler for a new or changed post."""
-        self._follow(TIMELINE, str(value), self._post(str(value)))
+        if self.creators:
+            self._follow(TIMELINE, str(value), self._post(str(value)))
 
     def on_message(self, message):
         """The socket's handler for a new message."""
@@ -230,7 +231,7 @@ class Arrivals:
 
     async def check_locked(self):
         """See once whether locked posts of the creators opened."""
-        for uid, name in self.creators.items():
+        for uid, name in list(self.creators.items()):
             try:
                 opened = await self._newly_open(uid, name)
             except (OSError, *wrapper.DB_ERRORS) as e:
@@ -242,10 +243,20 @@ class Arrivals:
                     self.opened.add(name)
                 self.add(name, TIMELINE, opened)
 
-    async def checks(self):
+    async def checks(self, wanted):
+        """Compare the newest posts at the start, when the creators change and every hour, until cancelled."""
+        before = []
         while True:
+            now = list(self.creators.values())
+            if now != before:
+                log.info(
+                    f"Downloading new posts and messages from {', '.join(now)} as they arrive"
+                    if now
+                    else "No longer downloading new posts and messages as they arrive"
+                )
+                before = now
             await self.check_locked()
-            await asyncio.sleep(CHECK_EVERY)
+            await wanted.wait_for_change(CHECK_EVERY)
 
     async def _scan_creator(self, name, areas: dict):
         log.info(f"{name}: something new, downloading it")
@@ -287,18 +298,15 @@ class Arrivals:
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def run(c, names, handlers: dict):
-    """Download what the named creators post and send until cancelled. Adds its handlers to the socket's."""
-    creators = await mark_read.find_ids(
-        c, mark_read.clean_names(names), "--download-new: {} wasn't found on OnlyFans, so nothing of theirs is downloaded"
-    )
-    if not creators:
-        return
-    arrivals = Arrivals(c, creators)
+NOT_FOUND = "{} wasn't found on OnlyFans, so nothing of theirs is downloaded as it arrives"
+
+
+async def run(c, wanted, handlers: dict):
+    """Download what a ``WatchList``'s creators post and send until cancelled. Adds its handlers to the socket's."""
+    arrivals = Arrivals(c, wanted.creators)
     handlers.setdefault(POST_EVENT, []).append(arrivals.on_post)
     handlers.setdefault(MESSAGE_EVENT, []).append(arrivals.on_message)
-    log.info(f"Downloading new posts and messages from {', '.join(creators.values())} as they arrive")
     try:
-        await asyncio.gather(arrivals.scans(), arrivals.checks())
+        await asyncio.gather(wanted.follow(c), arrivals.scans(), arrivals.checks(wanted))
     finally:
         await arrivals.close()

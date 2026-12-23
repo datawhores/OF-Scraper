@@ -266,11 +266,17 @@ def test_a_creator_never_downloaded_has_nothing_to_compare_and_gets_no_database(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_only_creators_that_are_found_are_listened_for(caplog):
-    handlers = {}
-    asyncio.run(download_new.run(OnlyFans(), ["gone"], handlers))
-    assert "gone wasn't found" in caplog.text
-    assert handlers == {}
+def test_without_a_creator_no_post_is_looked_up():
+    """The socket tells about every creator's posts, and looking one up is a request."""
+    site = OnlyFans(post=[post(True)])
+
+    async def go():
+        arrivals = download_new.Arrivals(site, {})
+        arrivals.on_post("7")
+        assert not arrivals.tasks
+
+    asyncio.run(go())
+    assert site.asked == []
 
 
 def test_the_option_takes_several_names_and_needs_live_watch():

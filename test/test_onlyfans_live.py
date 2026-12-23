@@ -1713,7 +1713,7 @@ def test_mark_read_runs_only_while_watching_and_stops_with_it(monkeypatch, onlyf
     seen = []
 
     async def fake(c, names, messages):
-        seen.append(names)
+        seen.append(names.names())
         try:
             await asyncio.sleep(60)
         finally:
@@ -1781,7 +1781,7 @@ def test_watching_listens_for_onlyfans_own_alert(onlyfans_settings, monkeypatch,
 
 
 def test_messages_arent_collected_when_nobody_can_be_marked_read(monkeypatch, onlyfans_settings):
-    """With no creator found nothing takes them, so they piled up for as long as it ran."""
+    """Should the marking end, nothing takes them, so they'd pile up for as long as it runs."""
     onlyfans_settings(live_watch=True, live=False, mark_read=["gone"])
     install_session(monkeypatch, Client(Response(200, {})))
     kept = {}
@@ -1800,4 +1800,5 @@ def test_messages_arent_collected_when_nobody_can_be_marked_read(monkeypatch, on
     monkeypatch.setattr(live.site_socket, "listen", listen)
     monkeypatch.setattr(shared.LiveWatcher, "run", watching)
     asyncio.run(live.run(True))
-    assert not kept["handlers"][live.mark_read.EVENT]
+    # --download-new's own handler stays
+    assert [taker.__name__ for taker in kept["handlers"][live.mark_read.EVENT]] == ["on_message"]

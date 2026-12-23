@@ -9,6 +9,7 @@ from click.testing import CliRunner
 
 import ofscraper.main.open.load  # noqa: F401
 from ofscraper.sites.onlyfans import mark_read
+from ofscraper.sites.onlyfans.watch_list import WatchList
 from ofscraper.utils.args.parse.arguments import automatic
 from ofscraper.utils.args.parse.group_bundles.main import check_live_watch_options
 
@@ -68,7 +69,8 @@ async def running(site, names, *arrived):
     messages = asyncio.Queue()
     for m in arrived:
         messages.put_nowait(m)
-    task = asyncio.create_task(mark_read.run(site, names, messages))
+    wanted = WatchList(names, lambda config: [], mark_read.NOT_FOUND)
+    task = asyncio.create_task(mark_read.run(site, wanted, messages))
     try:
         yield
     finally:
@@ -107,8 +109,11 @@ def test_a_failed_mark_doesnt_stop_the_next():
 
 
 def test_a_creator_that_isnt_found_is_named(caplog):
-    asyncio.run(mark_read.run(OnlyFans(), ["gone"], None))
-    assert "gone wasn't found" in caplog.text
+    async def go():
+        async with running(OnlyFans(), ["gone"]):
+            await until(lambda: "gone wasn't found" in caplog.text)
+
+    asyncio.run(go())
 
 
 def test_the_option_takes_several_names_and_needs_live_watch():
