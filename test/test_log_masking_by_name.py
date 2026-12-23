@@ -1,6 +1,7 @@
 """Auth values are masked in logs by name, not only when auth.json holds them,
 and the home folder name is masked only as a whole name."""
 
+import base64
 import contextlib
 import logging
 import sys
@@ -35,6 +36,9 @@ HOOK_TOKEN = "Made-Up_Webhook0123456789"
 WEBHOOK = f"https://discord.com/api/webhooks/1122334455/{HOOK_TOKEN}"
 TOKEN = "MadeUpToken0123456789+/abc"
 PSSH = "AAAAMnBzc2gAAAAA7e+LqXnWSs6jyCfc1R0h7QAAABISEAAAAAAAAAAAAAAAAAAAAAA="
+SIZES = (50, 255, 256, 300, 4096, 65535)  # of a box, which starts with it
+LONG_PSSH = [base64.b64encode(size.to_bytes(4, "big") + b"pssh" + bytes(40)).decode() for size in SIZES]
+SHORT_IPV6 = ["fe80::1", "fc00::1", "2600::1", "2001:db8::", "2001:db8:0:1::", "::ffff:192.0.2.33"]
 
 
 def _simple_cookie():
@@ -185,6 +189,22 @@ LEAKS = [
         ["from {ip_address} and [{ip_address}]:443"],
     ),
     ("init data " + PSSH, [PSSH], ["init data pssh_code"]),
+    *[(f"init data {pssh}", [pssh], ["init data pssh_code"]) for pssh in LONG_PSSH],
+    *[(f"from {ip}: refused, address:{ip}", [ip], ["from {ip_address}: refused, address:{ip_address}"]) for ip in SHORT_IPV6],
+    # the token without quotes, in quotes after a name that has none, and with other schemes
+    (
+        f"authorization_token: {TOKEN} authorization_token={TOKEN}",
+        [TOKEN],
+        ["authorization_token: {hidden} authorization_token={hidden}"],
+    ),
+    (f"authorization: \"{TOKEN}\" authorization_token='{TOKEN}'", [TOKEN], ['authorization: "{hidden}"', "='{hidden}'"]),
+    (f"Authorization: Token {TOKEN} next", [TOKEN], ["Authorization: {hidden} next"]),
+    (f'Authorization: Digest username="ann", response="{TOKEN}"\nnext', [TOKEN, "ann"], ["Authorization: {hidden}\nnext"]),
+    (
+        f'{{"url":"https:\\/\\/discord.com\\/api\\/webhooks\\/1122334455\\/{HOOK_TOKEN}"}} discord: {WEBHOOK}',
+        [HOOK_TOKEN, "1122334455"],
+        ['webhooks\\/{hidden}"}', "discord: https://discord.com/api/webhooks/{hidden}"],
+    ),
 ]
 
 
@@ -210,6 +230,7 @@ def test_auth_values_are_masked_by_name(formatter, line, secrets, labels):
         "no fansly-client-id header yet, the fansly-session-id is unknown",
         "mail a creator at someone@example.invalid, see https://example.invalid/a@b",
         "2026-01-02 03:04:05 took 01:02:03, level::name, 12:34:56:78 frames",
+        "a::b and dead::beef, done:: 1:2:3",
         "the authorization failed; discord is off, see https://discord.com/channels/1/2",
     ],
 )
