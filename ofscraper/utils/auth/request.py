@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import random
+import re
 import time
 from urllib.parse import urlparse
 
@@ -304,6 +305,18 @@ SUFFIX_RULE_KEYS = [
 OBSOLETE_RULE_PREFIXES = {"26974"}
 
 
+# create_sign() fills the format in for every request. Rules come from public
+# repositories, and anything but the two plain places could ask for gigabytes of
+# padding or put another header in the request.
+RULE_FORMAT = re.compile(r"[\w.-]{1,64}:\{\}:\{:x\}:[\w.-]{1,64}", re.ASCII)
+
+
+def _rule_format(content):
+    if content.get("suffix"):
+        return f"{content['prefix']}:{{}}:{{:x}}:{content['suffix']}"
+    return str(content["format"])
+
+
 def _rule_prefix(content):
     if content.get("suffix"):
         return str(content["prefix"])
@@ -321,6 +334,8 @@ def check_rule(content):
             problem = f"missing {', '.join(missing)}"
         elif _rule_prefix(content) in OBSOLETE_RULE_PREFIXES:
             problem = "obsolete, OnlyFans no longer accepts it"
+        elif not RULE_FORMAT.fullmatch(_rule_format(content)):
+            problem = "its format isn't one that signs a request"
         else:
             return
     raise UnusableDynamicRule(f"unusable rule: {problem}")
@@ -344,7 +359,7 @@ def request_auth_helper_alt_format(content):
 
 def request_auth_helper(content):
     static_param = content["static_param"]
-    fmt = f"{content['prefix']}:{{}}:{{:x}}:{content['suffix']}"
+    fmt = _rule_format(content)
     checksum_indexes = content["checksum_indexes"]
     checksum_constant = content["checksum_constant"]
     return (static_param, fmt, checksum_indexes, checksum_constant)
