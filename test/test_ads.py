@@ -13,7 +13,7 @@ from ofscraper.utils import ads
     "I &lt;3 @someone_else &gt; everyone",
 ])
 def test_another_creators_name_is_found(text):
-    assert ads.names_another_creator(text, "me_myself")
+    assert ads.other_creators(text, "me_myself")
 
 
 @pytest.mark.parametrize("text", [
@@ -22,4 +22,4 @@ def test_another_creators_name_is_found(text):
     "mail me at name@example.com", "https://onlyfans.com/...",
 ])
 def test_ones_own_name_or_none_isnt(text):
-    assert not ads.names_another_creator(text, "me_myself")
+    assert not ads.other_creators(text, "me_myself")

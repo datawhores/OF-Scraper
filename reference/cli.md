@@ -765,7 +765,7 @@ Filter posts to exclude those matching regex (case-sensitive if uppercase charac
 
 **Also:** `-ba` · **Type:** flag · **Default:** off · **Commands:** main program · **Config fallback:** `content_filter_options.block_ads`
 
-Skip posts with common advertising words, and free messages that promote another creator or came after your subscription ended. Also free posts that promote another creator and disappear within a day, or that come from an OnlyFans account whose profile links to onlymybesties.com or findmybesties.com
+Skip posts with common advertising words, and free messages that promote another creator or came after your subscription ended. Also free posts that promote another creator and disappear within a day, or that come from an OnlyFans account in an ad network (its profile links to a known network's site, or to the same site as creators it promotes)
 
 **Dest:** `block_ads` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`
 

@@ -1,6 +1,7 @@
 import logging
 from typing import Iterable
 
+import ofscraper.data.api.profile as profile
 import ofscraper.filters.media.filters as helpers
 import ofscraper.utils.settings as settings
 from ofscraper.classes.of.media import Media
@@ -243,6 +244,7 @@ class PostCollection:
             f"Found {len(text_candidates)} posts in areas eligible for text download."
         )
 
+        self._see_who_is_advertised()
         posts_for_text = helpers.sort_by_date(text_candidates)
         posts_for_text = helpers.dupefilterPost(posts_for_text)
         posts_for_text = helpers.temp_post_filter(posts_for_text)
@@ -288,6 +290,13 @@ class PostCollection:
         found = self.find_all_media_with_id(id)
         return list(set(map(lambda x: x.post_id, found)))
 
+    def _see_who_is_advertised(self):
+        """Before the first post is judged: whether it's an ad may depend on
+        who the others advertise."""
+        if settings.get_settings().block_ads:
+            for post in self.posts:
+                profile.saw_advertised(post.model_id, post.advertised)
+
     def _get_prepared_media_from_download_candidates(self) -> list:
         """
         Private helper to get download candidates, run per-post filtering,
@@ -296,6 +305,7 @@ class PostCollection:
         candidate_posts = [post for post in self.posts if post.is_download_candidate]
         log.info(f"Found {len(candidate_posts)} posts marked as download candidates.")
 
+        self._see_who_is_advertised()
         for post in candidate_posts:
             post.prepare_media_for_download()
 
@@ -312,6 +322,7 @@ class PostCollection:
         # This uses the specific metadata flag
         candidate_posts = [post for post in self.posts if post.is_metadata_candidate]
         log.info(f"Found {len(candidate_posts)} posts marked as metadata candidates.")
+        self._see_who_is_advertised()
         for post in candidate_posts:
             post.prepare_media_for_metadata()
 

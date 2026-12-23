@@ -416,22 +416,29 @@ class Post(base.base):
         return self._data.is_from_queue
 
     @property
+    def advertised(self) -> set:
+        """The other creators this names, when it's free and has only a few
+        files, as advertising messages and posts are."""
+        if self.price or len(self.post_media) > ads.AD_MESSAGE_FILES:
+            return set()
+        if self.responsetype not in (*POST_AREAS, "Messages"):
+            return set()
+        return ads.other_creators(self.text, self.username)
+
+    @property
     def is_ad(self):
         """Whether block_ads leaves this out: a free message with only a few
         files, either naming another creator or sent after the subscription to
         this one ended. A post that names another creator may be a
         collaboration, so it counts only when it disappears within a day or
-        the creator's profile links to an ad network. Stories and purchases
-        never do."""
+        the creator is in an ad network. Stories and purchases never do."""
         if self.price or len(self.post_media) > ads.AD_MESSAGE_FILES:
             return False
         if self.responsetype in POST_AREAS:
-            return ads.names_another_creator(self.text, self.username) and (
-                self.gone_in_a_day or profile.links_to_ad_network(self.model_id)
-            )
+            return bool(self.advertised) and (self.gone_in_a_day or profile.in_ad_network(self.model_id))
         if self.responsetype != "Messages":
             return False
-        if ads.names_another_creator(self.text, self.username):
+        if self.advertised:
             return True
         creators = getattr(manager.Manager, "current_model_manager", None)
         model = creators.get_model(self._username) if creators else None
