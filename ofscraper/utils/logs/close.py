@@ -9,11 +9,14 @@ def gracefulClose():
 
     import ofscraper.utils.logs.other as other_logs
 
-    # 1. STOP THE LISTENER FIRST:
+    # 1. DISCORD FIRST: when it can't send its last lines, the log file says so.
+    other_logs.stop_discord()
+
+    # 2. STOP THE LISTENER:
     # This forces the background thread to flush everything in the queue to the hard drive.
     other_logs.stop_log_file()
 
-    # 2. CLEAR THE HANDLERS:
+    # 3. CLEAR THE HANDLERS:
     # Now that the files are safely written, we can detach the loggers.
     for name in ("shared", "ofscraper_download", "db"):
         logger = logging.getLogger(name)

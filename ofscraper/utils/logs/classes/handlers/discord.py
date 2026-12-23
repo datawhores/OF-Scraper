@@ -42,14 +42,18 @@ class DiscordHandler(logging.Handler):
 
     def _worker(self):
         """The worker thread's main loop."""
-        while True:
-            record = self.queue.get()
-            # A None record is the signal to terminate
-            if record is None:
-                break
-            self._send_to_discord(record)
-            self._last_sent = time.monotonic()
-            self.queue.task_done()
+        try:
+            while True:
+                record = self.queue.get()
+                # A None record is the signal to terminate
+                if record is None:
+                    break
+                self._send_to_discord(record)
+                self._last_sent = time.monotonic()
+                self.queue.task_done()
+        finally:
+            # here, not in close(): that can give up while a message is being sent
+            self.sess._session.close()
 
     def emit(self, record):
         # a line whose text is sent with send_message() already (an alert)
@@ -81,7 +85,6 @@ class DiscordHandler(logging.Handler):
         self._last_sent = time.monotonic()
         while self._thread.is_alive() and time.monotonic() - self._last_sent < CLOSE_WAIT:
             self._thread.join(timeout=0.2)
-        self.sess._session.close()
         super().close()
 
     def split_text_by_word_chunks(self, text):

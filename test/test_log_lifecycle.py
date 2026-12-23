@@ -179,3 +179,46 @@ raise SystemExit(1)
 """
     subprocess.run([sys.executable, "-c", script], timeout=60, capture_output=True)
     assert "line 499" in (tmp_path / "x.log").read_text(encoding="utf-8")
+
+
+def _discord_loggers():
+    return [name for name in other.DISCORD_LOGGERS if other.discord_handler in logging.getLogger(name).handlers]
+
+
+def test_another_webhook_replaces_the_sender_in_every_logger(run, monkeypatch):
+    run.settings.discord_level = "NORMAL"
+    logger.get_shared_logger()
+    logger.get_shared_logger("ofscraper_download")
+    first = other.discord_handler
+    monkeypatch.setattr(config_data, "get_discord", lambda *a, **k: WEBHOOK + "2")
+    logger.resetLogger()
+    assert other.discord_handler is not first and not first._thread.is_alive()
+    assert _discord_loggers() == ["shared", "ofscraper_download"]
+    assert first not in logging.getLogger("ofscraper_download").handlers
+    other.stop_discord()
+
+
+def test_the_end_of_the_log_file_tells_of_lines_discord_didnt_get(run, monkeypatch):
+    run.settings.discord_level = "NORMAL"
+    log = logger.get_shared_logger()
+
+    def send(*args, **kwargs):
+        time.sleep(0.2)
+        raise ConnectionError
+
+    monkeypatch.setattr(other.discord_handler.sess, "requests", send)
+    log.info("the last line")
+    close.gracefulClose()
+    assert "Couldn't send log lines to Discord" in _read(run, "first.log")
+    assert other.discord_handler is None
+
+
+def test_a_message_being_sent_keeps_its_connection(monkeypatch):
+    monkeypatch.setattr(discord, "CLOSE_WAIT", 0.1)
+    open_after = []
+    handler = _handler(monkeypatch, lambda *a, **k: (time.sleep(0.8), open_after.append(not handler.sess._session.is_closed)))
+    handler.send_message("a line")
+    handler.close()
+    handler._thread.join(5)
+    assert open_after == [True]
+    assert handler.sess._session.is_closed
