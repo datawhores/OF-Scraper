@@ -24,6 +24,13 @@ def load_api_endpoints_config():
         "https://onlyfans.com/api2/v2/users/media/{}/drm/{}/{}?type=widevine",
     )
 
+    # NEWEST_POSTS_URL: Endpoint for a creator's newest posts, read by `--download-new` to see whether locked ones opened.
+    # Default: "https://onlyfans.com/api2/v2/users/{}/posts?limit=50&order=publish_date_desc&skip_users=all&pinned=0&format=infinite"
+    config["NEWEST_POSTS_URL"] = os.getenv(
+        "OFSC_NEWEST_POSTS_URL",
+        "https://onlyfans.com/api2/v2/users/{}/posts?limit=50&order=publish_date_desc&skip_users=all&pinned=0&format=infinite",
+    )
+
     # INDIVIDUAL_TIMELINE: Endpoint for a single timeline post.
     # Default: "https://onlyfans.com/api2/v2/posts/{}?skip_users=all"
     config["INDIVIDUAL_TIMELINE"] = os.getenv(

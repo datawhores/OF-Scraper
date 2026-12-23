@@ -18,6 +18,7 @@ Defined in `ofscraper/utils/of_env/values/url/url.py`.
 |---|---|
 | <a id="initep"></a>`OFSC_API_INIT_EP`<br>Key: `initEP` | **Default:** `'https://onlyfans.com/api2/v2/init'`. Endpoint that gives the site's settings; read for its push notification key, by `--live-watch`. |
 | <a id="licence_url"></a>`OFSC_API_LICENCE_URL`<br>Key: `LICENCE_URL` | **Default:** `'https://onlyfans.com/api2/v2/users/media/{}/drm/{}/{}?type=widevine'`. URL for media DRM licence acquisition. |
+| <a id="newest_posts_url"></a>`OFSC_NEWEST_POSTS_URL`<br>Key: `NEWEST_POSTS_URL` | **Default:** `'https://onlyfans.com/api2/v2/users/{}/posts?limit=50&order=publish_date_desc&skip_users=all&pinned=0&format=infinite'`. Endpoint for a creator's newest posts, read by `--download-new` to see whether locked ones opened. |
 | <a id="individual_timeline"></a>`OFSC_API_INDIVIDUAL_TIMELINE`<br>Key: `INDIVIDUAL_TIMELINE` | **Default:** `'https://onlyfans.com/api2/v2/posts/{}?skip_users=all'`. Endpoint for a single timeline post. |
 | <a id="meep"></a>`OFSC_API_ME_EP`<br>Key: `meEP` | **Default:** `'https://onlyfans.com/api2/v2/users/me'`. Endpoint for the current user's profile information. |
 | <a id="subscriptionsactiveep"></a>`OFSC_API_SUBSCRIPTIONS_ACTIVE_EP`<br>Key: `subscriptionsActiveEP` | **Default:** `'https://onlyfans.com/api2/v2/subscriptions/subscribes?offset={}&limit=10&type=active&format=infinite'`. Endpoint for active subscriptions. |
