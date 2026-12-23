@@ -52,6 +52,8 @@ class WatchList:
             removed = [uid for uid, name in self.creators.items() if name not in names]
             for uid in removed:
                 del self.creators[uid]
+            # one that's taken out and put back is looked up at once
+            failed = [name for name in failed if name in names]
             now = asyncio.get_running_loop().time()
             wanted = [name for name in names if name not in known and (name not in failed or now >= retry_at)]
             found = {}

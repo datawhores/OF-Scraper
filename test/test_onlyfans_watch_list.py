@@ -182,3 +182,20 @@ def test_the_lists_stay_in_the_config():
     written = schema.get_current_config_schema({"live_options": {"download_new": "@a, b", "mark_read": ["c", "", 5]}})
     assert written["live_options"]["download_new"] == ["@a", "b"]
     assert written["live_options"]["mark_read"] == ["c"]
+
+
+def test_a_failed_creator_taken_out_and_put_back_is_looked_up_at_once(config):
+    async def go():
+        site = OnlyFans()
+        site.failing = 1
+        wanted = watch_list.WatchList([], data.get_live_download_new, "{} wasn't found")
+        async with running(wanted.follow(site)):
+            config({"download_new": ["first"]})
+            await until(lambda: site.asked == ["first"])
+            config({"download_new": []})
+            await until(lambda: not wanted.names())
+            await asyncio.sleep(0.05)
+            config({"download_new": ["first", " "]})
+            await until(lambda: wanted.creators == {"101": "first"})
+
+    asyncio.run(go())
