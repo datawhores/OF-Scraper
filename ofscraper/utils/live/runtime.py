@@ -1004,10 +1004,12 @@ class LiveThread(threading.Thread):
 
 
 def run_blocking(watch: bool, runner=None, menu=False, *, thread_cls=None):
-    """Record in the foreground; Ctrl+C stops the recordings cleanly first."""
+    """Record in the foreground; Ctrl+C and SIGTERM (docker stop, systemd) stop the recordings cleanly first."""
+    import signal
     import sys
 
     import ofscraper.utils.args.accessors.output as output_args
+    import ofscraper.utils.context.exit as exit_context
 
     if tui_enabled() and not output_args.low_output() and sys.stdout.isatty():
         from ofscraper.classes.live_tui import run_live_tui
@@ -1015,15 +1017,22 @@ def run_blocking(watch: bool, runner=None, menu=False, *, thread_cls=None):
         return run_live_tui(watch=watch, runner=runner, menu=menu)
 
     thread = (thread_cls or LiveThread)(watch, runner)
+    before = signal.getsignal(signal.SIGTERM)
+    exit_context.sigterm_as_keyboard_interrupt()
     thread.start()
     try:
         while thread.is_alive():
             thread.join(0.5)
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as e:
         thread.stop()
+        if isinstance(e, exit_context.SigtermInterrupt):
+            raise
         if menu:
             return True
         raise SystemExit(130) from None
+    finally:
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, before)
 
 
 def start_watch_thread(runner=None, *, thread_cls=None) -> LiveThread:
