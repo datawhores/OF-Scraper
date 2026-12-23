@@ -1018,9 +1018,9 @@ def run_blocking(watch: bool, runner=None, menu=False, *, thread_cls=None):
 
     thread = (thread_cls or LiveThread)(watch, runner)
     before = signal.getsignal(signal.SIGTERM)
-    exit_context.sigterm_as_keyboard_interrupt()
-    thread.start()
     try:
+        exit_context.sigterm_as_keyboard_interrupt()
+        thread.start()
         while thread.is_alive():
             thread.join(0.5)
     except KeyboardInterrupt as e:
@@ -1032,7 +1032,8 @@ def run_blocking(watch: bool, runner=None, menu=False, *, thread_cls=None):
         raise SystemExit(130) from None
     finally:
         if threading.current_thread() is threading.main_thread():
-            signal.signal(signal.SIGTERM, before)
+            # None: it was set outside Python, which can't put that back
+            signal.signal(signal.SIGTERM, signal.SIG_DFL if before is None else before)
 
 
 def start_watch_thread(runner=None, *, thread_cls=None) -> LiveThread:

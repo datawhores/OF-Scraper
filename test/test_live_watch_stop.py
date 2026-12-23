@@ -2,8 +2,14 @@
 
 import os
 import pathlib
+import signal
 import subprocess
 import sys
+
+import pytest
+
+import ofscraper.main.open.load  # noqa: F401  (import order, see conftest)
+import ofscraper.utils.live.runtime as runtime
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
@@ -34,3 +40,18 @@ def test_sigterm_closes_the_recording_first(tmp_path):
                               capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
         assert done.returncode == 0, done.stderr
         assert "RECORDING CLOSED" in done.stdout and "STOPPED True" in done.stdout
+
+
+def test_the_signal_is_put_back_when_the_thread_cant_start(monkeypatch):
+    class Refused:
+        def __init__(self, *args):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(runtime, "tui_enabled", lambda: False)
+    before = signal.getsignal(signal.SIGTERM)
+    with pytest.raises(RuntimeError):
+        runtime.run_blocking(watch=True, thread_cls=Refused)
+    assert signal.getsignal(signal.SIGTERM) == before
