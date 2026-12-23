@@ -1,5 +1,6 @@
 """--live-view: a recording is shown in VLC as it's written. A small Python program stands in for VLC."""
 
+import datetime
 import sys
 import time
 
@@ -25,7 +26,7 @@ def fresh(monkeypatch):
 def shown(monkeypatch, tmp_path):
     """Turns the view on; what the stand-in was given for a recording ends up beside it."""
     monkeypatch.setattr(view, "find_vlc", lambda: sys.executable)
-    monkeypatch.setattr(view.Player, "command", lambda self: [self.vlc, "-c", COPY, f"{self.path}.seen"])
+    monkeypatch.setattr(view.Player, "command", lambda self, chat: [self.vlc, "-c", COPY, f"{self.path}.seen"])
     view.start()
 
 
@@ -87,7 +88,7 @@ def test_the_next_file_gets_its_own_player_and_the_same_one_doesnt(shown, tmp_pa
 
 
 def test_closing_the_player_ends_only_the_player(shown, monkeypatch, tmp_path):
-    monkeypatch.setattr(view.Player, "command", lambda self: [self.vlc, "-c", ""])
+    monkeypatch.setattr(view.Player, "command", lambda self, chat: [self.vlc, "-c", ""])
     path = tmp_path / "live.mkv"
     path.write_bytes(b"x" * 5_000_000)  # more than a pipe holds
     stream("recording", path)
@@ -98,14 +99,47 @@ def test_closing_the_player_ends_only_the_player(shown, monkeypatch, tmp_path):
     stream("ended")
 
 
-def test_the_newest_chat_lines_are_shown_for_their_own_stream(tmp_path):
-    showing = view.Player("vlc", tmp_path / "live.mkv", "ann")
-    showing.chat = tmp_path / "chat.txt"
+def test_comments_wait_for_the_picture_and_only_their_own_streams_are_shown(monkeypatch, tmp_path):
+    showing, chat = view.Player("vlc", tmp_path / "live.mkv", "ann", behind=12), tmp_path / "chat.txt"
     view._players["onlyfans", "ann"] = showing
-    for name in ("ann", "cy"):
-        for n in range(5):
-            view._on_chat(site="onlyfans", username=name, sender="Bob", content=f"{name} {n}", total_received=n)
-    assert showing.chat.read_text(encoding="utf-8") == "Bob: ann 2 • Bob: ann 3 • Bob: ann 4"
+    began = showing.began
+    clock = [began]
+    monkeypatch.setattr(view.time, "time", lambda: clock[0])
+
+    def on_screen(second):
+        """What the overlay says once the stream has been on for that long."""
+        clock[0] = began + second
+        looks = iter([False, True])
+        monkeypatch.setattr(showing.closed, "wait", lambda timeout: next(looks))
+        showing._show_chat(chat)
+        return chat.read_text(encoding="utf-8") if chat.exists() else ""
+
+    # read together, the newest first
+    for name in ("cy", "ann"):
+        for at in (8, 6, 4, 2):
+            when = datetime.datetime.fromtimestamp(began + at, datetime.timezone.utc).isoformat()
+            view._on_chat(site="onlyfans", username=name, sender="Bob", content=f"{name} {at}", received_at=when)
+    assert on_screen(11) == "", "VLC isn't open yet"
+    showing.late = 13
+    assert on_screen(14.9) == ""
+    assert on_screen(15) == "Bob: ann 2"
+    assert on_screen(30) == "Bob: ann 4 • Bob: ann 6 • Bob: ann 8"
+
+
+def test_with_the_chat_on_it_opens_with_enough_to_play_at_once(shown, monkeypatch, tmp_path):
+    monkeypatch.setattr(view, "BEHIND", 0.4)
+    view.start(chat=True)
+    path = tmp_path / "live.mkv"
+    path.write_bytes(b"all")
+    stream("recording", path)
+    showing = player()
+    time.sleep(0.1)
+    assert showing.late is None
+    time.sleep(0.6)
+    assert showing.late >= 0.4
+    stream("ended")
+    showing.join(10)
+    assert (tmp_path / "live.mkv.seen").read_bytes() == b"all"
 
 
 def test_chat_text_cant_hang_vlc():
@@ -127,8 +161,8 @@ def test_without_vlc_its_said_and_nothing_is_shown(monkeypatch, tmp_path, caplog
 @pytest.mark.parametrize("on", [True, False])
 def test_watching_starts_it_only_when_asked(monkeypatch, on):
     started = []
-    monkeypatch.setattr(view, "start", lambda: started.append(True))
-    monkeypatch.setattr(runtime, "options", lambda s=None: {"view": on})
+    monkeypatch.setattr(view, "start", lambda chat: started.append(chat))
+    monkeypatch.setattr(runtime, "options", lambda s=None: {"view": on, "chat": True})
 
     async def nothing(watch, stop):
         pass

@@ -955,8 +955,9 @@ class LiveThread(threading.Thread):
         self.loop = loop
         try:
             asyncio.set_event_loop(loop)
-            if options()["view"]:
-                view.start()
+            opts = options()
+            if opts["view"]:
+                view.start(chat=opts["chat"])
             self.stop_event = asyncio.Event()
             self.ready.set()
             self.task = loop.create_task(self.runner(self.watch, self.stop_event))

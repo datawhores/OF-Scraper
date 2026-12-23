@@ -951,7 +951,7 @@ Fansly only: also save livestream chat to a .jsonl file (read-only; off by defau
 
 **Type:** flag · **Default:** off · **Commands:** main program, `live_tui`
 
-Open each livestream in VLC while it's recorded (off by default; VLC has to be installed). With --live-chat the newest comments are shown over the picture
+Open each livestream in VLC while it's recorded (off by default; VLC has to be installed). With --live-chat the newest comments are shown over the picture, which is then about 12 seconds behind so that they match it
 
 **Dest:** `live_view` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
 

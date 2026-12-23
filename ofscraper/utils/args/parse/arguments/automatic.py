@@ -121,7 +121,7 @@ live_chat_option = click.option(
 
 live_view_option = click.option(
     "--live-view",
-    help="Open each livestream in VLC while it's recorded (off by default; VLC has to be installed). With --live-chat the newest comments are shown over the picture",
+    help="Open each livestream in VLC while it's recorded (off by default; VLC has to be installed). With --live-chat the newest comments are shown over the picture, which is then about 12 seconds behind so that they match it",
     is_flag=True,
     default=False,
 )

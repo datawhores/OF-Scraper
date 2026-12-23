@@ -713,7 +713,9 @@ class MkvWriter:
         self.close()
         part = len(self.paths) + 1
         path = self.out if part == 1 else self.out.with_name(f"{self.out.stem}_part{part}{self.out.suffix}")
-        self.container = av.open(str(path), "w", format="matroska")
+        # written twice a second instead of every 5, for who watches it meanwhile (--live-view)
+        self.container = av.open(str(path), "w", format="matroska",
+                                 options={"cluster_time_limit": "500", "flush_packets": "1"})
         self.video = None
         if video_codec:
             self.video = self.container.add_mux_stream(video_codec, width=size[0], height=size[1])
