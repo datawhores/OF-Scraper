@@ -817,7 +817,17 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     shared.warn_streak(streaks, f"join {stream['accountId']}")
                     if saved:
                         saved = await to_mp4(stream, saved)
-                    (log.info if saved else log.debug)(f"Finished OnlyFans livestream recording for {username}")
+                    empty = f"empty {stream['accountId']}"
+                    if saved:
+                        log.info(f"Finished OnlyFans livestream recording for {username}")
+                        streaks[empty] = False
+                    elif not stop_event.is_set():
+                        # once per creator: the list can go on showing a stream that's over
+                        (log.debug if streaks.get(empty) else log.info)(
+                            f"{username}: nothing was recorded. OnlyFans lists a livestream but sent no video, "
+                            "so it's probably over already or hasn't started yet"
+                        )
+                        streaks[empty] = True
                     emit(
                         stream,
                         "stopped" if stop_event.is_set() else "ended",
