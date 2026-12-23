@@ -11,6 +11,7 @@ import ofscraper.data.api.messages as messages_
 import ofscraper.data.api.paid as paid
 import ofscraper.data.api.profile as profile
 import ofscraper.db.operations as operations
+import ofscraper.filters.media.filters as filters
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.manager as manager
 import ofscraper.sites as sites
@@ -44,6 +45,15 @@ def manual_download(urls=None):
     with site_from_links(urls) as usable:
         if usable:
             _manual_download(urls)
+
+
+def named_filters(media):
+    """The media kept by ``--mediatype``, ``--length-min`` and ``--length-max``, when they're on the command line. The
+    defaults for them in config.json don't hold back a link that was given on purpose."""
+    args = settings.get_args()
+    if args.mediatypes:
+        media = filters.mediatype_type_filter(media, {name.lower() for name in args.mediatypes})
+    return filters.media_length_filter(media, args)
 
 
 def _manual_download(urls=None):
@@ -86,7 +96,10 @@ def _manual_download(urls=None):
             username = collection.username
             rows = collection.all_unique_media
             # a Fansly conversation link downloads its media after the filters
-            media = value.get("media", rows)
+            found = value.get("media", rows)
+            media = named_filters(found)
+            if len(media) < len(found):
+                log.info(f"[{username}] {len(found) - len(media)} media left out by --mediatype, --length-min or --length-max")
             posts = collection.posts
 
             log.info(download_manual_str.format(username=username))

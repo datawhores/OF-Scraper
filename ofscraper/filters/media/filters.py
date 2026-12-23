@@ -270,10 +270,12 @@ def download_type_filter(media):
         return media
 
 
-def media_length_filter(media):
+def media_length_filter(media, options=None):
+    """``options`` holds ``length_min`` and ``length_max``: the settings, unless others are given."""
     filteredMedia = media
-    max_length = settings.get_settings().length_max
-    min_length = settings.get_settings().length_min
+    options = options or settings.get_settings()
+    max_length = options.length_max
+    min_length = options.length_min
     if max_length:
         filteredMedia = list(
             filter(

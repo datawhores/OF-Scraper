@@ -301,6 +301,9 @@ def test_many_links_are_asked_for_in_batches():
 class Args(SimpleNamespace):
     """The parsed arguments: attributes, and ``get`` as url_helper reads them."""
 
+    # no filters on the command line
+    mediatypes, length_min, length_max = (), None, None
+
     def get(self, key, default=None):
         return getattr(self, key, default)
 
