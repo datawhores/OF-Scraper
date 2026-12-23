@@ -39,6 +39,8 @@ def add_other_handler(log, clear=True):
     if settings.get_settings().log_level != "OFF":
         # All loggers now push to the exact same global queue
         queue_handler = QueueHandler(global_log_queue)
+        # what the file won't take isn't copied into the queue either
+        queue_handler.setLevel(log_helpers.getLevel(settings.get_settings().log_level))
         log.addHandler(queue_handler)
 
         # Only start the background listener if it isn't already running
