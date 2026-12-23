@@ -112,3 +112,10 @@ def test_formatting_is_still_removed(line, expected):
     out, raised = _rich_output(line)
     assert not raised
     assert out.strip() == expected
+
+
+@pytest.mark.parametrize("before", [0, 2, 4])
+def test_backslashes_before_a_bracket_are_shown_as_they_were(before):
+    line = "a share " + chr(92) * before + "[server] here"
+    assert log_class.LogFileFormatter("%(message)s").format(_record(line)) == line
+    assert _rich_output(line)[0].strip() == line
