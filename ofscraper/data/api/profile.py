@@ -11,13 +11,19 @@ r"""
 
 """
 
+import functools
 import logging
+import time
 import traceback
 from typing import Union
 
+import aiohttp
+import httpx
 from xxhash import xxh128
 
 import ofscraper.managers.manager as manager
+import ofscraper.sites as sites
+import ofscraper.utils.ads as ads
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
@@ -32,6 +38,22 @@ API = "Profile"
 def scrape_profile(username: Union[int, str]) -> dict:
     with manager.Manager.session.get_ofsession() as c:
         return scrape_profile_helper(c, username)
+
+
+def links_to_ad_network(model_id) -> bool:
+    """Whether a creator's OnlyFans profile links to an ad network
+    (ads.links_to_ad_network). Asked at most once a day per creator, a profile
+    that couldn't be read included, so a run doesn't retry it for every post."""
+    return not sites.is_fansly() and _links_to_ad_network(model_id, time.time() // 86400)
+
+
+@functools.lru_cache(maxsize=None)
+def _links_to_ad_network(model_id, day):
+    try:
+        return ads.links_to_ad_network(scrape_profile(model_id))
+    except (aiohttp.ClientError, httpx.HTTPError, OSError, ValueError) as E:
+        log.debug(f"Couldn't read the profile of {model_id} for block_ads: {type(E).__name__}")
+        return False
 
 
 def scrape_profile_helper(c, username: Union[int, str]):

@@ -149,8 +149,8 @@ class Media(base.base):
         return self._post.expires
 
     @property
-    def is_ad_message(self):
-        return self._post.is_ad_message
+    def is_ad(self):
+        return self._post.is_ad
 
     @property
     def media_source(self):

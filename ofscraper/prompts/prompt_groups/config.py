@@ -119,7 +119,7 @@ def funct(prompt_):
     download_limit: max download speed per second, shared by all downloads
     -----------------------------------
     [Content Filter Options]
-    block_ads: skip posts with common ad words, and free messages that promote other creators
+    block_ads: skip posts with common ad words, and free messages (and ad accounts' free posts) that promote other creators
     File size limits are stored in content_filter_options.
     The media type selection is stored in download_options.filter.
     --------------------------------------------------

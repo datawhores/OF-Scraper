@@ -1,5 +1,6 @@
 import html
 import re
+from urllib.parse import unquote
 
 # The most files an advertising message has: a free message with more is
 # usually a set of the creator's own.
@@ -10,6 +11,8 @@ _PAGE = re.compile(r"https?://(?:www\.)?(?:onlyfans|fansly)\.com/(?:\d+/)?([\w.-
 _HREF = re.compile(r"""href=["']([^"']+)""", re.I)
 # the address shown for a link is often cut short ("onlyfans.com/some_na...")
 _SHOWN_ADDRESS = re.compile(r">\s*https?://[^<]*</a>", re.I)
+# links in a profile that mark an account made mostly to advertise others
+_AD_NETWORK = re.compile(r"(?<![\w-])onlymybesties\.com(?![\w.-]*\w)", re.I)
 _NOT_CREATORS = {
     "action", "chats", "lists", "live", "media", "messages", "my",
     "notifications", "post", "posts",
@@ -27,6 +30,14 @@ def names_another_creator(text, username):
     names = {x.rstrip(".-").lower() for x in _TAG.findall(text) + pages}
     # "" is what's left of "@..."
     return bool(names - {"", str(username or "").rstrip(".-").lower()})
+
+
+def links_to_ad_network(profile):
+    """Whether a creator's bio or website links to a network of accounts that advertise each other."""
+    return any(
+        isinstance(text, str) and _AD_NETWORK.search(unquote(text)) is not None
+        for text in (profile.get("about"), profile.get("website"))
+    )
 
 
 def get_ad_key_words():

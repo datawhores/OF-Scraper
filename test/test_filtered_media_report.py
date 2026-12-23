@@ -1,12 +1,15 @@
 """Media the post filters leave out is reported once per creator, by setting."""
 
+import contextlib
 import logging
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
 import ofscraper.classes.of.posts as posts_
+import ofscraper.data.api.profile as profile
 import ofscraper.filters.media.filters as filters
 import ofscraper.managers.manager as manager_
 import ofscraper.utils.settings as settings
@@ -90,8 +93,9 @@ def subscription(monkeypatch):
     return build
 
 
-def test_block_ads_leaves_out_free_messages_that_send_you_to_another_creator(run_with):
+def test_block_ads_leaves_out_free_messages_that_send_you_to_another_creator(run_with, profile_page):
     run_with("--block-ads")
+    profile_page()
     messages = [
         message(1, OTHER.format("another_creator")),
         message(2, 'Go say hi to <a href="/another.one">@another.one</a>', files=3),
@@ -129,6 +133,93 @@ def test_block_ads_leaves_out_free_messages_sent_after_the_subscription_ended(ru
         message(1, "while subscribed"), message(2, "miss me?", date=later),
         message(3, "new video", price=9, date=later), message(4, "a full set", files=4, date=later),
     ]) == kept
+
+
+@pytest.fixture
+def profile_page(monkeypatch):
+    """What OnlyFans answers when asked for the creator's profile; gives the list of requests."""
+    asked = []
+
+    def build(status=200, **fields):
+        class Session:
+            def requests(self, url):
+                asked.append(url)
+                if status >= 500:
+                    raise httpx.ConnectError(f"HTTP {status}")
+                data = {"id": MODEL_ID, "username": USERNAME, **fields}
+                return contextlib.nullcontext(SimpleNamespace(status=status, json=lambda: data))
+
+        session = SimpleNamespace(get_ofsession=lambda: contextlib.nullcontext(Session()))
+        monkeypatch.setattr(manager_, "Manager", SimpleNamespace(session=session))
+        # added to loggers when the app starts
+        for name in ("trace", "traceback_"):
+            monkeypatch.setattr(profile.log, name, lambda *a: None, raising=False)
+        saved = {}
+        monkeypatch.setattr(profile.cache, "get", lambda key, default=None: saved.get(key, default))
+        monkeypatch.setattr(profile.cache, "set", lambda key, value, *a, **k: saved.update({key: value}))
+        profile._links_to_ad_network.cache_clear()
+        return asked
+
+    yield build
+    profile._links_to_ad_network.cache_clear()
+
+
+def promoting_posts():
+    return [
+        message(1, "Cutie @another_creator finally made an OF"),
+        message(2, OTHER.format("another_creator"), files=3),
+        # the creator's own: no one else named, a price, a big set
+        message(3, "sweeter than sugar"),
+        message(4, "with @another_creator", price=5),
+        message(5, "our weekend, with @another_creator", files=4),
+    ]
+
+
+@pytest.mark.parametrize("fields", [
+    {"website": "https://OnlyMyBesties.com"},
+    {"website": None, "about": '<a href="/away?url=https%3A%2F%2Fwww.onlymybesties.com%2Fx">more</a>'},
+])
+@pytest.mark.parametrize("area", ["Timeline", "Archived", "Pinned", "Streams"])
+def test_block_ads_leaves_out_posts_naming_others_when_the_profile_links_to_an_ad_network(
+    run_with, profile_page, fields, area
+):
+    run_with("--block-ads")
+    asked = profile_page(**fields)
+    assert kept_messages(promoting_posts(), area) == {3, 4, 5}
+    # one lookup, however many posts name someone
+    assert len(asked) == 1
+
+
+@pytest.mark.parametrize("answer", [
+    {"website": "https://notonlymybesties.com", "about": "see onlymybesties.community"},
+    {"website": None, "about": None}, {"status": 404}, {"status": 500},
+])
+def test_block_ads_keeps_posts_naming_others_from_any_other_account(run_with, profile_page, answer):
+    run_with("--block-ads")
+    asked = profile_page(**answer)
+    assert kept_messages(promoting_posts(), "Timeline") == {1, 2, 3, 4, 5}
+    # a profile that can't be read isn't asked for again for every post
+    assert len(asked) == 1
+
+
+def test_the_profile_is_only_read_when_a_post_names_someone(run_with, profile_page):
+    asked = profile_page(website="https://onlymybesties.com")
+    run_with()
+    assert kept_messages(promoting_posts(), "Timeline") == {1, 2, 3, 4, 5}
+    run_with("--block-ads")
+    assert kept_messages([message(3, "sweeter than sugar")], "Timeline") == {3}
+    # stories and purchases are never judged by it
+    assert kept_messages(promoting_posts(), "Stories") == {1, 2, 3, 4, 5}
+    assert kept_messages(promoting_posts(), "Paid") == {1, 2, 3, 4, 5}
+    assert not asked
+
+
+def test_fansly_profiles_are_not_asked_about_the_ad_network(run_with, profile_page, monkeypatch):
+    run_with("--block-ads")
+    asked = profile_page(website="https://onlymybesties.com")
+    monkeypatch.setattr(profile.sites, "is_fansly", lambda: True)
+    assert kept_messages(promoting_posts(), "Timeline") == {1, 2, 3, 4, 5}
+    assert not asked
 
 
 def test_a_post_id_given_as_text_or_number_is_one_post(run_with):

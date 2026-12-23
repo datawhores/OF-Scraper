@@ -6,6 +6,7 @@ import arrow
 import ofscraper.classes.of.base as base
 import ofscraper.classes.of.fields as fields
 import ofscraper.classes.of.media as Media
+import ofscraper.data.api.profile as profile
 import ofscraper.filters.media.filters as helpers
 import ofscraper.managers.manager as manager
 import ofscraper.utils.ads as ads
@@ -14,6 +15,9 @@ import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.utils.config.naming_check import RESPONSETYPE_KEYS
 
 log = logging.getLogger("shared")
+
+# The areas block_ads judges as posts (Post.is_ad)
+POST_AREAS = ("Timeline", "Archived", "Pinned", "Streams")
 
 # Each per-post media filter, with the setting a user would change to keep
 # what it leaves out (reported by PostCollection.log_left_out).
@@ -402,11 +406,17 @@ class Post(base.base):
         return self._data.is_from_queue
 
     @property
-    def is_ad_message(self):
-        """Whether this is a message block_ads leaves out: free, with only a
-        few files, and either naming another creator or sent after the
-        subscription to this one ended. Posts and purchases never are."""
-        if self.responsetype != "Messages" or self.price or len(self.post_media) > ads.AD_MESSAGE_FILES:
+    def is_ad(self):
+        """Whether block_ads leaves this out: a free message with only a few
+        files, either naming another creator or sent after the subscription to
+        this one ended. A post that names another creator may be a
+        collaboration, so it counts only when the creator's profile links to
+        an ad network. Stories and purchases never do."""
+        if self.price or len(self.post_media) > ads.AD_MESSAGE_FILES:
+            return False
+        if self.responsetype in POST_AREAS:
+            return ads.names_another_creator(self.text, self.username) and profile.links_to_ad_network(self.model_id)
+        if self.responsetype != "Messages":
             return False
         if ads.names_another_creator(self.text, self.username):
             return True
