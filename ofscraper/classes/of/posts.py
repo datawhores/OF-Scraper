@@ -402,6 +402,16 @@ class Post(base.base):
         return self._data.expires is not None
 
     @property
+    def gone_in_a_day(self):
+        """Whether it was posted to disappear within a day."""
+        if not self.expires or not self.date:
+            return False
+        try:
+            return (arrow.get(self._data.expires) - arrow.get(self.date)).total_seconds() <= ads.AD_POST_SECONDS
+        except ValueError:  # not a date
+            return False
+
+    @property
     def mass(self):
         return self._data.is_from_queue
 
@@ -410,12 +420,15 @@ class Post(base.base):
         """Whether block_ads leaves this out: a free message with only a few
         files, either naming another creator or sent after the subscription to
         this one ended. A post that names another creator may be a
-        collaboration, so it counts only when the creator's profile links to
-        an ad network. Stories and purchases never do."""
+        collaboration, so it counts only when it disappears within a day or
+        the creator's profile links to an ad network. Stories and purchases
+        never do."""
         if self.price or len(self.post_media) > ads.AD_MESSAGE_FILES:
             return False
         if self.responsetype in POST_AREAS:
-            return ads.names_another_creator(self.text, self.username) and profile.links_to_ad_network(self.model_id)
+            return ads.names_another_creator(self.text, self.username) and (
+                self.gone_in_a_day or profile.links_to_ad_network(self.model_id)
+            )
         if self.responsetype != "Messages":
             return False
         if ads.names_another_creator(self.text, self.username):

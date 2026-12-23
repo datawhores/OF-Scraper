@@ -204,6 +204,30 @@ def test_block_ads_keeps_posts_naming_others_from_any_other_account(run_with, pr
     assert len(asked) == 1
 
 
+def lasting(messages, expires, key="expiredAt"):
+    return [{**m, key: expires} for m in messages]
+
+
+@pytest.mark.parametrize("area", ["Timeline", "Archived", "Pinned", "Streams"])
+@pytest.mark.parametrize("key", ["expiredAt", "expiresAt"])
+def test_block_ads_leaves_out_posts_naming_others_that_disappear_within_a_day(run_with, profile_page, area, key):
+    asked = profile_page(website=None)
+    posts = lasting(promoting_posts(), "2024-05-02T10:00:00+00:00", key)
+    run_with()
+    assert kept_messages(posts, area) == {1, 2, 3, 4, 5}
+    run_with("--block-ads")
+    assert kept_messages(posts, area) == {3, 4, 5}
+    # no need to look at the profile
+    assert not asked
+
+
+@pytest.mark.parametrize("expires", ["2024-05-04T10:00:00+00:00", None, "soon"])
+def test_block_ads_keeps_posts_naming_others_that_stay_longer(run_with, profile_page, expires):
+    run_with("--block-ads")
+    profile_page(website=None)
+    assert kept_messages(lasting(promoting_posts(), expires), "Timeline") == {1, 2, 3, 4, 5}
+
+
 def test_the_profile_is_only_read_when_a_post_names_someone(run_with, profile_page):
     asked = profile_page(website="https://onlymybesties.com")
     run_with()

@@ -5,6 +5,8 @@ from urllib.parse import unquote
 # The most files an advertising message has: a free message with more is
 # usually a set of the creator's own.
 AD_MESSAGE_FILES = 3
+# Tools that trade shares between creators take a post down after 24 hours.
+AD_POST_SECONDS = 25 * 3600
 _TAG = re.compile(r"(?<![\w.@])@([\w.-]{3,})")
 # a creator's page on either site, or a post there: /name/..., /123/name
 _PAGE = re.compile(r"https?://(?:www\.)?(?:onlyfans|fansly)\.com/(?:\d+/)?([\w.-]+)", re.I)

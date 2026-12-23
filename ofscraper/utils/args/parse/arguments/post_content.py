@@ -158,7 +158,7 @@ neg_filter_option = click.option(
 block_ads_option = click.option(
     "-ba",
     "--block-ads",
-    help="Skip posts with common advertising words, and free messages that promote another creator or came after your subscription ended. On OnlyFans, also free posts that promote another creator, from accounts whose profile links to onlymybesties.com or findmybesties.com",
+    help="Skip posts with common advertising words, and free messages that promote another creator or came after your subscription ended. Also free posts that promote another creator and disappear within a day, or that come from an OnlyFans account whose profile links to onlymybesties.com or findmybesties.com",
     default=False,
     is_flag=True,
 )
