@@ -12,7 +12,7 @@ _HREF = re.compile(r"""href=["']([^"']+)""", re.I)
 # the address shown for a link is often cut short ("onlyfans.com/some_na...")
 _SHOWN_ADDRESS = re.compile(r">\s*https?://[^<]*</a>", re.I)
 # links in a profile that mark an account made mostly to advertise others
-_AD_NETWORK = re.compile(r"(?<![\w-])onlymybesties\.com(?![\w.-]*\w)", re.I)
+_AD_NETWORK = re.compile(r"(?<![\w-])(?:only|find)mybesties\.com(?![\w.-]*\w)", re.I)
 _NOT_CREATORS = {
     "action", "chats", "lists", "live", "media", "messages", "my",
     "notifications", "post", "posts",

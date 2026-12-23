@@ -178,6 +178,7 @@ def promoting_posts():
 @pytest.mark.parametrize("fields", [
     {"website": "https://OnlyMyBesties.com"},
     {"website": None, "about": '<a href="/away?url=https%3A%2F%2Fwww.onlymybesties.com%2Fx">more</a>'},
+    {"website": "https://findmybesties.com/"},
 ])
 @pytest.mark.parametrize("area", ["Timeline", "Archived", "Pinned", "Streams"])
 def test_block_ads_leaves_out_posts_naming_others_when_the_profile_links_to_an_ad_network(
@@ -192,6 +193,7 @@ def test_block_ads_leaves_out_posts_naming_others_when_the_profile_links_to_an_a
 
 @pytest.mark.parametrize("answer", [
     {"website": "https://notonlymybesties.com", "about": "see onlymybesties.community"},
+    {"website": "https://mybesties.com", "about": "see dontfindmybesties.com"},
     {"website": None, "about": None}, {"status": 404}, {"status": 500},
 ])
 def test_block_ads_keeps_posts_naming_others_from_any_other_account(run_with, profile_page, answer):
