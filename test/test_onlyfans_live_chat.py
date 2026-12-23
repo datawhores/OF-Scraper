@@ -350,3 +350,13 @@ def test_the_list_of_chat_files_survives_a_full_disk(monkeypatch):
     with pytest.raises(OSError):
         live_chat._keep({"a.srt": 5.0, "b.srt": 6.0})
     assert live_chat._kept() == {"a.srt": 5.0}
+
+
+def test_what_came_at_the_same_moment_is_all_in_the_file(tmp_path):
+    room = chat()
+    for number, text in enumerate(("one", "two", "three")):
+        hear(room, stream_comment=comment(number + 1, text, timestamp=NOW))
+    hear(room, stream_tips=tip(9, "$5.00"))
+    room.save({tmp_path / "live.mkv": NOW - 5}, [tmp_path / "live.mkv"])
+    text = (tmp_path / "live.srt").read_text(encoding="utf-8")
+    assert [text.index(said) for said in ("one", "two", "three", "tipped $5")] == sorted(text.index(said) for said in ("one", "two", "three", "tipped $5"))
