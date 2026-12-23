@@ -37,7 +37,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 
 | Command | Summary |
 |---|---|
-| [Main program (no command)](#main-program-no-command) (116 options) | OF-Scraper Options |
+| [Main program (no command)](#main-program-no-command) (117 options) | OF-Scraper Options |
 | [`manual`](#manual) (55 options) | Manually download media by providing a list of URLs or IDs |
 | [`msg_check`](#msg_check) (54 options) | Produces a media table from messages with filterable entries and quick downloads |
 | [`story_check`](#story_check) (52 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
@@ -64,7 +64,7 @@ Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.
 
 ### Main program (no command)
 
-**Options:** 116 · **`--help` summary:** OF-Scraper Options
+**Options:** 117 · **`--help` summary:** OF-Scraper Options
 
 Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Then `Manager.pick()` calls `commands/scraper/scraper.main()`, which cleans temp files and the database and checks the CDM. After that, the run goes one of these ways:
 
@@ -956,6 +956,16 @@ OnlyFans only, with --live-watch: mark these creators' chats as read as their me
 Runs beside the livestream checks and stops with them. OnlyFans' own socket reports each new message, so chats aren't polled; the named chats are also checked at the start and once an hour. A creator who can't be found is named in the log and skipped. Muted chats stay muted. Has no effect on Fansly.
 
 **Dest:** `mark_read` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
+
+#### `--download-new`
+
+**Type:** text; repeatable · **Default:** none · **Commands:** main program
+
+OnlyFans only, with --live-watch: download these creators' new posts and messages as they arrive, with your usual filters. Comma- or space-separated usernames
+
+Runs beside the livestream checks and stops with them. OnlyFans' own socket reports each new message and each new or changed post, so nothing is polled. A post is looked up once to see whose it is. When one of the named creators has media your account can open, a short download scan of that creator's timeline or messages runs in a process of its own, with your other options and filters. It starts at the newest saved post, so it also finds what the socket didn't report; for a creator never downloaded before, that's everything. An older post that was opened up is then downloaded by its id. Options that choose creators, dates or areas don't apply to it, and neither do `--force-all` and `--redownload`. With `--daemon`, it waits while a pass runs, and a pass waits for it. A creator who can't be found is named in the log and skipped. Has no effect on Fansly.
+
+**Dest:** `download_new` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
 
 #### `--refresh-users`
 

@@ -4,6 +4,7 @@ from ofscraper.utils.args.parse.arguments.automatic import (
     action_option,
     daemon_jitter_option,
     daemon_option,
+    download_new_option,
     dry_run_json_option,
     dry_run_option,
     live_chat_option,
@@ -36,6 +37,7 @@ automatic_options_tuple = (
     live_max_option,
     live_chat_option,
     mark_read_option,
+    download_new_option,
     refresh_users_option,
 )
 automatic_options = click.option_group(

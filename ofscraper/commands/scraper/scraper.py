@@ -23,6 +23,7 @@ import ofscraper.utils.context.exit as exit
 import ofscraper.utils.dry_run as dry_run
 import ofscraper.utils.interactive as interactive
 import ofscraper.utils.live.screens as progress_utils
+import ofscraper.utils.live.turns as turns
 import ofscraper.utils.live.updater as progress_updater
 import ofscraper.utils.menu as menu
 import ofscraper.utils.paths.paths as paths
@@ -290,7 +291,9 @@ def daemon_process():
             exit_status.reset()
             pass_done = False
             try:
-                job_func()
+                # after a short scan of --download-new that's still going
+                with turns.scanning():
+                    job_func()
                 pass_done = True
             except interactive.NoConsoleError:
                 # a prompt no one can answer won't be answered next pass,

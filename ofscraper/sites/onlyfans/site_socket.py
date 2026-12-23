@@ -22,15 +22,15 @@ WAIT_MAX = 600
 
 
 def dispatch(text, handlers: dict):
-    """Give each part of a message to its handler. One that fails doesn't stop the rest."""
+    """Give each part of a message to its handlers. One that fails doesn't stop the rest."""
     try:
         message = json.loads(text)
     except ValueError:
         return
     if not isinstance(message, dict):
         return
-    for key, handler in handlers.items():
-        if key in message:
+    for key, takers in handlers.items():
+        for handler in takers if key in message else ():
             try:
                 handler(message[key])
             except Exception as e:
@@ -75,7 +75,7 @@ async def _connection(c, handlers: dict, user_agent: str, proxy: str | None):
 
 
 async def listen(c, handlers: dict, user_agent: str = "", proxy: str | None = None):
-    """Call ``handlers[key](value)`` as messages arrive, connecting again whenever the socket closes.
+    """Call each of ``handlers[key]`` with the value as messages arrive, connecting again whenever the socket closes.
 
     Handlers are plain functions and must return at once: the next message waits for them."""
     clock = asyncio.get_running_loop().time

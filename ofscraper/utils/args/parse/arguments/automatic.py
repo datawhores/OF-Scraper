@@ -127,6 +127,14 @@ mark_read_option = click.option(
     callback=StringSplitParse,
 )
 
+download_new_option = click.option(
+    "--download-new",
+    help="OnlyFans only, with --live-watch: download these creators' new posts and messages as they arrive, with your usual filters. Comma- or space-separated usernames",
+    default=None,
+    multiple=True,
+    callback=StringSplitParse,
+)
+
 refresh_users_option = click.option(
     "--refresh-users",
     "--live-pull",

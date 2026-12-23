@@ -1800,4 +1800,4 @@ def test_messages_arent_collected_when_nobody_can_be_marked_read(monkeypatch, on
     monkeypatch.setattr(live.site_socket, "listen", listen)
     monkeypatch.setattr(shared.LiveWatcher, "run", watching)
     asyncio.run(live.run(True))
-    assert live.mark_read.EVENT not in kept["handlers"]
+    assert not kept["handlers"][live.mark_read.EVENT]

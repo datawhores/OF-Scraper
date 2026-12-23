@@ -40,6 +40,7 @@ import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
 from ofscraper.sites.onlyfans import (
+    download_new,
     live_agora,
     live_push,
     live_start,
@@ -873,14 +874,17 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
             if watch:
                 import ofscraper.utils.auth.file as auth_file
 
-                handlers = {live_start.EVENT: starts.on_start}
+                handlers = {live_start.EVENT: [starts.on_start]}
                 if opts["mark_read"]:
                     messages = asyncio.Queue()
-                    handlers[mark_read.EVENT] = messages.put_nowait
+                    takers = handlers.setdefault(mark_read.EVENT, [])
+                    takers.append(messages.put_nowait)
                     marking = asyncio.create_task(mark_read.run(c, opts["mark_read"], messages))
                     # it ends when none of the creators is found; then nothing takes the messages
-                    marking.add_done_callback(lambda _: handlers.pop(mark_read.EVENT, None))
+                    marking.add_done_callback(lambda _: takers.clear())
                     tasks.append(marking)
+                if opts["download_new"]:
+                    tasks.append(asyncio.create_task(download_new.run(c, opts["download_new"], handlers)))
                 tasks.append(asyncio.create_task(
                     site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
                 ))
