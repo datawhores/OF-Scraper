@@ -38,7 +38,6 @@ def process_posts_as_individual(post_ids, model_id):
                 log.warning(f"Skipping post {ele} because its creator is unknown")
             elif str(author) == str(model_id):
                 data.append(post)
-        except Exception as E:
-            log.traceback_(E)
+        except Exception:
             log.traceback_(traceback.format_exc())
     return data

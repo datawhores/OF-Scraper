@@ -314,7 +314,7 @@ class DBManager:
         add_other_handler(log)
         dictionaries = self.media
         if len(self.media) == 0:
-            self.log.info("All media filter out")
+            self.log.info("All media filtered out")
             return
         # every key any row has, in first-seen order, as in the CSV export
         keys = []

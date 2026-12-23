@@ -519,7 +519,6 @@ def _checker():
         # logged as tracebacks
         raise
     except Exception as E:
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E
 

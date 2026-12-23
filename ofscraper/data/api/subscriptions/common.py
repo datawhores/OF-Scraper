@@ -40,7 +40,6 @@ async def sort_list(c) -> list:
     except asyncio.TimeoutError:
         raise Exception(f"Task timed out {url}")
     except Exception as E:
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E
 

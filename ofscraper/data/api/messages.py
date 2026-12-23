@@ -97,8 +97,7 @@ async def process_messages_as_individual(model_id, c):
             post = await get_individual_messages_post(model_id, ele, c)
             if post and not post.get("error"):
                 data.append(post)
-        except Exception as E:
-            log.traceback_(E)
+        except Exception:
             log.traceback_(traceback.format_exc())
     return data
 
@@ -338,7 +337,6 @@ async def scrape_messages(
 
     except Exception as E:
         incomplete.mark_incomplete(model_id, API, f"{type(E).__name__}: {E}")
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
     finally:
         if all_ghosts_found:

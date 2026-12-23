@@ -198,7 +198,6 @@ class scraperManager(CommandManager):
 
                 except Exception as E:
                     log_user_failure(username, E, what=action)
-                    log.traceback_(E)
                     log.traceback_(traceback.format_exc())
 
     @run_async
@@ -239,12 +238,11 @@ def main():
                 paths.temp_cleanup()
                 paths.cleanDB()
             raise
-        except Exception as E:
+        except Exception:
             try:
                 with exit.DelayedKeyboardInterrupt():
                     paths.temp_cleanup()
                     paths.cleanDB()
-                    log.traceback_(E)
                     log.traceback_(traceback.format_exc())
             except KeyboardInterrupt:
                 pass  # report the error, not the Ctrl+C during its cleanup
@@ -305,7 +303,6 @@ def daemon_process():
                     exit_status.record(exit_status.ERROR)
                 pass_done = True
                 log.warning(f"Daemon pass failed: {type(E).__name__}: {E}")
-                log.traceback_(E)
                 log.traceback_(traceback.format_exc())
             finally:
                 outcome = exit_status.reset()

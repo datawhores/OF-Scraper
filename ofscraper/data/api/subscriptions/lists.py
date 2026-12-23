@@ -122,16 +122,15 @@ async def get_lists(*, strict=False):
                     description=f"UserList Pages Progress: {page_count}",
                 )
                 output.extend(batch)
-        except Exception as E:
+        except Exception:
             if strict:
                 raise
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
         finally:
             progress_updater.userlist.remove_overall_task(page_task)
 
     trace_log_raw("list raw unduped", output)
-    log.debug(f"[bold]lists name count without Dupes[/bold] {len(output)} found")
+    log.debug(f"[bold]list name count without dupes[/bold] {len(output)} found")
     return output
 
 
@@ -199,10 +198,9 @@ async def scrape_for_list(c, offset=0, *, strict=False):
                 raise
             log.debug(f"Task timed out {url}")
             break
-        except Exception as E:
+        except Exception:
             if strict:
                 raise
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
             break
         finally:
@@ -229,7 +227,7 @@ async def get_list_users(lists, *, strict=False):
     for ele in output:
         outdict[ele["id"]] = ele
     trace_log_raw("raw user data", outdict.values())
-    log.debug(f"[bold]users count without Dupes[/bold] {len(outdict.values())} found")
+    log.debug(f"[bold]users count without dupes[/bold] {len(outdict.values())} found")
     return list(outdict.values())
 
 
@@ -259,10 +257,10 @@ async def scrape_list_members(c, item, offset=0, *, strict=False):
 
                 log.debug(f"{log_id} -> names found {len(users)}")
                 log.debug(
-                    f"{log_id}  -> hasMore value in json {data.get('hasMore','undefined') }"
+                    f"{log_id} -> hasMore value in json {data.get('hasMore','undefined') }"
                 )
                 log.debug(
-                    f"{log_id}  -> nextOffset value in json {data.get('nextOffset','undefined') }"
+                    f"{log_id} -> nextOffset value in json {data.get('nextOffset','undefined') }"
                 )
 
                 name = f"API {item.get('name')}"
@@ -281,10 +279,9 @@ async def scrape_list_members(c, item, offset=0, *, strict=False):
                 raise
             log.debug(f"Task timed out {url}")
             break
-        except Exception as E:
+        except Exception:
             if strict:
                 raise
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
             break
         finally:

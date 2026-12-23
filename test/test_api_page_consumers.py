@@ -141,7 +141,7 @@ def trace_titles(rec):
 
 # Pages arrive round-robin from the three workers: A1, B1, C1, A2 (empty), A3.
 ORDER = [1, 2, 4, 5, 3]
-FAILED = [("TRACEBACK", "RuntimeError('boom')"), ("TRACEBACK", "<traceback>")]
+FAILED = [("TRACEBACK", "<traceback>")]
 
 
 def ids_line(name, values):
@@ -383,5 +383,5 @@ def test_list_users_merge_without_fetch_tracking(rec, monkeypatch):
     # list members aren't fetched under a stop-tracked fetch
     assert rec.fetch_tasks == 0
     assert non_trace(rec) == FAILED + [
-        (10, "[bold]users count without Dupes[/bold] 5 found"),
+        (10, "[bold]users count without dupes[/bold] 5 found"),
     ]

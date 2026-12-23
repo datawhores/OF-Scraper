@@ -28,6 +28,6 @@ def sort_models_helper(models):
     sort = settings.get_settings().sort
     reverse = settings.get_settings().desc
     logging.getLogger("shared").debug(
-        f"sorting details  [name:{sort} direction:{reverse}]"
+        f"sorting details [name:{sort} direction:{reverse}]"
     )
     return sorted(models, reverse=reverse, key=_sort_key(sort))

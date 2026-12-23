@@ -223,7 +223,7 @@ class _Recorded:
             )
         except Exception as e:
             log.warning(f"{self._username}: couldn't save the livestream's details in the database: {e}")
-            log.debug("", exc_info=True)
+            log.debug(f"{self._username}: saving the livestream's details failed:", exc_info=True)
 
 
 def _length(files) -> int | None:
@@ -732,7 +732,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     online = await get_online_streams(c, checks=checks)
                 except Exception as e:
                     shared.warn_streak(streaks, "poll", f"OnlyFans livestream check failed: {e}")
-                    log.debug("", exc_info=True)
+                    log.debug("The failed livestream check:", exc_info=True)
                     raise
 
                 shared.warn_streak(streaks, "poll")
@@ -838,7 +838,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     emit(stream, "failed", reason=f"Couldn't join: {why}")
                 except Exception as e:
                     log.warning(f"{username}: livestream recording failed: {e}")
-                    log.debug("", exc_info=True)
+                    log.debug(f"{username}: the failed livestream recording:", exc_info=True)
                     emit(stream, "failed", reason=str(e))
 
             if watch:

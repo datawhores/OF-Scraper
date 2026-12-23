@@ -102,7 +102,7 @@ class AltDownloadManager(DownloadManager):
 
         sharedPlaceholderObj = await placeholder.Placeholders(ele, "mp4").init()
         self.ctx.log.debug(
-            f"{common_logs.get_medialog(ele)} download url:  {common_logs.get_url_log(ele)}"
+            f"{common_logs.get_medialog(ele)} download url: {common_logs.get_url_log(ele)}"
         )
 
         audio = await ele.mpd_audio
@@ -225,7 +225,7 @@ class AltDownloadManager(DownloadManager):
                         f"{get_medialog(ele)} [attempt {_attempt.get()}/{get_download_retries()}] Number of Open Files -> { len(psutil.Process().open_files())}"
                     )
                     self.ctx.log.debug(
-                        f" {get_medialog(ele)} [attempt {_attempt.get()}/{get_download_retries()}] Open Files -> {list(map(lambda x:(x.path,x.fd),psutil.Process().open_files()))}"
+                        f"{get_medialog(ele)} [attempt {_attempt.get()}/{get_download_retries()}] Open Files -> {list(map(lambda x:(x.path,x.fd),psutil.Process().open_files()))}"
                     )
                     if self._skipped_by_size(ele, E):
                         item["total"] = 0
@@ -258,7 +258,7 @@ class AltDownloadManager(DownloadManager):
             return await self._send_req_inner(c, ele, item, placeholderObj)
         except StartOver as E:
             # the part was deleted; ask for the whole track, without a range
-            self.ctx.log.debug(f"{get_medialog(ele)} {E}")
+            self.ctx.log.debug(f"{get_medialog(ele)} starting this track over: {E}")
             item["total"] = None
             item["validator"] = None
             return await self._send_req_inner(c, ele, item, placeholderObj)
@@ -285,7 +285,7 @@ class AltDownloadManager(DownloadManager):
                 "Cookie": "; ".join(x for x in cookies if x),
             }
             self.ctx.log.debug(
-                f"{get_medialog(ele)} [attempt {self._alt_attempt_get(item).get()}/{get_download_retries()}] Downloading media with url  {hide_link(url, hide_path=True)}"
+                f"{get_medialog(ele)} [attempt {self._alt_attempt_get(item).get()}/{get_download_retries()}] Downloading media with url {hide_link(url, hide_path=True)}"
             )
             async with c.requests_async(
                 url=url,
@@ -507,7 +507,7 @@ class AltDownloadManager(DownloadManager):
         )
 
         self.ctx.log.debug(
-            f"{get_medialog(ele)} resume_size: {resume_size}  and total: {total }"
+            f"{get_medialog(ele)} resume_size: {resume_size} and total: {total}"
         )
 
         if total is None or int(total) <= 0:
@@ -586,7 +586,6 @@ class AltDownloadManager(DownloadManager):
                         if item is not None:
                             item = await keyhelpers.un_encrypt(item, c, ele)
                 except Exception as E:
-                    self.ctx.log.traceback_(E)
                     self.ctx.log.traceback_(traceback.format_exc())
                     raise E
 

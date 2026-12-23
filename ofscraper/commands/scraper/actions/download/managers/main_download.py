@@ -45,7 +45,7 @@ class MainDownloadManager(DownloadManager):
                 f"{common_logs.get_medialog(ele)} Downloading with normal downloader"
             )
             self.ctx.log.debug(
-                f"{common_logs.get_medialog(ele)} download url:  {common_logs.get_url_log(ele)}"
+                f"{common_logs.get_medialog(ele)} download url: {common_logs.get_url_log(ele)}"
             )
             if common.is_bad_url(ele.url):
                 self.ctx.log.debug(
@@ -133,7 +133,7 @@ class MainDownloadManager(DownloadManager):
 
                 except OSError as E:
                     self.ctx.log.debug(
-                        f"[{common_logs.get_medialog(ele)}] [attempt {self.ctx.attempt.get()}/{get_download_retries()}] Number of Open Files -> { len(psutil.Process().open_files())}"
+                        f"{common_logs.get_medialog(ele)} [attempt {self.ctx.attempt.get()}/{get_download_retries()}] Number of Open Files -> { len(psutil.Process().open_files())}"
                     )
                     if self._skipped_by_size(ele, E):
                         pathlib.Path(tempholderObj.tempfilepath).unlink(missing_ok=True)
@@ -169,7 +169,7 @@ class MainDownloadManager(DownloadManager):
             )
         except StartOver as E:
             # the part was deleted; ask for the whole file, without a range
-            self.ctx.log.debug(f"{common_logs.get_medialog(ele)} {E}")
+            self.ctx.log.debug(f"{common_logs.get_medialog(ele)} starting this file over: {E}")
             return await self._send_req_inner(
                 c, ele, tempholderObj, placeholderObj=placeholderObj, total=None
             )
@@ -361,7 +361,7 @@ class MainDownloadManager(DownloadManager):
         )
 
         self.ctx.log.debug(
-            f"{common_logs.get_medialog(ele)} resume_size: {resume_size}  and total: {total}"
+            f"{common_logs.get_medialog(ele)} resume_size: {resume_size} and total: {total}"
         )
         placeholderObj = await placeholder.Placeholders(ele, content_type).init()
 

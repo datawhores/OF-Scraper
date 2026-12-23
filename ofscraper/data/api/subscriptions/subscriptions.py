@@ -129,7 +129,6 @@ async def process_task(generators, account, *, strict=False):
             if strict:
                 raise
             _warn_not_loaded(account, len(output), E)
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
             continue
     return output
@@ -187,10 +186,9 @@ async def _scrape_subscriptions(c, endpoint_key, label, offset=0, *, strict=Fals
             if strict:
                 raise
             break
-        except Exception as E:
+        except Exception:
             if strict:
                 raise
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
             break
 
