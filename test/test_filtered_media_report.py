@@ -15,6 +15,7 @@ import ofscraper.managers.manager as manager_
 import ofscraper.utils.settings as settings
 from ofscraper.classes.of.models import Model
 from ofscraper.managers.postcollection import PostCollection
+from ofscraper.utils import ads
 from ofscraper.utils.args.main import AutoDotDict
 from ofscraper.utils.args.parse.commands.main import program
 
@@ -140,13 +141,16 @@ def profile_page(monkeypatch):
     """What OnlyFans answers when asked for the creator's profile; gives the list of requests."""
     asked = []
 
-    def build(status=200, **fields):
+    def build(status=200, others=None, **fields):
         class Session:
             def requests(self, url):
                 asked.append(url)
                 if status >= 500:
                     raise httpx.ConnectError(f"HTTP {status}")
+                name = url.rsplit("/", 1)[1]
                 data = {"id": MODEL_ID, "username": USERNAME, **fields}
+                if others is not None and name != str(MODEL_ID):
+                    data = {"username": name, "website": others.get(name)}
                 return contextlib.nullcontext(SimpleNamespace(status=status, json=lambda: data))
 
         session = SimpleNamespace(get_ofsession=lambda: contextlib.nullcontext(Session()))
@@ -157,11 +161,15 @@ def profile_page(monkeypatch):
         saved = {}
         monkeypatch.setattr(profile.cache, "get", lambda key, default=None: saved.get(key, default))
         monkeypatch.setattr(profile.cache, "set", lambda key, value, *a, **k: saved.update({key: value}))
-        profile._links_to_ad_network.cache_clear()
+        forget()
         return asked
 
+    def forget():
+        profile._todays_profile.cache_clear()
+        profile._advertised.clear()
+
     yield build
-    profile._links_to_ad_network.cache_clear()
+    forget()
 
 
 def promoting_posts():
@@ -179,6 +187,14 @@ def promoting_posts():
     {"website": "https://OnlyMyBesties.com"},
     {"website": None, "about": '<a href="/away?url=https%3A%2F%2Fwww.onlymybesties.com%2Fx">more</a>'},
     {"website": "https://findmybesties.com/"},
+    {"website": "https://knowmybesties.com"},
+    {"website": "https://meetmybesties.com"},
+    {"website": "https://seemybesties.com"},
+    {"website": "https://collegebesties.com"},
+    {"website": "https://collegeclubb.com/"},
+    {"website": "https://myfriendss.com"},
+    {"website": "https://meetmygirls.com"},
+    {"website": "https://findmybabes.com"},
 ])
 @pytest.mark.parametrize("area", ["Timeline", "Archived", "Pinned", "Streams"])
 def test_block_ads_leaves_out_posts_naming_others_when_the_profile_links_to_an_ad_network(
@@ -202,6 +218,52 @@ def test_block_ads_keeps_posts_naming_others_from_any_other_account(run_with, pr
     assert kept_messages(promoting_posts(), "Timeline") == {1, 2, 3, 4, 5}
     # a profile that can't be read isn't asked for again for every post
     assert len(asked) == 1
+
+
+def advertising(*names):
+    return [message(i, f"say hi to @{name}") for i, name in enumerate(names, 1)] + [message(50, "sweeter than sugar")]
+
+
+SITE = "https://our-girls.example"
+
+
+@pytest.mark.parametrize("own, others, ads_found", [
+    # two of those advertised link to the creator's own site
+    ({"website": SITE}, {"bee": "https://www.our-girls.example/bee", "cat": None, "dot": SITE}, True),
+    ({"website": None, "about": f'<a href="{SITE}">more</a>'}, {"bee": SITE, "cat": SITE}, True),
+    # only one does, or none
+    ({"website": SITE}, {"bee": SITE, "cat": "https://cat.example", "dot": None}, False),
+    # sites that anyone may link to
+    ({"website": "https://www.instagram.com/a"}, dict.fromkeys(("bee", "cat"), "https://instagram.com/b"), False),
+    ({"website": "https://linktr.ee/a"}, dict.fromkeys(("bee", "cat"), "https://linktr.ee/b"), False),
+    ({"website": "https://www.amazon.co.uk/a"}, dict.fromkeys(("bee", "cat"), "https://amazon.co.uk/b"), False),
+    ({"website": None}, {"bee": SITE, "cat": SITE}, False),
+])
+def test_block_ads_finds_an_unknown_network_by_the_site_its_accounts_share(
+    run_with, profile_page, own, others, ads_found
+):
+    run_with("--block-ads")
+    asked = profile_page(others=others, **own)
+    everything = set(range(1, len(others) + 1)) | {50}
+    assert kept_messages(advertising(*others), "Timeline") == ({50} if ads_found else everything)
+    assert len(asked) == len(set(asked))
+
+
+def test_only_a_few_of_those_advertised_are_looked_up(run_with, profile_page):
+    run_with("--block-ads")
+    names = [f"girl{i}" for i in range(20)]
+    asked = profile_page(website=SITE, others={})
+    kept_messages(advertising(*names), "Timeline")
+    assert len(asked) == 1 + ads.NETWORK_LOOKUPS
+
+
+def test_names_in_messages_help_to_judge_the_posts(run_with, profile_page):
+    run_with("--block-ads")
+    profile_page(website=SITE, others={"bee": SITE, "cat": SITE})
+    collection = PostCollection(model_id=MODEL_ID, username=USERNAME)
+    for i, (text, area) in enumerate((("with @bee", "Timeline"), ("meet @cat", "Messages")), 1):
+        collection.add_posts([posts_.Post(message(i, text), MODEL_ID, USERNAME, area)], actions=["download"])
+    assert not collection.get_media_to_download()
 
 
 def lasting(messages, expires, key="expiredAt"):

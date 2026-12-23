@@ -12,6 +12,7 @@ r"""
 """
 
 import functools
+import itertools
 import logging
 import time
 import traceback
@@ -40,20 +41,43 @@ def scrape_profile(username: Union[int, str]) -> dict:
         return scrape_profile_helper(c, username)
 
 
-def links_to_ad_network(model_id) -> bool:
-    """Whether a creator's OnlyFans profile links to an ad network
-    (ads.links_to_ad_network). Asked at most once a day per creator, a profile
-    that couldn't be read included, so a run doesn't retry it for every post."""
-    return not sites.is_fansly() and _links_to_ad_network(model_id, time.time() // 86400)
+_advertised = {}  # creator id -> the creators its messages and posts advertise, in the order seen
+
+
+def saw_advertised(model_id, names):
+    """Remember who a creator advertises, for in_ad_network."""
+    _advertised.setdefault(model_id, {}).update(dict.fromkeys(sorted(names)))
+
+
+def in_ad_network(model_id) -> bool:
+    """Whether a creator's OnlyFans profile links to a known ad network
+    (ads.links_to_ad_network), or to a site of its own that some of the
+    creators it advertises link to as well."""
+    if sites.is_fansly():
+        return False
+    day = time.time() // 86400
+    profile = _todays_profile(model_id, day)
+    own = ads.own_sites(profile)
+    if not own:
+        return False
+    if ads.links_to_ad_network(profile):
+        return True
+    names = list(_advertised.get(model_id, ()))[: ads.NETWORK_LOOKUPS]
+    if len(names) < ads.NETWORK_MEMBERS:
+        return False
+    members = (name for name in names if own & ads.own_sites(_todays_profile(name, day)))
+    return len(list(itertools.islice(members, ads.NETWORK_MEMBERS))) == ads.NETWORK_MEMBERS
 
 
 @functools.lru_cache(maxsize=None)
-def _links_to_ad_network(model_id, day):
+def _todays_profile(name, day) -> dict:
+    """A profile, asked for at most once a day. One that couldn't be read is
+    empty, so a run doesn't retry it for every post."""
     try:
-        return ads.links_to_ad_network(scrape_profile(model_id))
+        return scrape_profile(name)
     except (aiohttp.ClientError, httpx.HTTPError, OSError, ValueError) as E:
-        log.debug(f"Couldn't read the profile of {model_id} for block_ads: {type(E).__name__}")
-        return False
+        log.debug(f"Couldn't read the profile of {name} for block_ads: {type(E).__name__}")
+        return {}
 
 
 def scrape_profile_helper(c, username: Union[int, str]):

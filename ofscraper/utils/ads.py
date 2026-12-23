@@ -14,15 +14,32 @@ _HREF = re.compile(r"""href=["']([^"']+)""", re.I)
 # the address shown for a link is often cut short ("onlyfans.com/some_na...")
 _SHOWN_ADDRESS = re.compile(r">\s*https?://[^<]*</a>", re.I)
 # links in a profile that mark an account made mostly to advertise others
-_AD_NETWORK = re.compile(r"(?<![\w-])(?:only|find)mybesties\.com(?![\w.-]*\w)", re.I)
+_AD_NETWORK = re.compile(
+    r"(?<![\w-])(?:(?:only|find|know|meet|see)mybesties|collegebesties|collegeclubb|myfriendss|meetmygirls|findmybabes)\.com(?![\w.-]*\w)",
+    re.I,
+)
+# A network that isn't listed above shows when creators link to the same site as
+# this many of those they advertise. Only the first few advertised are looked up.
+NETWORK_MEMBERS = 2
+NETWORK_LOOKUPS = 6
+_SITE = re.compile(r"https?://(?:www\.)?((?:[\w-]+\.)+[a-z]{2,})", re.I)
+# Sites that many unrelated creators link to
+_COMMON_SITE = re.compile(
+    r"(?:^|\.)(?:allmylinks|amazon|amzn|apple|beacons|bio|bit|bsky|campsite|carrd|cash|chaturbate|clips4sale|direct"
+    r"|discord|discordapp|facebook|fancentro|fansly|fanvue|getallmylinks|getmysocial|goo|google|heylink|hoo|instagram"
+    r"|kick|ko-fi|koji|link|linkin|linkr|linktr|lnk|loyalfans|manyvids|msha|myfreecams|mym|onlyfans|patreon|paypal"
+    r"|pinterest|pornhub|reddit|redgifs|sextpanther|snapchat|snipfeed|solo|spotify|streamate|stripchat|t|taplink"
+    r"|telegram|threads|throne|tiktok|tinyurl|tumblr|twitch|twitter|wishtender|x|xhamster|xvideos|youtu|youtube)"
+    r"\.[a-z]{2,6}(?:\.[a-z]{2})?$"
+)
 _NOT_CREATORS = {
     "action", "chats", "lists", "live", "media", "messages", "my",
     "notifications", "post", "posts",
 }
 
 
-def names_another_creator(text, username):
-    """Whether a message tags or links to a creator other than its own."""
+def other_creators(text, username) -> set:
+    """The creators other than its own that a message tags or links to, in lower case."""
     text = str(text or "")
     # the tags go first: a written "<" is &lt; until then
     text = html.unescape(
@@ -31,7 +48,7 @@ def names_another_creator(text, username):
     pages = [x for x in _PAGE.findall(text) if not x.isdigit() and x.lower() not in _NOT_CREATORS]
     names = {x.rstrip(".-").lower() for x in _TAG.findall(text) + pages}
     # "" is what's left of "@..."
-    return bool(names - {"", str(username or "").rstrip(".-").lower()})
+    return names - {"", str(username or "").rstrip(".-").lower()}
 
 
 def links_to_ad_network(profile):
@@ -40,6 +57,14 @@ def links_to_ad_network(profile):
         isinstance(text, str) and _AD_NETWORK.search(unquote(text)) is not None
         for text in (profile.get("about"), profile.get("website"))
     )
+
+
+def own_sites(profile) -> set:
+    """The sites a creator's bio or website links to, without those that anyone may link to."""
+    website = str(profile.get("website") or "")
+    text = f"{profile.get('about') or ''} {website if '://' in website else f'https://{website}'}"
+    sites = {site.lower() for site in _SITE.findall(html.unescape(unquote(text)))}
+    return {site for site in sites if not _COMMON_SITE.search(site)}
 
 
 def get_ad_key_words():
