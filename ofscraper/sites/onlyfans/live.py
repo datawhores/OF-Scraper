@@ -42,6 +42,7 @@ import ofscraper.utils.system.ffmpeg as ffmpeg_finder
 from ofscraper.sites.onlyfans import (
     download_new,
     live_agora,
+    live_chat,
     live_push,
     live_start,
     mark_read,
@@ -195,7 +196,7 @@ class _Recorded:
         self.next_started = None not in (before, now) and before != now
         return not self.next_started
 
-    async def save(self, account_id, files: list, stopped: bool):
+    async def save(self, account_id, files: list, stopped: bool, chat=None):
         """Save the stream's details in the creator's database, as a post's are. Never
         raises: the recording is what matters.
 
@@ -216,7 +217,7 @@ class _Recorded:
             # a thread: the backup of an existing database is a plain file copy
             await asyncio.to_thread(
                 lambda: asyncio.run(
-                    _save_details(details, finished, _length(files), int(account_id), self._username)
+                    _save_details(details, finished, _length(files), int(account_id), self._username, chat)
                 )
             )
         except Exception as e:
@@ -238,9 +239,10 @@ def _length(files) -> int | None:
     return round(total) or None
 
 
-async def _save_details(details: dict, finished, duration, model_id: int, username: str):
+async def _save_details(details: dict, finished, duration, model_id: int, username: str, chat=None):
     import ofscraper.classes.of.posts as posts_
     import ofscraper.db.operations as operations
+    import ofscraper.db.operations_.livestream_chat as livestream_chat
     import ofscraper.db.operations_.livestreams as livestreams
 
     # the text is cleaned as a post's is; rawDescription is the one without HTML
@@ -253,6 +255,9 @@ async def _save_details(details: dict, finished, duration, model_id: int, userna
         details.get("startedAt"), finished, duration=duration, views_count=details.get("viewsCount"),
         model_id=model_id, username=username,
     )
+    if chat:
+        await livestream_chat.save_livestream_chat(
+            details["id"], *chat.records(), model_id=model_id, username=username)
 
 
 async def _list_members(names, *, require_all=False) -> list:
@@ -710,8 +715,6 @@ def _session_proxy(c) -> str | None:
 async def run(watch: bool, stop: asyncio.Event | None = None):
     """Check once (--live) or watch (--live-watch) and record OnlyFans streams."""
     opts = shared.options()
-    if opts["chat"]:
-        log.warning("--live-chat only applies to Fansly; OnlyFans recordings have no chat file")
     save_location = common_paths.get_save_location()
     ffmpeg = ffmpeg_finder.get_ffmpeg() or None
     cache_token = _TARGET_CACHE.set({})
@@ -724,8 +727,10 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 manager.Manager.session.aget_ofsession(retries=1) as checks:
             log_poll_state = shared.PollStateLogger("OnlyFans", watch)
             streaks = {}
+            handlers = {}  # for each of OnlyFans' own events, what to call
 
             async def fetch_online():
+                live_chat.delete_old()
                 try:
                     online = await get_online_streams(c, checks=checks)
                 except Exception as e:
@@ -754,13 +759,17 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 saved = []
                 while True:
                     recorded = _Recorded(checks, stream["username"])
+                    chat = None
+                    if opts["chat"]:
+                        chat = live_chat.StreamChat(stream["accountId"], stream["username"], auth.get("auth_id"))
                     try:
-                        files = await record_stream(stream, stop_event, auth, recorded.same)
+                        with site_socket.also(handlers, chat.handlers() if chat else {}):
+                            files = await record_stream(stream, stop_event, auth, recorded.same, chat)
                         if files:
                             saved += files
                             # alongside: the next stream may be on already
                             saving.append(asyncio.ensure_future(
-                                recorded.save(stream["accountId"], files, stop_event.is_set())))
+                                recorded.save(stream["accountId"], files, stop_event.is_set(), chat)))
                     except Exception as e:
                         if not saved:
                             raise
@@ -774,7 +783,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                         return saved
                     log.info(f"{stream['username']}: a new livestream started, recording it to its own file")
 
-            async def record_stream(stream: dict, stop_event: asyncio.Event, auth: dict, same_stream):
+            async def record_stream(stream: dict, stop_event: asyncio.Event, auth: dict, same_stream, chat):
                 username = stream["username"]
                 out = recording_path(save_location, username, model_id=stream["accountId"])
                 emit(stream, "joining", part_path=out, part_num=1, reason="Joining the stream...")
@@ -789,6 +798,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     proxy=_session_proxy(c),
                     account_id=str(stream["accountId"]),
                     same_stream=same_stream,
+                    chat=chat,
                 )
 
             async def to_mp4(stream: dict, saved: list) -> list:
@@ -871,10 +881,14 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     watched.clear()
                     watched.update({t["accountId"]: t["username"] for t in targets if t.get("accountId") is not None})
 
-            if watch:
+            if watch or opts["chat"]:
                 import ofscraper.utils.auth.file as auth_file
 
-                handlers = {live_start.EVENT: [starts.on_start]}
+                tasks.append(asyncio.create_task(
+                    site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
+                ))
+            if watch:
+                handlers[live_start.EVENT] = [starts.on_start]
                 if opts["mark_read"]:
                     messages = asyncio.Queue()
                     takers = handlers.setdefault(mark_read.EVENT, [])
@@ -885,9 +899,6 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     tasks.append(marking)
                 if opts["download_new"]:
                     tasks.append(asyncio.create_task(download_new.run(c, opts["download_new"], handlers)))
-                tasks.append(asyncio.create_task(
-                    site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
-                ))
                 events.subscribe("live_poll", starts.on_poll)
                 events.subscribe("live_poll", noted)
                 tasks.append(asyncio.create_task(

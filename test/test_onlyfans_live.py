@@ -4,6 +4,7 @@ No request goes to OnlyFans: the recording itself (``live_agora.capture``) is
 replaced where the glue is tested. Unless a test says otherwise, joining fails.
 """
 
+import json
 import asyncio
 import contextlib
 import datetime
@@ -284,12 +285,42 @@ def two_live_creators(monkeypatch):
     monkeypatch.setattr(live, "get_online_streams", online)
 
 
-def test_live_chat_is_fansly_only(monkeypatch, onlyfans_settings, caplog):
-    onlyfans_settings(live=True, live_chat=True)
-    two_live_creators(monkeypatch)
-    with caplog.at_level("WARNING", logger="shared"):
-        asyncio.run(live.run(False, asyncio.Event()))
-    assert "--live-chat only applies to Fansly" in caplog.text
+@pytest.mark.parametrize("chosen", [True, False])
+def test_live_chat_saves_the_tips_and_viewers_of_a_recording(monkeypatch, onlyfans_settings, database, chosen):
+    import ofscraper.db.operations_.livestream_chat as livestream_chat
+
+    onlyfans_settings(live=True, live_chat=chosen)
+    listening = []
+
+    async def listen(c, handlers, *a):
+        listening.append(handlers)
+        await asyncio.Event().wait()
+
+    async def capture(c, out, chat, **kwargs):
+        assert bool(chat) is chosen
+        await asyncio.sleep(0)
+        for handlers in listening:
+            live.site_socket.dispatch(json.dumps({"stream_tips": {
+                "id": 5, "amount_human": "$20.00", "stream_user_id": 1, "from_user": {"name": "Bob"}, "message": "hi"}}), handlers)
+            live.site_socket.dispatch(json.dumps({"stream_look": {"total": 30, "stream_user_id": 1}}), handlers)
+        return [out]
+
+    monkeypatch.setattr(live.site_socket, "listen", listen)
+    monkeypatch.setattr(live, "active_stream", lambda c, username: asyncio.sleep(0, STREAM))
+    install_session(monkeypatch, Client(Response(404)))
+
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}]
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live_agora, "capture", capture)
+    asyncio.run(live.run(False, asyncio.Event()))
+    assert len(saved_streams(database)) == 1
+    tips = asyncio.run(livestream_chat.get_livestream_tips(model_id=1, db_path=database))
+    viewers = asyncio.run(livestream_chat.get_livestream_viewers(model_id=1, db_path=database))
+    assert [(t["stream_id"], t["tip_id"], t["amount"]) for t in tips] == ([(11, "5", 20)] if chosen else [])
+    assert [(v["stream_id"], v["viewers"]) for v in viewers] == ([(11, 30)] if chosen else [])
+    assert b"Bob" not in database.read_bytes()
 
 
 def test_a_stream_that_cant_be_joined_warns_once_and_is_tried_again(monkeypatch, onlyfans_settings, caplog):

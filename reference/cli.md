@@ -943,7 +943,7 @@ Most livestreams recorded at the same time (default 2)
 
 **Type:** flag · **Default:** off · **Commands:** main program, `live_tui`
 
-Fansly only: also save livestream chat to a .jsonl file (read-only; off by default)
+Also save livestream chat (read-only; off by default). OnlyFans: comments and tips as subtitles beside the recording, deleted after 7 days; tip amounts and viewer counts go in the database. Fansly: a .jsonl file
 
 **Dest:** `live_chat` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
 

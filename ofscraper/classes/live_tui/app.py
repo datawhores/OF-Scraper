@@ -221,7 +221,6 @@ class LiveStreamApp(App):
         yield from compose_live_tui()
 
     def on_ready(self) -> None:
-        import ofscraper.sites as sites
         import ofscraper.utils.console as console_
         import ofscraper.utils.logs.logger as logger
         from ofscraper.sites.fansly import live as shared_live
@@ -230,7 +229,7 @@ class LiveStreamApp(App):
         self._include_following = shared_live.wants_all_usernames(opts.get("usernames"))
         # with ALL too: the other -u names stay once Following is turned off
         self._store.mark_explicit(self._site_label.lower(), opts.get("usernames"))
-        self._chat_enabled = bool(opts.get("chat")) and sites.is_fansly()
+        self._chat_enabled = bool(opts.get("chat"))
         self._max_concurrent = int(opts.get("max_concurrent") or 2)
         self._interval = int(opts.get("interval") or 60)
         self._jitter = int(opts.get("jitter") or 0)
