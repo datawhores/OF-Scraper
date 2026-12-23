@@ -29,6 +29,7 @@ import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.const as const
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
+from ofscraper.utils.auth import site_rule
 
 curr_auth = None
 last_check = None
@@ -43,6 +44,9 @@ rejected_rules = []
 # all three gave a rule OnlyFans accepted in a live check on 2026-11-19,
 # listed from the most recently updated
 FALLBACK_SOURCES = ["digitalcriminals", "rafa", "xagler"]
+# after all of those: the rule OnlyFans' own site had at the last login in a
+# browser window (site_rule.py)
+LAST_RESORT = "saved"
 
 
 class DynamicRuleUnavailable(Exception):
@@ -103,6 +107,7 @@ def _fetch_rule(source):
         "xagler": get_request_auth_xagler,
         "rafa": get_request_auth_rafa,
         "digitalcriminals": get_request_auth_digitalcriminals,
+        LAST_RESORT: get_request_auth_saved,
     }[source]()
 
 
@@ -162,6 +167,7 @@ def get_request_auth():
     # the chosen source first; the fallbacks only if it gives no usable rule
     sources = [source] if source else []
     sources += [name for name in FALLBACK_SOURCES if name != source]
+    sources.append(LAST_RESORT)
     auth = None
     for name in sources:
         try:
@@ -178,6 +184,10 @@ def get_request_auth():
                 + "; ".join(f"{s}: {failure_reason(err)}" for s, err in failures)
                 + ")"
             )
+        # while rules are being tried at the login check, it isn't known yet
+        # whether they or the login are wrong: with_other_rules warns
+        if name == LAST_RESORT and not rejected_rules:
+            _ask_for_new_rules()
         break
     last_attempt["used"] = name if auth is not None else None
     last_attempt["failed"] = [(s, failure_reason(err)) for s, err in failures]
@@ -191,6 +201,16 @@ def get_request_auth():
     curr_auth = auth
     last_check = arrow.now()
     return auth
+
+
+def _ask_for_new_rules():
+    """The saved rule works until OnlyFans stops accepting it, so there's time
+    to publish or choose other rules before anyone is locked out."""
+    logging.getLogger("shared").warning(
+        "None of the published dynamic rules could be used, so the one saved "
+        "at your last browser login is used. OF-Scraper keeps working. Please "
+        "report this, so that the published rules are brought up to date"
+    )
 
 
 def with_other_rules(check, refused):
@@ -237,6 +257,8 @@ def with_other_rules(check, refused):
             else f"OnlyFans refused the {source} dynamic rule, so the "
             f"{last_attempt['used']} one is used"
         )
+        if last_attempt["used"] == LAST_RESORT:
+            _ask_for_new_rules()
     return answer
 
 
@@ -285,6 +307,10 @@ def get_request_auth_rafa():
 
 def get_request_auth_digitalcriminals():
     return _fetch_dynamic_rule("DIGITALCRIMINALS", "digitalcriminals")
+
+
+def get_request_auth_saved():
+    return request_auth_helper_picker(site_rule.saved())
 
 
 class UnusableDynamicRule(Exception):

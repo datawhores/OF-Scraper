@@ -47,6 +47,9 @@ dependencies = [
   "pyyaml>=6.0.2",
   # reads the push notifications OnlyFans encrypts (live alerts)
   "http-ece>=1.2.1,<2",
+  # runs OnlyFans' signing script at a browser login, for a dynamic rule to fall
+  # back on. Only where it has prebuilt wheels: the login works without it
+  "quickjs-ng>=0.18,<1; (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64'))",
   # joins OnlyFans livestreams (Agora WebRTC) to record them
   "aiortc>=1.14,<2",
   "av>=17",

@@ -7,7 +7,9 @@ or delete, and Safari's own logins aren't touched.
 
 The script gets the site, the name of x-bc in the site's localStorage, and
 Safari's version. When the window closes it prints
-``{"cookies": {name: value}, "token": ..., "agent": ...}``.
+``{"cookies": {name: value}, "token": ..., "agent": ..., "scripts": ...}``,
+the last being the addresses of the page's scripts (``PAGE_SCRIPTS`` is
+replaced by the expression for them).
 """
 
 SCRIPT = r"""
@@ -79,8 +81,8 @@ function run([site, tokenName, version]) {
   app.activateIgnoringOtherApps(true);
   view.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString($(site))));
 
-  const found = { cookies: {}, token: null, agent: null };
-  const question = $(`JSON.stringify([location.host, localStorage.getItem(${JSON.stringify(tokenName)}), navigator.userAgent])`);
+  const found = { cookies: {}, token: null, agent: null, scripts: "" };
+  const question = $(`JSON.stringify([location.host, localStorage.getItem(${JSON.stringify(tokenName)}), navigator.userAgent, PAGE_SCRIPTS])`);
   const look = () => {
     config.websiteDataStore.httpCookieStore.getAllCookies((jar) => {
       const cookies = {};
@@ -92,8 +94,8 @@ function run([site, tokenName, version]) {
     });
     view.evaluateJavaScriptCompletionHandler(question, (said) => {
       // nothing while a page loads; an age check can be on another site
-      const [where, token, agent] = JSON.parse(ObjC.unwrap(said) || "[]");
-      if (where === host && token) Object.assign(found, { token, agent });
+      const [where, token, agent, scripts] = JSON.parse(ObjC.unwrap(said) || "[]");
+      if (where === host && token) Object.assign(found, { token, agent, scripts });
     });
   };
 

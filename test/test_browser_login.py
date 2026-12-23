@@ -31,6 +31,19 @@ TOKEN = "3f9a0c5be1d27846ff0b9c1a7d5e2f4860b3c9d1"
 AGENT = "Mozilla/5.0 (Test) Browser/1.0"
 LOGIN = {"sess": "s3", "auth_id": "77", "auth_uid": "two", "user_agent": AGENT, "x-bc": TOKEN}
 COOKIES = {"sess": "s3", "auth_id": "77", "auth_uid_77": "two", "auth_uid_5": "someone else's"}
+SIGNER = "https://static2.onlyfans.com/static/prod/f/1-a/2313.js"
+
+
+@pytest.fixture(autouse=True)
+def kept(monkeypatch):
+    """The texts a rule would be read from (site_rule.py)."""
+    texts = []
+    monkeypatch.setattr(browser_login.site_rule, "keep", texts.append)
+    return texts
+
+
+def named(texts):
+    return [url for text in texts for url in browser_login.site_rule.script_urls(text)]
 
 
 @pytest.mark.parametrize("change", [{"auth_id": ""}, {"auth_id": "0"}, {"auth_id": "x"}, {"sess": ""}])
@@ -105,7 +118,7 @@ class Chromium:
             return {}
         if method == "Runtime.evaluate":
             assert path == "/page"
-            return {"result": {"value": json.dumps([TOKEN, AGENT])}}
+            return {"result": {"value": json.dumps([TOKEN, AGENT, f"{SIGNER} https://x.example/a.js"])}}
         assert (path, method) == ("/browser", "Storage.getCookies")
         self.looks += 1
         if self.looks == 2 and not self.logs_in:
@@ -148,7 +161,7 @@ def chromium(monkeypatch):
 
 
 @pytest.mark.parametrize("quits", [True, False], ids=["browser ends", "only its window closes"])
-def test_a_chromium_window_stays_open_until_the_user_closes_it(chromium, quits):
+def test_a_chromium_window_stays_open_until_the_user_closes_it(chromium, kept, quits):
     """An age or ID check can come after the login, so the window isn't closed
     as soon as there's a login, and the last session is the one that's used."""
     started = chromium(quits=quits)
@@ -158,6 +171,7 @@ def test_a_chromium_window_stays_open_until_the_user_closes_it(chromium, quits):
     assert browser.port != 0  # 0 would tell the site it's automated
     profile = next(a for a in browser.args if a.startswith("--user-data-dir=")).split("=", 1)[1]
     assert not browser_login.pathlib.Path(profile).exists()
+    assert named(kept) == [SIGNER]
 
 
 def test_a_chromium_that_restarts_itself_is_still_read(chromium, monkeypatch):
@@ -184,6 +198,9 @@ def write_firefox_profile(profile, cookies=COOKIES):
             "INSERT INTO moz_cookies VALUES ('.onlyfans.com', '/', 1, 32503680000, ?, ?, 1)", cookies.items()
         )
         db.commit()
+    cache = profile / "cache2" / "entries"
+    cache.mkdir(parents=True)
+    (cache / "0A").write_bytes(b"\x1f\x8bpacked\0O^partitionKey=%28https%2Conlyfans.com%29,:" + SIGNER.encode() + b"\0\xff")
     storage = profile / "storage" / "default" / "https+++onlyfans.com" / "ls"
     storage.mkdir(parents=True)
     with contextlib.closing(sqlite3.connect(storage / "data.sqlite")) as db:
@@ -198,7 +215,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 @pytest.mark.parametrize("logged_in", [True, False])
-def test_firefox_is_read_after_its_window_closes(monkeypatch, logged_in):
+def test_firefox_is_read_after_its_window_closes(monkeypatch, kept, logged_in):
     sent_to = []
 
     def browser(args, **_):
@@ -215,6 +232,7 @@ def test_firefox_is_read_after_its_window_closes(monkeypatch, logged_in):
     monkeypatch.setattr(browser_login.subprocess, "run", browser)
     if logged_in:
         assert browser_login.log_in("Firefox", "firefox") == LOGIN
+        assert named(kept) == [SIGNER]
     else:
         with pytest.raises(browser_login.LoginError):
             browser_login.log_in("Firefox", "firefox")
@@ -298,7 +316,7 @@ def test_a_profile_still_in_use_is_deleted_later_or_reported(monkeypatch, caplog
         if holds and len(tries) > holds:
             real(path)
 
-    def firefox(path, profile):
+    def firefox(path, profile, page):
         profiles.append(profile)
         (profile / "cookies.sqlite").touch()
         return dict(LOGIN)
@@ -328,11 +346,11 @@ def safari(tmp_path):
     "code,cookies,problem",
     [(0, COOKIES, None), (0, {"sess": "visitor"}, "before you were logged in"), (1, {}, "couldn't show")],
 )
-def test_the_login_from_the_safari_window(monkeypatch, safari, code, cookies, problem):
+def test_the_login_from_the_safari_window(monkeypatch, kept, safari, code, cookies, problem):
     def window(args, **options):
         assert args[-3:] == ["https://onlyfans.com/", "bcTokenSha", "26.6.2"]
-        assert options["input"] == browser_login.safari_window.SCRIPT
-        found = json.dumps({"cookies": cookies, "token": TOKEN, "agent": AGENT})
+        assert options["input"] == browser_login.safari_window.SCRIPT.replace("PAGE_SCRIPTS", browser_login.SCRIPTS)
+        found = json.dumps({"cookies": cookies, "token": TOKEN, "agent": AGENT, "scripts": SIGNER})
         return SimpleNamespace(returncode=code, stdout="" if code else found, stderr="execution error")
 
     monkeypatch.setattr(browser_login.subprocess, "run", window)
@@ -341,6 +359,7 @@ def test_the_login_from_the_safari_window(monkeypatch, safari, code, cookies, pr
             browser_login.log_in("Safari", safari)
     else:
         assert browser_login.log_in("Safari", safari) == LOGIN
+    assert named(kept) == ([] if problem else [SIGNER])
 
 
 @pytest.mark.slow
@@ -449,7 +468,7 @@ def test_a_profile_left_by_a_login_that_was_cut_off_is_deleted(monkeypatch, tmp_
         if not name.endswith("new"):
             os.utime(tmp_path / name, (old, old))
     monkeypatch.setattr(browser_login, "_using", lambda p: ["it"] if str(p).endswith("open") else [])
-    monkeypatch.setattr(browser_login, "_chromium", lambda path, profile: dict(LOGIN))
+    monkeypatch.setattr(browser_login, "_chromium", lambda path, profile, page: dict(LOGIN))
     assert browser_login.log_in("Edge", "edge") == LOGIN
     assert {p.name for p in tmp_path.iterdir()} == {"ofscraper-login-open", "ofscraper-login-new", "other"}
 
