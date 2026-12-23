@@ -90,12 +90,30 @@ def checked(configText):
     return unwrap(json.loads(configText))
 
 
+# the file and the text it last held, and whether it was said that it's missing
+_last_read = None
+_missing_said = False
+
+
 def open_config():
+    """The settings in config.json. Where this process already read the file and
+    it's missing now, the last settings stay in use: a new file would hold the
+    defaults, and downloads and recordings would go on with those."""
     import ofscraper.utils.config.utils.context as config_context
 
+    global _last_read, _missing_said
+    path = pathlib.Path(common_paths.get_config_path())
+    if _last_read and _last_read[0] == path and not path.exists():
+        if not _missing_said:
+            log.warning("config.json is missing, so the last settings stay in use until it's back")
+        _missing_said = True
+        return unwrap(json_loads(_last_read[1]))
+    _missing_said = False
     with config_context.config_context():
         configText = config_string()
-        return unwrap(json_loads(configText))
+        config = unwrap(json_loads(configText))
+    _last_read = (path, configText)
+    return config
 
 
 def config_string():

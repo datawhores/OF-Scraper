@@ -43,6 +43,7 @@ CHECK_EVERY = 3600
 SCAN_ALL_FROM = 3  # this many newest posts opened: the older ones may have too
 EVERY_AREA = ("archived", "pinned", "streams", TIMELINE)
 STOP_WAIT = 10
+CONFIG_WAIT = 5
 
 # What the short scan decides itself, by the options' names. The user's other options are kept.
 _OWN = {
@@ -106,6 +107,16 @@ async def _run(command) -> int:
     finally:
         if proc.poll() is None:
             await asyncio.to_thread(multi_profile._stop_child, proc, STOP_WAIT)
+
+
+async def _config_is_there():
+    """Wait while config.json is missing: a scan would make one with the default settings and download with those."""
+    said = False
+    while not common_paths.get_config_path().exists():
+        if not said:
+            log.warning("config.json is missing, so new posts and messages are downloaded once it's back")
+        said = True
+        await asyncio.sleep(CONFIG_WAIT)
 
 
 def _openable(item) -> frozenset:
@@ -259,6 +270,7 @@ class Arrivals:
             await wanted.wait_for_change(CHECK_EVERY)
 
     async def _scan_creator(self, name, areas: dict):
+        await _config_is_there()
         log.info(f"{name}: something new, downloading it")
         older = set().union(*areas.values())
         commands = [scan_command(name, areas)]
