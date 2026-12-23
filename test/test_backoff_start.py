@@ -5,6 +5,10 @@ a check for "no sleep yet" never fired: the first 429 left the sleep at the
 gap, and 429s within the increase window changed nothing.
 """
 
+import asyncio
+
+import pytest
+
 import ofscraper.managers.sessionmanager.sessionmanager as sm
 
 
@@ -57,3 +61,19 @@ def test_a_starting_value_at_or_below_the_gap_still_backs_off():
     s = sleeper(min_sleep=1, sleep=0.5)
     s.toomany_req()
     assert s.sleep > 1
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_setting_the_clock_back_adds_no_wait(monkeypatch, is_async):
+    waits = []
+
+    async def async_sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(sm.time, "sleep", waits.append)
+    monkeypatch.setattr(sm.asyncio, "sleep", async_sleep)
+    s = sm.SessionSleep(sleep=2, min_sleep=0.5)
+    # the last request went out an hour from now, by the clock as it is
+    s._last_request_time = sm.arrow.now().shift(hours=1)
+    asyncio.run(s.async_do_sleep()) if is_async else s.do_sleep()
+    assert waits == [0.5]

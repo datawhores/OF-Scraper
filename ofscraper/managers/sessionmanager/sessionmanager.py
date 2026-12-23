@@ -327,7 +327,8 @@ class SessionSleep:
                 time_since_last = (
                     arrow.now() - self._last_request_time
                 ).total_seconds()
-                wait_time = self._min_sleep - time_since_last
+                # below 0 when the clock was set back: never wait more than the gap
+                wait_time = self._min_sleep - max(0, time_since_last)
 
                 if wait_time > 0:
                     logging.getLogger("shared").debug(
@@ -359,7 +360,8 @@ class SessionSleep:
                 time_since_last = (
                     arrow.now() - self._last_request_time
                 ).total_seconds()
-                wait_time = self._min_sleep - time_since_last
+                # below 0 when the clock was set back: never wait more than the gap
+                wait_time = self._min_sleep - max(0, time_since_last)
                 if wait_time > 0:
                     logging.getLogger("shared").debug(
                         f"SessionSleep: Pacing [{wait_time:.2f}s] due to {self.error_name} limit"
