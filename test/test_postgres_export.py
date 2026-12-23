@@ -731,7 +731,7 @@ def test_a_file_has_its_name_only_once_it_is_whole(tmp_path):
     code, said = run(out, database, apply=True)
 
     assert code == 0, said
-    assert len(seen) == 20  # ten tables, two creators
+    assert len(seen) == 24  # twelve tables, two creators
     for there in seen:
         # being made under another name, beside its place
         assert DATABASE not in there
