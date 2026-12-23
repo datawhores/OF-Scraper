@@ -100,8 +100,8 @@ async def handle_one(data, task1, total, on_result=None):
             media_type = "stopped"
             num_bytes_downloaded = 0
     except Exception as e:
-        common_globals.log.info(
-            f"{get_medialog(ele)} Download Failed because\n{e}"
+        common_globals.log.warning(
+            f"{get_medialog(ele)} download failed: {e}"
         )
         common_globals.log.traceback_(traceback.format_exc())
         media_type = "skipped"
@@ -175,8 +175,8 @@ async def handle_one(data, task1, total, on_result=None):
         if not stop.requested.is_set():
             await asyncio.sleep(1)
     except Exception as e:
-        common_globals.log.info(
-            f"{get_medialog(ele)} Download Failed because\n{e}"
+        common_globals.log.warning(
+            f"{get_medialog(ele)} download failed: {e}"
         )
         common_globals.log.traceback_(traceback.format_exc())
     return True
