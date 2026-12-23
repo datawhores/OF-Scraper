@@ -29,7 +29,7 @@ The tables and columns below are what a new `user_data.db` has after `ofscraper.
 |---|---|
 | [`labels`](#labels) | Links the creator's post labels (collections) to posts.<br>**Unique:** (`post_id`, `label_id`, `model_id`) |
 | [`livestream_goals`](#livestream_goals) | The tip goal of an OnlyFans livestream recorded with `--live-chat`: one row each time the goal or its progress changed.<br>**Unique:** (`stream_id`, `created_at`, `model_id`) |
-| [`livestream_tips`](#livestream_tips) | One row per tip heard while an OnlyFans livestream was recorded with `--live-chat`.<br>**Unique:** (`stream_id`, `tip_id`, `model_id`) |
+| [`livestream_tips`](#livestream_tips) | What was tipped while an OnlyFans livestream was recorded with `--live-chat`.<br>**Unique:** (`stream_id`, `tip_id`, `model_id`) |
 | [`livestream_viewers`](#livestream_viewers) | The number of viewers in each minute of an OnlyFans livestream recorded with `--live-chat`.<br>**Unique:** (`stream_id`, `created_at`, `model_id`) |
 | [`livestreams`](#livestreams) | One row per OnlyFans livestream recorded with `--live` or `--live-watch`.<br>**Unique:** (`stream_id`, `model_id`) |
 | [`medias`](#medias) | One row per media item (image, video, audio) seen in a post, message, story or other area.<br>**Unique:** (`media_id`, `model_id`, `post_id`) |
@@ -92,7 +92,7 @@ The tip goal of an OnlyFans livestream recorded with `--live-chat`: one row each
 
 **Written by:** The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).
 
-- **When it's read:** when recording begins, when OnlyFans says the stream changed, every 5 minutes, and after a tip at most once a minute. A stream without a goal has no rows.
+- **When it's read:** when recording begins and every 30 seconds. A stream without a goal has no rows.
 - **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.
 - **Deletes:** the app never deletes rows.
 - **Unique key:** `UNIQUE (stream_id, created_at, model_id)`.
@@ -101,7 +101,7 @@ The tip goal of an OnlyFans livestream recorded with `--live-chat`: one row each
 
 ## `livestream_tips`
 
-One row per tip heard while an OnlyFans livestream was recorded with `--live-chat`.
+What was tipped while an OnlyFans livestream was recorded with `--live-chat`.
 
 **Unique:** (`stream_id`, `tip_id`, `model_id`)
 
@@ -109,9 +109,9 @@ One row per tip heard while an OnlyFans livestream was recorded with `--live-cha
 |---|---|
 | `id` | **Type:** `INTEGER` (PK, not null). Row id (`INTEGER PRIMARY KEY`), internal only. |
 | `stream_id` | **Type:** `INTEGER` (not null). The stream, as in `livestreams`. |
-| `tip_id` | **Type:** `VARCHAR` (not null). OnlyFans' id of the tip. |
-| `amount` | **Type:** `REAL`. The tip in US dollars. |
-| `created_at` | **Type:** `TIMESTAMP`. When the tip arrived. |
+| `tip_id` | **Type:** `VARCHAR` (not null). `total:` and the stream's total after it, or OnlyFans' id of a tip its socket told about. |
+| `amount` | **Type:** `REAL`. The amount in US dollars. |
+| `created_at` | **Type:** `TIMESTAMP`. When it was seen. |
 | `model_id` | **Type:** `INTEGER`. The creator account id the row belongs to. |
 
 <details>
@@ -119,8 +119,8 @@ One row per tip heard while an OnlyFans livestream was recorded with `--live-cha
 
 **Written by:** The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).
 
-- **What's in it:** the amount and time only. Who tipped and their message are never saved here; they're in the subtitle file beside the recording, which is deleted after 7 days.
-- **Not everything:** tips sent before recording began or while the connection was down are missing, so a total is a minimum. It's also what was paid, before OnlyFans' share.
+- **What's in it:** amounts and times only. The stream's total is read every 30 seconds, and a row is what it grew by, so tips close together share one. Who tipped isn't known.
+- **Not everything:** tips sent before recording began are missing, so a total is a minimum. It's also what was paid, before OnlyFans' share.
 - **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.
 - **Deletes:** the app never deletes rows.
 - **Unique key:** `UNIQUE (stream_id, tip_id, model_id)`.
@@ -146,7 +146,7 @@ The number of viewers in each minute of an OnlyFans livestream recorded with `--
 
 **Written by:** The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).
 
-- **Missing minutes:** OnlyFans gives the number when someone comes or goes, so a minute without either has no row.
+- **Missing minutes:** the list of viewers is counted once a minute, and less often when it's longer than 100. At most 1,000 are counted.
 - **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.
 - **Deletes:** the app never deletes rows.
 - **Unique key:** `UNIQUE (stream_id, created_at, model_id)`.

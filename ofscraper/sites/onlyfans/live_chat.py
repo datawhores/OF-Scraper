@@ -1,13 +1,15 @@
 """An OnlyFans livestream's chat, kept beside its recording (``--live-chat``).
 
-OnlyFans' own socket (see ``site_socket``) sends a stream's comments, tips and viewer count to someone who has joined
-it. The comments and tips are written to a subtitle file with the recording's name, so any player shows them at their
-place in the video. Such a file names other people, so it's deleted after ``KEPT_DAYS`` days. The creator's database
-keeps no names or comments, only each tip's amount and time, the creator's tip goal and its progress, and the number of
-viewers each minute.
+While a stream is recorded, its comments, the total of its tips, its tip goal and its viewers are read from OnlyFans every
+``LOOK_EVERY`` seconds, as its site reads them for a page that shows them. Nothing is posted, and nothing says that this
+account is watching: the connection the site opens beside the video would, and puts the account on the stream's list of
+viewers, which the creator sees. So who gave which tip isn't known. Should OnlyFans' own socket (see ``site_socket``) send
+the stream's events all the same, they're kept too, each once.
 
-Nothing is posted. But OnlyFans sends the events only to someone who has joined, which puts the account on the stream's
-list of viewers (seen on a real stream). Without ``--live-chat`` the channel that does that isn't opened.
+The comments and tips are written to a subtitle file with the recording's name, so any player shows them at their place in
+the video. Such a file names other people, so it's deleted after ``KEPT_DAYS`` days. The creator's database keeps no names
+or comments, only the tips' amounts and times, the creator's tip goal and its progress, and the number of viewers each
+minute.
 """
 
 import asyncio
@@ -20,19 +22,23 @@ import logging
 import pathlib
 import re
 import time
-import uuid
 
 import ofscraper.utils.events as events
+import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 
 log = logging.getLogger("shared")
 
-EVENTS = ("stream_comment", "stream_tips", "stream_look", "stream_unlook", "stream_update")
 KEPT_DAYS = 7
 FILES = "live_chat_files.json"
 SHOWN_SECONDS = 10  # how long a line stays on screen
 SHOWN_LINES = 4
-PING_EVERY = 10
+LOOK_EVERY = 30
+VIEWERS_EVERY = 60  # for each page of them
+LONGEST_WAIT = 300  # between two looks while OnlyFans doesn't answer
+PAGE = 100
+MOST_PAGES = 10
+LAST_LOOK_SECONDS = 10
 _MARKUP = re.compile(r"</?[a-zA-Z][^>]*>")
 
 
@@ -46,7 +52,7 @@ class Line:
     @property
     def said(self) -> str:
         """What it says after the name."""
-        tip = f"tipped ${self.amount:,.2f}".removesuffix(".00") if self.amount is not None else ""
+        tip = f"tipped {_money(self.amount)}" if self.amount is not None else ""
         return " ".join(part for part in (tip, self.text) if part)
 
 
@@ -57,6 +63,10 @@ def _plain(text) -> str:
 def _name(user) -> str:
     user = user if isinstance(user, dict) else {}
     return _plain(user.get("name")) or str(user.get("username") or "")
+
+
+def _money(amount: float) -> str:
+    return f"${amount:,.2f}".removesuffix(".00")
 
 
 def _dollars(event: dict) -> float | None:
@@ -82,8 +92,11 @@ class StreamChat:
         self.tips = {}  # every tip: (when, amount)
         self.viewers = {}  # the most in each minute since 1970
         self.goals = []  # (when, text, goal, progress), each time one of them changed; a goal of 0 is none
-        self.goal_moved = asyncio.Event()  # a tip came while there's a goal
         self._listed = False
+        self._tipped = None  # the stream's total at the last look
+        self._heard = 0.0  # of the tips the socket told about, what that total didn't have yet
+        self._source = None
+        self._read = None  # the ids of the comments that were read; None before the first look
 
     def handlers(self) -> dict:
         return {"stream_comment": self._comment, "stream_tips": self._tip,
@@ -98,16 +111,21 @@ class StreamChat:
         text = _plain(event.get("comment")) or ("GIF" if event.get("giphy_id") else "")
         name = _name(event.get("user"))
         if text and name:
-            self._say(("comment", event.get("comment_id")), Line(self._clock(), name, text))
+            now, said = self._clock(), event.get("timestamp")
+            # one that was read says when it was posted
+            at = min(float(said), now) if isinstance(said, (int, float)) and said > 0 else now
+            self._say(("comment", str(event.get("comment_id"))), Line(at, name, text))
 
     def _tip(self, event):
         amount = _dollars(event) if self._mine(event) else None
         if amount is None:
             return
         now = self._clock()
-        self.tips.setdefault(str(event.get("id") or now), (now, amount))
-        if self.goals and self.goals[-1][2]:
-            self.goal_moved.set()
+        number = str(event.get("id") or now)
+        if number in self.tips:
+            return
+        self.tips[number] = (now, amount)
+        self._heard += amount
         if not event.get("isPrivate"):
             line = Line(now, _name(event.get("from_user")) or "Someone", _plain(event.get("message")), amount)
             self._say(("tip", event.get("id")), line)
@@ -121,12 +139,13 @@ class StreamChat:
                          total_received=len(self.lines))
 
     def _watching(self, event):
-        if not self._mine(event) or not isinstance(event.get("total"), int):
-            return
+        if self._mine(event) and isinstance(event.get("total"), int):
+            self._count(event["total"], [event.get("user")])
+
+    def _count(self, total: int, users: list):
         minute = int(self._clock() // 60)
-        self.viewers[minute] = max(event["total"], self.viewers.get(minute, 0))
-        user = event.get("user")
-        if self._own_id and not self._listed and isinstance(user, dict) and str(user.get("id")) == self._own_id:
+        self.viewers[minute] = max(total, self.viewers.get(minute, 0))
+        if self._own_id and not self._listed and any(isinstance(u, dict) and str(u.get("id")) == self._own_id for u in users):
             self._listed = True
             log.info(f"{self.username}: OnlyFans lists this account among the stream's viewers")
 
@@ -137,12 +156,94 @@ class StreamChat:
             self.details(stream)
 
     def details(self, stream: dict):
-        """The stream's details as OnlyFans gives them; its tip goal is kept."""
+        """The stream's details as OnlyFans gives them; its tip goal and what was tipped since the last ones are kept."""
+        if "tipsSumm" in stream:
+            self._total(_amount(stream["tipsSumm"]) or 0.0)
         if "tipsGoalSum" not in stream:
             return
         goal = (_plain(stream.get("tipsGoal")), _amount(stream["tipsGoalSum"]) or 0, _amount(stream.get("tipsGoalProgress")) or 0)
         if goal != (self.goals[-1][1:] if self.goals else ("", 0, 0)) and (goal[1] or self.goals):
             self.goals.append((self._clock(), *goal))
+
+    def _total(self, total: float):
+        """What came in since the last look, without the tips the socket told about. What was there at the first look came
+        before the recording."""
+        if self._tipped is None:
+            self._tipped = total
+            return
+        more = round(total - self._tipped - self._heard, 2)
+        # a tip OnlyFans hasn't added to its total yet is left for the next look
+        self._heard = max(0.0, -more)
+        self._tipped = total
+        if more > 0:
+            now, key = self._clock(), f"total:{total:.2f}"
+            self.tips[key] = (now, more)
+            self._say(("tip", key), Line(now, "Tips", f"+{_money(more)}, {_money(total)} in all"))
+
+    async def follow(self, c, stream_id):
+        """Read the stream's comments and viewers until cancelled. ``c`` is a session; the stream's details come through
+        ``details``."""
+        self._source = (c, stream_id)
+        wait, viewers_due = LOOK_EVERY, 0.0
+        while True:
+            answered = await self._read_comments()
+            if answered and time.monotonic() >= viewers_due:
+                viewers_due = time.monotonic() + VIEWERS_EVERY * await self._read_viewers()
+            wait = LOOK_EVERY if answered else min(wait * 2, LONGEST_WAIT)
+            await asyncio.sleep(wait)
+
+    async def last_look(self):
+        """Read once more what was said just before the recording stopped."""
+        if self._source:
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._read_comments(), LAST_LOOK_SECONDS)
+
+    async def _page(self, url: str, offset: int) -> tuple:
+        """One page's entries and whether there are more; None for the entries when OnlyFans doesn't answer."""
+        c, stream_id = self._source
+        try:
+            async with c.requests_async(url=of_env.getattr(url).format(stream_id, PAGE, offset)) as r:
+                data = await r.json_() if 200 <= r.status < 300 else None
+        except Exception as e:
+            # as when the stream is over
+            log.debug(f"{self.username}: couldn't read the stream's chat: {type(e).__name__}")
+            data = None
+        rows = data.get("list") if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            return None, False
+        return [row for row in rows if isinstance(row, dict)], bool(data.get("hasMore"))
+
+    async def _read_comments(self) -> bool:
+        """Keep the comments that weren't there at the last look. Whether OnlyFans answered."""
+        first, found, offset = self._read is None, [], 0
+        for _ in range(MOST_PAGES):
+            rows, more = await self._page("STREAM_COMMENTS_URL", offset)
+            if rows is None:
+                break
+            new = [row for row in rows if row.get("comment_id") not in (self._read or ())]
+            found += new
+            offset += len(rows)
+            # the newest come first; the ones before the recording aren't needed
+            if first or not more or len(new) < len(rows) or not rows:
+                break
+        if found or rows is not None:
+            self._read = (self._read or set()) | {row.get("comment_id") for row in found}
+        for row in reversed(found):
+            self._comment(row)
+        return rows is not None
+
+    async def _read_viewers(self) -> int:
+        """Count who's watching. How many pages that took: a long list is read less often."""
+        users, pages, more = [], 0, True
+        while more and pages < MOST_PAGES:
+            rows, more = await self._page("STREAM_VIEWERS_URL", len(users))
+            if rows is None:
+                return pages + 1
+            pages += 1
+            users += rows
+            more = more and bool(rows)
+        self._count(len({str(user.get("id")) for user in users}), users)
+        return pages
 
     def save(self, starts: dict, paths: list):
         """Write the chat beside each recorded file, which started at ``starts[file]``. Never raises."""
@@ -169,7 +270,7 @@ class StreamChat:
         said = [f"{len(self.lines) - sum(1 for kind, _ in self.lines if kind == 'tip')} comments"]
         if self.tips:
             amounts = [amount for _, amount in self.tips.values()]
-            said.append(f"{len(amounts)} tips of at least ${sum(amounts):,.2f}, the biggest ${max(amounts):,.2f}")
+            said.append(f"at least {_money(sum(amounts))} in tips, the most at once {_money(max(amounts))}")
         if self.viewers:
             said.append(f"up to {max(self.viewers.values())} watching")
         goal = next((goal for goal in reversed(self.goals) if goal[2]), None)
@@ -255,49 +356,3 @@ def delete_old():
         log.debug("deleted the chat of an old livestream recording")
     if due:
         _keep(kept)
-
-
-# ------------------------------------------------------------------ the stream's control channel
-
-
-async def stay_joined(http, control: dict, user_agent: str, proxy=None):
-    """Keep the control channel open that the site opens beside the video, until cancelled. OnlyFans sends a stream's
-    events to an account that's in the stream, which this tells it. The recording goes on without it."""
-    try:
-        async with http.ws_connect(control["endpoint"], headers={"User-Agent": user_agent, "Origin": "https://onlyfans.com"},
-                                   proxy=proxy or None) as ws:
-            await ws.send_json({"token": control["token"], "sbp_session": control["sbp_session"],
-                                "request_id": str(uuid.uuid4()), "msg_type": "session.connect"})
-            pings = asyncio.create_task(_ping(ws))
-            try:
-                async for message in ws:
-                    with contextlib.suppress(ValueError, AttributeError):
-                        if json.loads(message.data).get("msg_type") == "ping":
-                            await ws.send_json({"msg_type": "pong"})
-            finally:
-                pings.cancel()
-                await asyncio.gather(pings, return_exceptions=True)
-                with contextlib.suppress(Exception):
-                    await ws.send_json({"msg_type": "session.destroy"})
-    except Exception as e:
-        # the kind only: an error's text can hold the address
-        log.debug(f"the stream's control channel failed: {type(e).__name__}")
-
-
-@contextlib.asynccontextmanager
-async def staying_joined(http, control: dict, user_agent: str, proxy=None):
-    """``stay_joined`` beside the block."""
-    task = asyncio.create_task(stay_joined(http, control, user_agent, proxy))
-    try:
-        yield
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-
-
-async def _ping(ws):
-    number = 0
-    while True:
-        await asyncio.sleep(PING_EVERY)
-        number += 1
-        await ws.send_json({"msg_type": "ping", "mover": "front", "number": number})

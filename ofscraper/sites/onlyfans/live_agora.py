@@ -26,7 +26,6 @@ cookies or headers are sent there.
 """
 
 import asyncio
-import contextlib
 import dataclasses
 import fractions
 import json
@@ -37,11 +36,10 @@ import secrets
 import statistics
 import time
 import uuid
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import ofscraper.utils.events as events
 import ofscraper.utils.of_env.of_env as of_env
-from ofscraper.sites.onlyfans import live_chat
 
 log = logging.getLogger("shared")
 
@@ -108,7 +106,6 @@ class Credentials:
     channel: str
     token: str
     uid: int
-    control: dict | None = None  # the stream's control channel (live_chat.stay_joined)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -152,17 +149,7 @@ def credentials(payload) -> Credentials | None:
         uid = int(cred.get("user_id") or 0)
     except (TypeError, ValueError):
         uid = 0
-    return Credentials(str(app_id), str(channel), str(token), uid, control_pass(message))
-
-
-def control_pass(message) -> dict | None:
-    """The address and login of the stream's control channel ("sbp"), if the address is OnlyFans'."""
-    sbp = _get(message, "sbp")
-    sbp = sbp if isinstance(sbp, dict) else {}
-    found = {key: str(sbp.get(key) or "") for key in ("endpoint", "token", "sbp_session")}
-    host = urlsplit(found["endpoint"])
-    ours = host.scheme == "wss" and (host.hostname or "").endswith(".onlyfans.com")
-    return found if ours and all(found.values()) else None
+    return Credentials(str(app_id), str(channel), str(token), uid)
 
 
 def join_url(user_id) -> str:
@@ -1089,9 +1076,8 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
     ``same_stream`` is asked before rejoining: the recording ends when it says
     the creator's stream is another one by now.
 
-    With ``chat`` (a ``live_chat.StreamChat``), OnlyFans is told that the stream
-    was joined, so it sends the stream's events, and what was said is written
-    beside each saved file."""
+    With ``chat`` (a ``live_chat.StreamChat``), what was said is written beside
+    each saved file."""
     import aiohttp
 
     def opened(path, part):
@@ -1137,11 +1123,7 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                         continue
                     if writer.started and same_stream and not await same_stream():
                         break
-                    joined = contextlib.nullcontext()
-                    if chat and cred.control:
-                        joined = live_chat.staying_joined(http, cred.control, user_agent, proxy)
-                    async with joined:
-                        got = await run_session(http, cred, writer, user_agent, stop, proxy)
+                    got = await run_session(http, cred, writer, user_agent, stop, proxy)
                 except NotJoined:
                     if writer.started:
                         break
@@ -1186,5 +1168,6 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
     for path in writer.paths:
         log.info(f"{username}: livestream saved to {path.name}")
     if chat:
+        await chat.last_look()
         chat.save(writer.starts, writer.paths)
     return writer.paths

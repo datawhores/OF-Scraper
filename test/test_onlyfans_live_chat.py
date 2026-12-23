@@ -6,9 +6,7 @@ import json
 import time
 from types import SimpleNamespace
 
-import aiohttp
 import pytest
-from aiohttp import web
 
 import ofscraper.main.open.load  # noqa: F401
 import ofscraper.utils.paths.common as common_paths
@@ -54,7 +52,7 @@ def test_comments_and_tips_are_kept_once_and_private_ones_arent():
     # of the private tip, the amount alone
     tips = room.records()[0]
     assert [(number, amount) for number, amount, _ in tips] == [("1", 1234.5), ("2", 5)]
-    assert room.summary() == "2 comments, 2 tips of at least $1,239.50, the biggest $1,234.50"
+    assert room.summary() == "2 comments, at least $1,239.50 in tips, the most at once $1,234.50"
 
 
 def test_the_most_viewers_of_each_minute_are_kept(caplog):
@@ -142,52 +140,108 @@ def test_a_quiet_stream_leaves_no_file(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_the_control_channel_is_only_onlyfans():
-    def found(**sbp):
-        return live_agora.credentials({"message": {"success": True, "sbp": sbp, "agora_cred": {
-            "app_id": "a", "channel": "c", "token": "t", "user_id": 1}}}).control
+class OnlyFans:
+    """A live stream's comments and viewers, a page at a time, newest first."""
 
-    ours = {"endpoint": "wss://ws2-sbp.onlyfans.com/ws/", "token": "k", "sbp_session": "s"}
-    assert found(**ours) == ours
-    assert found() is None and found(**{**ours, "token": ""}) is None
-    for elsewhere in ("ws://ws2-sbp.onlyfans.com/", "wss://onlyfans.com.example.net/"):
-        assert found(**{**ours, "endpoint": elsewhere}) is None
+    def __init__(self):
+        self.comments, self.viewers, self.asked, self.status = [], [], [], 200
+
+    @contextlib.asynccontextmanager
+    async def requests_async(self, url=None, **_):
+        path, _, query = url.partition("?")
+        ask = dict(part.split("=") for part in query.split("&"))
+        kind = path.rsplit("/", 1)[1]
+        assert path.endswith(f"/streams/11/{kind}")
+        self.asked.append((kind, int(ask["offset"])))
+        rows = self.comments[::-1] if kind == "comments" else self.viewers
+        start, size = int(ask["offset"]), int(ask["limit"])
+
+        async def reply():
+            return {"list": rows[start:start + size], "hasMore": len(rows) > start + size}
+
+        yield SimpleNamespace(status=self.status, json_=reply)
 
 
-def test_joining_only_says_what_the_site_says(monkeypatch):
-    monkeypatch.setattr(live_chat, "PING_EVERY", 0.01)
-    heard = []
-
-    async def handler(request):
-        ws = web.WebSocketResponse()
-        await ws.prepare(request)
-        await ws.send_json({"msg_type": "ping"})
-        async for message in ws:
-            heard.append(json.loads(message.data))
-        return ws
-
+def look(room, site, times=1):
     async def run():
-        app = web.Application()
-        app.router.add_get("/", handler)
-        runner = web.AppRunner(app)
-        await runner.setup()
-        site = web.TCPSite(runner, "127.0.0.1", 0)
-        await site.start()
-        port = site._server.sockets[0].getsockname()[1]
-        control = {"endpoint": f"http://127.0.0.1:{port}/", "token": "k", "sbp_session": "s"}
-        async with aiohttp.ClientSession() as http:
-            async with live_chat.staying_joined(http, control, "ua"):
-                await asyncio.sleep(0.2)
-            await asyncio.sleep(0.05)
-            # one that can't be reached doesn't matter to the recording
-            async with live_chat.staying_joined(http, {**control, "endpoint": "http://127.0.0.1:1/"}, "ua"):
-                await asyncio.sleep(0.05)
-        await runner.cleanup()
+        room._source = (site, 11)
+        for _ in range(times):
+            await room._read_comments()
+            await room._read_viewers()
 
     asyncio.run(run())
-    kinds = [message["msg_type"] for message in heard]
-    assert heard[0]["token"] == "k" and kinds[0] == "session.connect" and kinds[-1] == "session.destroy"
-    assert set(kinds) == {"session.connect", "pong", "ping", "session.destroy"}
+
+
+def test_the_comments_are_read_with_their_own_times_and_kept_once(monkeypatch):
+    monkeypatch.setattr(live_chat, "PAGE", 2)
+    site, room = OnlyFans(), chat()
+    site.comments = [comment(n, f"before {n}", timestamp=NOW - 100 + n) for n in range(5)]
+    look(room, site)
+    # the older pages are from before the recording
+    assert [line.text for line in room.lines.values()] == ["before 3", "before 4"]
+    site.comments += [comment(n, f"new {n}", timestamp=NOW - 10 + n) for n in range(5, 9)]
+    hear(room, stream_comment=comment(8, "new 8"))
+    look(room, site, 2)
+    assert sorted(line.text for line in room.lines.values()) == ["before 3", "before 4", "new 5", "new 6", "new 7", "new 8"]
+    assert room.lines["comment", "5"].at == NOW - 5
+    assert room.lines["comment", "8"].at == NOW  # when the socket told about it
+
+
+def test_the_viewers_are_counted_over_all_pages(monkeypatch, caplog):
+    monkeypatch.setattr(live_chat, "PAGE", 2)
+    site, room = OnlyFans(), chat()
+    site.viewers = [{"id": n} for n in range(5)]
+    look(room, site)
+    assert [most for _, most in room.records()[1]] == [5]
+    with caplog.at_level("INFO", logger="shared"):
+        site.viewers.append({"id": 42})
+        look(room, site)
+    assert "lists this account" in caplog.text
+
+
+def test_what_was_tipped_since_the_last_look_is_kept_and_only_once():
+    room = chat()
+    for total in (100, 100, 105, 105):  # what's there at first came before the recording
+        room.details({"tipsSumm": total})
+    assert [(key, amount) for key, amount, _ in room.records()[0]] == [("total:105.00", 5)]
+    assert [f"{line.name} {line.said}" for line in room.lines.values()] == ["Tips +$5, $105 in all"]
+    # the socket told about one, before and after OnlyFans added it to the total
+    hear(room, stream_tips=tip(1, "$20.00"))
+    room.details({"tipsSumm": 105})
+    room.details({"tipsSumm": 125})
+    assert [amount for _, amount, _ in room.records()[0]] == [5, 20]
+    room.details({"tipsSumm": 135.5})
+    assert [amount for _, amount, _ in room.records()[0]] == [5, 20, 10.5]
+    assert room.summary() == "0 comments, at least $35.50 in tips, the most at once $20"
+
+
+def test_a_stream_that_doesnt_answer_is_asked_less_and_less(monkeypatch):
+    site, room, waits = OnlyFans(), chat(), []
+    site.status = 403
+    real = asyncio.sleep
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == 6:
+            site.status = 200
+        if len(waits) == 7:
+            raise asyncio.CancelledError
+        await real(0)
+
+    async def run():
+        with contextlib.suppress(asyncio.CancelledError):
+            await room.follow(site, 11)
+
+    monkeypatch.setattr(live_chat.asyncio, "sleep", sleep)
+    asyncio.run(run())
+    assert waits == [60, 120, 240, 300, 300, 300, 30]
+    assert [kind for kind, _ in site.asked] == ["comments"] * 7 + ["viewers"]
+
+
+def test_joining_never_opens_the_channel_that_lists_a_viewer():
+    message = {"message": {"success": True, "agora_cred": {"app_id": "a", "channel": "c", "token": "t", "user_id": 1},
+               "sbp": {"endpoint": "wss://ws2-sbp.onlyfans.com/ws/", "token": "k", "sbp_session": "s"}}}
+    assert "sbp" not in repr(live_agora.credentials(message))
 
 
 def test_each_file_knows_when_it_started(tmp_path):

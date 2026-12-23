@@ -28,7 +28,6 @@ The watcher, the Ctrl+C handling and the options are shared with Fansly
 """
 
 import asyncio
-import contextlib
 import contextvars
 import datetime
 import logging
@@ -158,8 +157,6 @@ async def _price_to_join(c, username) -> str | None:
 
 # how often the view count is read while a stream is recorded: OnlyFans gives none once it's over
 _LOOK_EVERY = 300
-# after a tip, how long OnlyFans gets to count it towards the goal, and the least time between two such looks
-_COUNTED_AFTER, _LOOK_AGAIN = 5, 55
 
 
 class _Recorded:
@@ -193,18 +190,17 @@ class _Recorded:
         return now
 
     async def _keep_looking(self):
-        moved = self._chat.goal_moved if self._chat else asyncio.Event()
-        while True:
-            # OnlyFans doesn't promise word of the goal with each tip, so a tip brings the next look forward
-            with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(moved.wait(), _LOOK_EVERY)
-            tipped = moved.is_set()
-            if tipped:
-                await asyncio.sleep(_COUNTED_AFTER)
-            moved.clear()
-            await self._look()
-            if tipped:
-                await asyncio.sleep(_LOOK_AGAIN)
+        following = None
+        try:
+            stream_id = (await self.details()).get("id")
+            if self._chat and stream_id:
+                following = asyncio.create_task(self._chat.follow(self._session, stream_id))
+            while True:
+                await asyncio.sleep(live_chat.LOOK_EVERY if self._chat else _LOOK_EVERY)
+                await self._look()
+        finally:
+            if following:
+                following.cancel()
 
     def over(self):
         """Nothing is recorded any more."""
@@ -902,13 +898,12 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     watched.clear()
                     watched.update({t["accountId"]: t["username"] for t in targets if t.get("accountId") is not None})
 
-            if watch or opts["chat"]:
+            if watch:
                 import ofscraper.utils.auth.file as auth_file
 
                 tasks.append(asyncio.create_task(
                     site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
                 ))
-            if watch:
                 handlers[live_start.EVENT] = [starts.on_start]
                 if opts["mark_read"]:
                     messages = asyncio.Queue()

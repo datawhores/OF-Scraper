@@ -314,6 +314,20 @@ def load_api_endpoints_config():
         "https://onlyfans.com/api2/v2/users/{}/streams/active?view=full_with_check",
     )
 
+    # STREAM_COMMENTS_URL: Endpoint template for a page of an OnlyFans livestream's comments, newest first, read by `--live-chat`. Takes the stream's id, the page size and the offset.
+    # Default: https://onlyfans.com/api2/v2/streams/{}/comments?limit={}&offset={}&order=desc
+    config["STREAM_COMMENTS_URL"] = os.getenv(
+        "OFSC_STREAM_COMMENTS_URL",
+        "https://onlyfans.com/api2/v2/streams/{}/comments?limit={}&offset={}&order=desc",
+    )
+
+    # STREAM_VIEWERS_URL: Endpoint template for a page of an OnlyFans livestream's viewers, counted by `--live-chat`. Takes the stream's id, the page size and the offset.
+    # Default: https://onlyfans.com/api2/v2/streams/{}/viewers?limit={}&offset={}
+    config["STREAM_VIEWERS_URL"] = os.getenv(
+        "OFSC_STREAM_VIEWERS_URL",
+        "https://onlyfans.com/api2/v2/streams/{}/viewers?limit={}&offset={}",
+    )
+
     # STREAM_JOIN_URL: Endpoint template that gives the viewer credentials for joining a creator's OnlyFans livestream directly.
     # Default: https://onlyfans.com/api2/v2/users/{}/streams/active/url?extension=%7B%22streamtype%22:%22agora_direct%22,%22sbp%22:true,%22preferred_servers%22:%5B%5D%7D
     config["STREAM_JOIN_URL"] = os.getenv(

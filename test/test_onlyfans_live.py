@@ -290,25 +290,23 @@ def test_live_chat_saves_the_tips_goal_and_viewers_of_a_recording(monkeypatch, o
     import ofscraper.db.operations_.livestream_chat as livestream_chat
 
     onlyfans_settings(live=True, live_chat=chosen)
-    listening = []
-
-    async def listen(c, handlers, *a):
-        listening.append(handlers)
-        await asyncio.Event().wait()
+    monkeypatch.setattr(live.live_chat, "LOOK_EVERY", 0.01)
+    monkeypatch.setattr(live.site_socket, "listen", None)  # --live opens no socket, for the chat either
+    stream = {**STREAM, "tipsGoal": "New camera", "tipsGoalSum": 500, "tipsGoalProgress": 310.5, "tipsSumm": 100}
 
     async def capture(c, out, chat, **kwargs):
         assert bool(chat) is chosen
-        await asyncio.sleep(0)
-        for handlers in listening:
-            live.site_socket.dispatch(json.dumps({"stream_tips": {
-                "id": 5, "amount_human": "$20.00", "stream_user_id": 1, "from_user": {"name": "Bob"}, "message": "hi"}}), handlers)
-            live.site_socket.dispatch(json.dumps({"stream_look": {"total": 30, "stream_user_id": 1}}), handlers)
+        await asyncio.sleep(0.05)
+        stream["tipsSumm"] = 120
+        async with asyncio.timeout(10):
+            while chat and not (chat.tips and chat.viewers and chat.lines):
+                await asyncio.sleep(0.01)
         return [out]
 
-    monkeypatch.setattr(live.site_socket, "listen", listen)
-    goal = {"tipsGoal": "New camera", "tipsGoalSum": 500, "tipsGoalProgress": 310.5}
-    monkeypatch.setattr(live, "active_stream", lambda c, username: asyncio.sleep(0, {**STREAM, **goal}))
-    install_session(monkeypatch, Client(Response(404)))
+    monkeypatch.setattr(live, "active_stream", lambda c, username: asyncio.sleep(0, dict(stream)))
+    # both lists look alike here: one person who commented and is watching
+    seen = {"list": [{"id": 3, "comment_id": 1, "comment": "hi", "stream_user_id": 1, "user": {"name": "Bob"}}], "hasMore": False}
+    install_session(monkeypatch, Client(Response(200, seen)))
 
     async def online(c, checks=None):
         return [{"accountId": 1, "username": "creator_a"}]
@@ -322,33 +320,40 @@ def test_live_chat_saves_the_tips_goal_and_viewers_of_a_recording(monkeypatch, o
         [(11, "New camera", 500, 310.5)] if chosen else [])
     tips = asyncio.run(livestream_chat.get_livestream_tips(model_id=1, db_path=database))
     viewers = asyncio.run(livestream_chat.get_livestream_viewers(model_id=1, db_path=database))
-    assert [(t["stream_id"], t["tip_id"], t["amount"]) for t in tips] == ([(11, "5", 20)] if chosen else [])
-    assert [(v["stream_id"], v["viewers"]) for v in viewers] == ([(11, 30)] if chosen else [])
+    assert [(t["stream_id"], t["tip_id"], t["amount"]) for t in tips] == ([(11, "total:120.00", 20)] if chosen else [])
+    assert [(v["stream_id"], v["viewers"]) for v in viewers] == ([(11, 1)] if chosen else [])
     assert b"Bob" not in database.read_bytes()
 
 
-def test_a_tip_brings_the_next_look_at_the_goal_forward(monkeypatch):
-    monkeypatch.setattr(live, "_COUNTED_AFTER", 0)
-    asked = []
+def test_with_chat_the_stream_is_read_while_it_records_and_not_after(monkeypatch):
+    monkeypatch.setattr(live.live_chat, "LOOK_EVERY", 0)
+    asked, followed = [], []
 
     async def active(c, username):
         asked.append(1)
-        return {"id": 11, "tipsGoal": "", "tipsGoalSum": 500, "tipsGoalProgress": 20 * (len(asked) - 1)}
+        return {"id": 11, "tipsGoal": "", "tipsGoalSum": 500, "tipsGoalProgress": min(20 * (len(asked) - 1), 40)}
+
+    async def follow(self, c, stream_id):
+        followed.append(stream_id)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            followed.append("stopped")
 
     async def watch():
         chat = live.live_chat.StreamChat(1, "creator_a")
         recorded = live._Recorded(None, "creator_a", chat)
-        await recorded.details()
-        for number in (1, 2):  # the second is looked at a minute later
-            chat.handlers()["stream_tips"]({"id": number, "amount": 20, "stream_user_id": 1})
-            for _ in range(20):
+        async with asyncio.timeout(10):
+            while len(chat.goals) < 3:
                 await asyncio.sleep(0)
-            await asyncio.sleep(0.05)
         recorded.over()
+        await asyncio.sleep(0.01)
         return [goal[1:] for goal in chat.goals]
 
     monkeypatch.setattr(live, "active_stream", active)
-    assert asyncio.run(watch()) == [("", 500, 0), ("", 500, 20)]
+    monkeypatch.setattr(live.live_chat.StreamChat, "follow", follow)
+    assert asyncio.run(watch()) == [("", 500, 0), ("", 500, 20), ("", 500, 40)]
+    assert followed == [11, "stopped"]
 
 
 def test_a_stream_that_cant_be_joined_warns_once_and_is_tried_again(monkeypatch, onlyfans_settings, caplog):
