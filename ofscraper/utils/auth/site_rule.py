@@ -20,7 +20,6 @@ import secrets
 
 import httpx
 
-import ofscraper.managers.manager as manager
 import ofscraper.utils.paths.common as common_paths
 
 log = logging.getLogger("shared")
@@ -147,9 +146,9 @@ def read(page: str, get_text) -> dict:
 
 
 def _get_text(url):
-    with manager.Manager.session.get_session(retries=1) as c:
-        with c.requests(url) as r:
-            return r.text_()
+    # not the app's session: the first login comes before there is one, and it
+    # ends the run when OnlyFans is down
+    return httpx.get(url, timeout=10).raise_for_status().text
 
 
 def _file() -> pathlib.Path:

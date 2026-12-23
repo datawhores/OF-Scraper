@@ -8,6 +8,7 @@ import hashlib
 import httpx
 import pytest
 
+import ofscraper.managers.manager as manager
 from ofscraper.utils.auth import site_rule
 
 pytest.importorskip("quickjs")
@@ -90,6 +91,21 @@ def test_the_rule_of_a_login_is_kept_for_later(monkeypatch, tmp_path):
     site_rule.keep(PAGE)
     site_rule.keep("")
     assert site_rule.saved()["static_param"] == "SECRET"
+
+
+@pytest.mark.parametrize("status", [200, 403, 503])
+def test_a_first_login_goes_on_whatever_the_site_answers(monkeypatch, tmp_path, status):
+    """It comes before the app's session exists."""
+    monkeypatch.setattr(manager, "Manager", None)
+    monkeypatch.setattr(site_rule.common_paths, "get_config_home", lambda: tmp_path)
+
+    def get(url, **_):
+        text = SIGNER.replace("SUM", SUM) if status == 200 else "maintenance"
+        return httpx.Response(status, text=text, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(site_rule.httpx, "get", get)
+    site_rule.keep(PAGE)
+    assert (tmp_path / site_rule.FILE).exists() is (status == 200)
 
 
 def test_the_script_can_reach_nothing():
