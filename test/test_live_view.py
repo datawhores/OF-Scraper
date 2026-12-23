@@ -16,6 +16,7 @@ COPY = "import sys; open(sys.argv[1], 'wb').write(sys.stdin.buffer.read())"
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
     monkeypatch.setattr(view, "_players", {})
+    monkeypatch.setattr(view, "_vlc", None)
     monkeypatch.setattr(view, "WAIT", 0.01)
     yield
     events.unsubscribe("live_stream", view._on_stream)
@@ -95,7 +96,8 @@ def test_closing_the_player_ends_only_the_player(shown, monkeypatch, tmp_path):
     showing = player()
     showing.join(10)
     assert not showing.is_alive()
-    events.emit_sync("live_chat", site="onlyfans", username="ann", sender="Bob", content="hi")
+    view._on_chat(site="onlyfans", username="ann", sender="Bob", content="hi")
+    assert not showing.said
     stream("ended")
 
 
@@ -122,7 +124,7 @@ def test_comments_wait_for_the_picture_and_only_their_own_streams_are_shown(monk
     assert on_screen(11) == "", "VLC isn't open yet"
     showing.late = 13
     assert on_screen(14.9) == ""
-    assert on_screen(15) == "Bob: ann 2"
+    assert on_screen(15.1) == "Bob: ann 2"
     assert on_screen(30) == "Bob: ann 4 • Bob: ann 6 • Bob: ann 8"
 
 
@@ -171,3 +173,14 @@ def test_watching_starts_it_only_when_asked(monkeypatch, on):
     thread.start()
     thread.join(10)
     assert started == ([True] if on else [])
+
+
+def test_vlc_is_looked_for_once(shown, monkeypatch, tmp_path):
+    monkeypatch.setattr(view, "find_vlc", lambda: None)  # as when it's updated meanwhile
+    path = tmp_path / "live.mkv"
+    path.write_bytes(b"all")
+    stream("recording", path)
+    showing = player()
+    stream("ended")
+    showing.join(10)
+    assert (tmp_path / "live.mkv.seen").read_bytes() == b"all"

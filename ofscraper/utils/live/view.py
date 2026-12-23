@@ -35,6 +35,7 @@ USUAL_PLACES = (
 
 _players = {}  # (site, username): the player of the file being recorded
 _behind = 0
+_vlc = None
 
 
 def find_vlc() -> str | None:
@@ -43,13 +44,15 @@ def find_vlc() -> str | None:
 
 def start(chat=False):
     """Show every stream recorded from now on, with what's said when ``chat`` is on. Doing it again changes nothing."""
-    global _behind
-    if not find_vlc():
+    global _behind, _vlc
+    _vlc = find_vlc()
+    if not _vlc:
         log.warning("--live-view needs VLC, which wasn't found. Livestreams are recorded without showing them.")
         return
     _behind = BEHIND if chat else 0
     events.subscribe("live_stream", _on_stream)
-    events.subscribe("live_chat", _on_chat)
+    if chat:
+        events.subscribe("live_chat", _on_chat)
 
 
 def _on_stream(site=None, username=None, status=None, part_path=None, **_):
@@ -58,7 +61,7 @@ def _on_stream(site=None, username=None, status=None, part_path=None, **_):
     if status == "recording" and part_path and (player is None or player.path != part_path):
         if player:
             player.over.set()
-        _players[key] = Player(find_vlc(), part_path, username, _behind)
+        _players[key] = Player(_vlc, part_path, username, _behind)
         _players[key].start()
     elif status in ENDED and player:
         _players.pop(key).over.set()
@@ -97,6 +100,8 @@ class Player(threading.Thread):
         self.shown = []
 
     def say(self, sender, content, when):
+        if self.closed.is_set():
+            return
         self.said.append((when, f"{sender}: {content}"))
 
     def command(self, chat) -> list:
@@ -109,7 +114,8 @@ class Player(threading.Thread):
             with tempfile.TemporaryDirectory(prefix="ofscraper-", ignore_cleanup_errors=True) as folder:
                 chat = pathlib.Path(folder) / "chat.txt"
                 chat.write_text(overlay([]), encoding="utf-8")
-                threading.Thread(target=self._show_chat, args=(chat,), daemon=True).start()
+                if self.behind:
+                    threading.Thread(target=self._show_chat, args=(chat,), daemon=True).start()
                 self.over.wait(self.behind)
                 self._play(chat)
         except OSError as e:
