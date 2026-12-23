@@ -7,6 +7,10 @@ Then the creator gets a short scan in a process of its own, as a daemon gives ea
 the user's own options: it starts at the newest saved post, so it also finds what the socket didn't report. A scan of
 just the new post (``--post-id``) would make that post the newest saved one, and later scans would leave out anything
 missed before it. So ``--post-id`` is only used after that scan, for an older post that was opened up.
+
+When an account that sold its posts one by one starts charging for the subscription, all of them can open at once, and
+no event is known to say so. So at the start and every hour, each creator's newest posts are compared with what the
+database has as locked. A few that opened are downloaded by id; more lead to a scan of all the creator's posts.
 """
 
 import asyncio
@@ -21,6 +25,8 @@ import ofscraper.main.close.exit_status as exit_status
 import ofscraper.utils.live.turns as turns
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
+from ofscraper.db.operations_ import wrapper
+from ofscraper.db.operations_.media import get_model_media_status
 from ofscraper.sites.onlyfans import mark_read
 
 log = logging.getLogger("shared")
@@ -33,6 +39,9 @@ READY_WAITS = (15, 30, 60, 120, 300)  # until media that is still being prepared
 LOOKUP_WAITS = (5, 30)  # after a lookup that failed
 OLD_AFTER = 3600  # a post this old may be from before the last scan
 SEEN_MAX = 5000
+CHECK_EVERY = 3600
+SCAN_ALL_FROM = 3  # this many newest posts opened: the older ones may have too
+EVERY_AREA = ("archived", "pinned", "streams", TIMELINE)
 STOP_WAIT = 10
 
 # What the short scan decides itself, by the options' names. The user's other options are kept.
@@ -49,8 +58,8 @@ _CREATOR_GROUPS = {
 }
 
 
-def scan_command(name, areas, post_ids=(), raw_argv=None):
-    """The command line of one short scan."""
+def scan_command(name, areas, post_ids=(), everything=False, raw_argv=None):
+    """The command line of one short scan, or with ``everything`` of one from the first post on."""
     import ofscraper.commands.scraper.multi_profile as multi_profile
     from ofscraper.utils.args.parse.commands.main import program
 
@@ -64,6 +73,8 @@ def scan_command(name, areas, post_ids=(), raw_argv=None):
     command = [*prefix, "--usernames", name, "--action", "download", "--posts", ",".join(sorted(areas))]
     if post_ids:
         command += ["--post-id", ",".join(sorted(post_ids))]
+    if everything:
+        command += ["--after", "2000"]
     return command + multi_profile._strip_parent_flags(sys.argv[1:] if raw_argv is None else raw_argv, strip=own)
 
 
@@ -119,6 +130,7 @@ class Arrivals:
         self.creators = creators
         self.scan = scan
         self.jobs = {}  # name -> {area: ids of its older posts}
+        self.opened = set()  # creators whose posts all have to be scanned
         self.work = asyncio.Event()
         self.seen = {}  # (area, id) -> its openable media at the last scan
         self.tasks = {}
@@ -201,11 +213,48 @@ class Arrivals:
         self.jobs.setdefault(name, {}).setdefault(area, set()).update(older)
         self.work.set()
 
+    async def _newly_open(self, uid, name) -> set:
+        """The newest posts with media that can be opened now and was locked at the last scan."""
+        page = await self._read(of_env.getattr("NEWEST_POSTS_URL").format(uid)) or {}
+        posts = {str(p["id"]): _openable(p) for p in page.get("list") or [] if isinstance(p, dict) and p.get("id")}
+        if not any(posts.values()):
+            return set()
+        rows = await get_model_media_status(model_id=int(uid), username=name, read_only=True) or []
+        locked = {(str(row["post_id"]), str(row["media_id"])) for row in rows if not row["unlocked"]}
+        opened = set()
+        for ident, media in posts.items():
+            if any((ident, m) in locked for m in media) and self.seen.get((TIMELINE, ident)) != media:
+                self.seen[TIMELINE, ident] = media
+                opened.add(ident)
+        return opened
+
+    async def check_locked(self):
+        """See once whether locked posts of the creators opened."""
+        for uid, name in self.creators.items():
+            try:
+                opened = await self._newly_open(uid, name)
+            except (OSError, *wrapper.DB_ERRORS) as e:
+                log.debug(f"{name}: couldn't compare the newest posts with the database: {type(e).__name__}")
+                continue
+            if opened:
+                log.info(f"{name}: {len(opened)} of the newest posts opened up")
+                if len(opened) >= SCAN_ALL_FROM:
+                    self.opened.add(name)
+                self.add(name, TIMELINE, opened)
+
+    async def checks(self):
+        while True:
+            await self.check_locked()
+            await asyncio.sleep(CHECK_EVERY)
+
     async def _scan_creator(self, name, areas: dict):
         log.info(f"{name}: something new, downloading it")
         older = set().union(*areas.values())
         commands = [scan_command(name, areas)]
-        if older:
+        if name in self.opened:
+            self.opened.discard(name)
+            commands = [scan_command(name, {*areas, *EVERY_AREA}, everything=True)]
+        elif older:
             commands.append(scan_command(name, [TIMELINE], older))
         for command in commands:
             async with turns.scanning_async():
@@ -250,6 +299,6 @@ async def run(c, names, handlers: dict):
     handlers.setdefault(MESSAGE_EVENT, []).append(arrivals.on_message)
     log.info(f"Downloading new posts and messages from {', '.join(creators.values())} as they arrive")
     try:
-        await arrivals.scans()
+        await asyncio.gather(arrivals.scans(), arrivals.checks())
     finally:
         await arrivals.close()

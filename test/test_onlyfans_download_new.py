@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import os
 import sys
+from types import SimpleNamespace
 
 import arrow
 import cloup
@@ -37,12 +38,12 @@ class OnlyFans:
 
     @contextlib.asynccontextmanager
     async def requests_async(self, url=None, **_):
-        if "/users/" in url:
+        if "/users/" in url and "/posts?" not in url:
             uid = {"wanted": WANTED}.get(url.rsplit("/", 1)[1])
             yield Response(200, {"id": uid}) if uid else Response(404)
             return
         self.asked.append(url)
-        replies = self.replies["message" if "/chats/" in url else "post"]
+        replies = self.replies["message" if "/chats/" in url else "newest" if "/users/" in url else "post"]
         reply = replies.pop(0) if len(replies) > 1 else replies[0]
         if isinstance(reply, Exception):
             raise reply
@@ -66,7 +67,8 @@ def message(*openable, uid=WANTED, **more):
 def quick(monkeypatch):
     monkeypatch.setattr(download_new, "READY_WAITS", (0, 0, 0))
     monkeypatch.setattr(download_new, "LOOKUP_WAITS", (0, 0))
-    monkeypatch.setattr(download_new, "scan_command", lambda name, areas, ids=(): (name, sorted(areas), sorted(ids)))
+    monkeypatch.setattr(download_new, "scan_command", lambda name, areas, ids=(), everything=False: (
+        name, sorted(areas), "all" if everything else sorted(ids)))
 
 
 def scans(site, *events, code=0):
@@ -186,6 +188,7 @@ def test_the_scan_keeps_the_users_options_but_not_those_of_the_watch(monkeypatch
         "-r", "work", "-ba", "-mt", "images", "-p", "low",
     ]
     assert download_new.scan_command("wanted", ["timeline"], {"7"}, raw_argv=[])[-2:] == ["--post-id", "7"]
+    assert download_new.scan_command("wanted", ["timeline"], everything=True, raw_argv=[])[-2:] == ["--after", "2000"]
 
 
 def test_a_scan_runs_in_its_own_process_and_stops_with_the_watch(tmp_path, monkeypatch):
@@ -211,6 +214,56 @@ def test_a_scan_runs_in_its_own_process_and_stops_with_the_watch(tmp_path, monke
 
     asyncio.run(go())
     assert "OFSC_STATUS_FILE" not in os.environ
+
+
+def newest(*posts):
+    return {"list": [{"id": n, "media": [{"id": n * 10, "canView": can}]} for n, can in enumerate(posts, 1)]}
+
+
+@pytest.mark.parametrize("page, locked, expected", [
+    # nothing opened: still locked, or never locked, or new to the database
+    (newest(False, True, True), {1: True, 2: False}, []),
+    # one opened, as for a sale
+    (newest(True, False, True), {1: True, 2: True}, [("wanted", ["timeline"], []), ("wanted", ["timeline"], ["1"])]),
+    # the account now charges for the subscription
+    (newest(True, True, True, True), dict.fromkeys(range(1, 5), True),
+     [("wanted", ["archived", "pinned", "streams", "timeline"], "all")]),
+    (Response(500), {1: True}, []),
+])
+def test_locked_posts_that_opened_are_downloaded_once(monkeypatch, page, locked, expected):
+    rows = [{"post_id": n, "media_id": n * 10, "unlocked": not is_locked} for n, is_locked in locked.items()]
+
+    async def saved(**_):
+        return rows
+
+    monkeypatch.setattr(download_new, "get_model_media_status", saved)
+    made = []
+
+    async def scan(command):
+        made.append(command)
+        return 0
+
+    async def go():
+        arrivals = download_new.Arrivals(OnlyFans(newest=[page]), {str(WANTED): "wanted"}, scan)
+        worker = asyncio.create_task(arrivals.scans())
+        for _ in range(2):  # the second check finds the same
+            await arrivals.check_locked()
+            await asyncio.sleep(0.05)
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+
+    asyncio.run(go())
+    assert made == expected
+
+
+def test_a_creator_never_downloaded_has_nothing_to_compare_and_gets_no_database(monkeypatch, tmp_path):
+    db = tmp_path / "user_data.db"
+    monkeypatch.setattr(download_new.wrapper.placeholder, "databasePlaceholder", lambda **_: SimpleNamespace(
+        databasePathHelper=lambda *_, **__: db))
+    arrivals = download_new.Arrivals(OnlyFans(newest=[newest(True)]), {str(WANTED): "wanted"})
+    asyncio.run(arrivals.check_locked())
+    assert arrivals.jobs == {}
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_only_creators_that_are_found_are_listened_for(caplog):
