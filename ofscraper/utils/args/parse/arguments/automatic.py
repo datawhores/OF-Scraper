@@ -114,7 +114,7 @@ live_max_option = click.option(
 
 live_chat_option = click.option(
     "--live-chat",
-    help="Also save livestream chat (read-only; off by default). OnlyFans: comments and tips as subtitles beside the recording, deleted after 7 days; tip amounts, the tip goal and viewer counts go in the database. Fansly: a .jsonl file",
+    help="Also save livestream chat (read-only; off by default). OnlyFans: comments and tips as subtitles beside the recording, deleted after 7 days; tip amounts, the tip goal and viewer counts go in the database, and OnlyFans lists your account among the stream's viewers. Fansly: a .jsonl file",
     is_flag=True,
     default=False,
 )

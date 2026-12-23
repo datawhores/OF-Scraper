@@ -6,7 +6,8 @@ place in the video. Such a file names other people, so it's deleted after ``KEPT
 keeps no names or comments, only each tip's amount and time, the creator's tip goal and its progress, and the number of
 viewers each minute.
 
-Everything here only listens. Nothing is posted, and the site's request that announces a viewer is never sent.
+Nothing is posted. But OnlyFans sends the events only to someone who has joined, which puts the account on the stream's
+list of viewers (seen on a real stream). Without ``--live-chat`` the channel that does that isn't opened.
 """
 
 import asyncio
