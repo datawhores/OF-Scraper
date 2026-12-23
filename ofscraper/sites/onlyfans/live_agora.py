@@ -663,7 +663,7 @@ class FastStart:
 
 
 @functools.cache
-def _opus_header():
+def _opus_header() -> bytes:
     """A file with an Opus track to copy the header from. The stream comes without one, Matroska requires it, and
     Android's player refuses a file that has none."""
     import av
@@ -677,8 +677,7 @@ def _opus_header():
             plane.update(bytes(plane.buffer_size))
         for packet in (*track.encode(silence), *track.encode(None)):
             made.mux(packet)
-    file.seek(0)
-    return av.open(file)
+    return file.getvalue()
 
 
 class MkvWriter:
@@ -739,7 +738,8 @@ class MkvWriter:
         if video_codec:
             self.video = self.container.add_mux_stream(video_codec, width=size[0], height=size[1])
             self.video.time_base = fractions.Fraction(1, 1000)
-        self.audio = self.container.add_stream_from_template(_opus_header().streams.audio[0])
+        with av.open(io.BytesIO(_opus_header())) as made:
+            self.audio = self.container.add_stream_from_template(made.streams.audio[0])
         self.audio.time_base = fractions.Fraction(1, 1000)
         self.video_codec = video_codec
         self.part_start_ms = None
