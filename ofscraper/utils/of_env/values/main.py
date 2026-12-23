@@ -224,6 +224,14 @@ def load_main_config():
     # Default: "DEBUG"
     config["DEFAULT_LOG_LEVEL"] = os.getenv("OFSC_DEFAULT_LOG_LEVEL", "DEBUG")
 
+    # LOG_FORMAT: `text`, or `json` for a log file with one JSON object per line, for tools that read it. Its fields are `time`, `run`, `profile`, `pid`, `level`, `logger`, `module`, `function`, `line` and `message`.
+    # Default: "text"
+    config["LOG_FORMAT"] = os.getenv("OFSC_LOG_FORMAT", "text")
+
+    # LOG_MAX_SIZE: The size at which the log goes on in a new file (`<name>.2.log`, then `<name>.3.log`), such as `50MB`. `0` means no limit.
+    # Default: "0"
+    config["LOG_MAX_SIZE"] = os.getenv("OFSC_LOG_MAX_SIZE", "0")
+
     # INCLUDE_LABELS_ALL: When on, `--posts all` (and `--download-area all` / `--like-area all`) also includes the Labels area.
     # Default: False
     config["INCLUDE_LABELS_ALL"] = os.getenv(

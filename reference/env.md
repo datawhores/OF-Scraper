@@ -185,6 +185,8 @@ Defined in `ofscraper/utils/of_env/values/main.py`.
 | <a id="hashed_default"></a>`OFSC_HASHED_DEFAULT`<br>Key: `HASHED_DEFAULT` | **Default:** `None`. Default for `advanced_options.remove_hash_match` (`true`, `false` or `None`). |
 | <a id="blocked_ads_default"></a>`OFSC_BLOCKED_ADS_DEFAULT`<br>Key: `BLOCKED_ADS_DEFAULT` | **Default:** `False`. Default for `content_filter_options.block_ads` (whether posts matching the ad regex are skipped). |
 | <a id="default_log_level"></a>`OFSC_DEFAULT_LOG_LEVEL`<br>Key: `DEFAULT_LOG_LEVEL` | **Default:** `'DEBUG'`. Default log file level when `--log` isn't given. |
+| <a id="log_format"></a>`OFSC_LOG_FORMAT`<br>Key: `LOG_FORMAT` | **Default:** `'text'`. `text`, or `json` for a log file with one JSON object per line, for tools that read it. Its fields are `time`, `run`, `profile`, `pid`, `level`, `logger`, `module`, `function`, `line` and `message`. |
+| <a id="log_max_size"></a>`OFSC_LOG_MAX_SIZE`<br>Key: `LOG_MAX_SIZE` | **Default:** `'0'`. The size at which the log goes on in a new file (`<name>.2.log`, then `<name>.3.log`), such as `50MB`. `0` means no limit. |
 | <a id="include_labels_all"></a>`OFSC_INCLUDE_LABELS_ALL`<br>Key: `INCLUDE_LABELS_ALL` | **Default:** `False`. When on, `--posts all` (and `--download-area all` / `--like-area all`) also includes the Labels area. |
 | <a id="labels_concurrency"></a>`OFSC_LABELS_CONCURRENCY`<br>Key: `LABELS_CONCURRENCY` | **Default:** `2`. How many labels are paged at the same time. |
 | <a id="use_wiv_cache_key"></a>`OFSC_USE_WIV_CACHE_KEY`<br>Key: `USE_WIV_CACHE_KEY` | **Default:** `True`. Whether to cache Widevine decryption keys by PSSH (`keyhelpers.py`). |
