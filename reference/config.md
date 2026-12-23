@@ -358,7 +358,7 @@ The minimum duration in seconds. Shorter videos are filtered out. Only videos wi
 Which source of OnlyFans request-signing rules to use. The `-dr`/`--dynamic-rules` option overrides it.
 
 - **Allowed values:** `xagler`, `rafa`, `digitalcriminals` (aliases `dc`, `digital`, `digitals`, `digitalcriminal`, `datawhores`; the config menu lists and saves it as `digital`), `generic` (needs `OF_DYNAMIC_GENERIC_URL`) and `manual` (needs `OFSC_DYNAMIC_RULE_MANUAL`). Unknown values fall back to the default with a warning. `datawhores` is now an alias for `digitalcriminals`, so existing configs keep working.
-- **Fallback:** If the chosen source fails, isn't configured, or returns an unusable rule (incomplete or obsolete), `digitalcriminals`, `rafa` and `xagler` are tried in order and the one used is logged. If none returns a usable rule, the auth check reports that auth couldn't be verified rather than bad auth, and the next request tries again.
+- **Fallback:** If the chosen source fails, isn't configured, or returns an unusable rule (incomplete or obsolete), `digitalcriminals`, `rafa` and `xagler` are tried in order and the one used is logged. The same happens when OnlyFans refuses the rule at the login check. The last resort is the rule OnlyFans' own site had when you last logged in with a browser window, which is saved as `signing_rule.json` in the config folder. A warning then asks to report it, so that the published rules can be brought up to date. None is saved where the JavaScript engine isn't available, such as Macs with Intel processors and Windows on ARM. If none returns a usable rule, the auth check reports that auth couldn't be verified rather than bad auth, and the next request tries again.
 
 ### `advanced_options.skip_unavailable_content`
 

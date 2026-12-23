@@ -25,6 +25,7 @@ import logging
 import os
 import pathlib
 import plistlib
+import re
 import shutil
 import socket
 import sqlite3
@@ -37,6 +38,7 @@ import time
 import aiohttp
 import psutil
 
+from ofscraper.utils.auth import site_rule
 from ofscraper.utils.auth.utils import safari_window
 from ofscraper.utils.context.run_async import run
 from ofscraper.vendor import browser_cookie3
@@ -73,6 +75,7 @@ user_pref("termsofuse.bypassNotification", true);
 """
 
 
+SCRIPTS = "[...document.scripts].map((s) => s.src).join(' ')"
 CLOSED = "The window was closed before you were logged in."
 
 
@@ -116,16 +119,25 @@ def _find(windows, mac, linux):
 
 def log_in(name: str, path: str) -> dict:
     """Open the browser, wait for the user to log in, and return the
-    ``auth.json`` values. Raises ``LoginError`` when there are none to read."""
+    ``auth.json`` values. Raises ``LoginError`` when there are none to read.
+
+    The site's signing rule is saved along the way, as only a browser gets it."""
     _delete_leftovers()
+    page = []  # text that names the scripts of the site's page
+    auth = _log_in(name, path, page)
+    site_rule.keep("\n".join(page))
+    return auth
+
+
+def _log_in(name, path, page):
     if name == "Safari":
-        return _safari(path)
+        return _safari(path, page)
     # the full path: a browser that restarts itself can name it that way (see _using)
     profile = os.path.realpath(tempfile.mkdtemp(prefix=PROFILE))
     try:
         if name in FIREFOX:
-            return _firefox(path, pathlib.Path(profile))
-        return _chromium(path, profile)
+            return _firefox(path, pathlib.Path(profile), page)
+        return _chromium(path, profile, page)
     finally:
         _end(profile)
         _delete(profile)
@@ -222,22 +234,24 @@ async def _tabs(http, base) -> list:
         return [page for page in await r.json() if page.get("type") == "page"]
 
 
-async def _read_page(http, base):
-    """(x-bc, user agent) from an open OnlyFans tab, or Nones."""
+async def _read_page(http, base, scripts):
+    """(x-bc, user agent) from an open OnlyFans tab, or Nones. Its scripts go in ``scripts``."""
     for page in await _tabs(http, base):
         if not page.get("url", "").startswith(SITE):
             continue
         async with http.ws_connect(page["webSocketDebuggerUrl"]) as ws:
             said = await _call(
                 ws, "Runtime.evaluate",
-                expression=f"JSON.stringify([localStorage.getItem('{TOKEN}'), navigator.userAgent])",
+                expression=f"JSON.stringify([localStorage.getItem('{TOKEN}'), navigator.userAgent, {SCRIPTS}])",
             )
-        return json.loads((said.get("result") or {}).get("value") or "[null, null]")
+        token, agent, found = json.loads((said.get("result") or {}).get("value") or '[null, null, ""]')
+        scripts.append(found)
+        return token, agent
     return None, None
 
 
 @run
-async def _chromium(path, profile):
+async def _chromium(path, profile, page):
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
     browser = subprocess.Popen(
@@ -264,7 +278,7 @@ async def _chromium(path, profile):
                         if login:
                             login = _auth(cookies, login["x-bc"], login["user_agent"]) or login
                         elif cookies.get("auth_id"):
-                            login = _auth(cookies, *await _read_page(http, base))
+                            login = _auth(cookies, *await _read_page(http, base, page))
                         # on a Mac the browser goes on without a window
                         tabs = await _tabs(http, base)
                         opened = opened or bool(tabs)
@@ -382,7 +396,7 @@ def _quit_when_closed(profile):
             thread.join()
 
 
-def _firefox(path, profile: pathlib.Path):
+def _firefox(path, profile: pathlib.Path, page):
     (profile / "user.js").write_text(FIREFOX_PREFS, encoding="utf-8")
     seen = []
     with _doorway(seen) as address, _quit_when_closed(profile):
@@ -396,7 +410,17 @@ def _firefox(path, profile: pathlib.Path):
     auth = _auth(_firefox_cookies(profile), _firefox_token(profile), seen[0] if seen else None)
     if not auth:
         raise LoginError(CLOSED)
+    page.append(_firefox_scripts(profile))
     return auth
+
+
+def _firefox_scripts(profile) -> str:
+    """The addresses in Firefox's cache, each kept as plain text with its file."""
+    found = []
+    for file in profile.glob("cache2/entries/*"):
+        with contextlib.suppress(OSError):
+            found += re.findall(rb"https://[\w./-]+\.js", file.read_bytes())
+    return " ".join(address.decode() for address in found)
 
 
 def _firefox_cookies(profile) -> dict:
@@ -424,11 +448,11 @@ def _firefox_token(profile):
 
 # ------------------------------------------------------------------- Safari
 
-def _safari(path):
+def _safari(path, page):
     info = plistlib.loads(pathlib.Path(path, "Contents", "Info.plist").read_bytes())
     window = subprocess.run(
         ["/usr/bin/osascript", "-l", "JavaScript", "-", SITE, TOKEN, info["CFBundleShortVersionString"]],
-        input=safari_window.SCRIPT, capture_output=True, encoding="utf-8", check=False,
+        input=safari_window.SCRIPT.replace("PAGE_SCRIPTS", SCRIPTS), capture_output=True, encoding="utf-8", check=False,
     )
     if window.returncode:
         log.debug(f"Safari login window: {window.stderr.strip()}")
@@ -437,4 +461,5 @@ def _safari(path):
     auth = _auth(found["cookies"], found["token"], found["agent"])
     if not auth:
         raise LoginError(CLOSED)
+    page.append(found["scripts"])
     return auth

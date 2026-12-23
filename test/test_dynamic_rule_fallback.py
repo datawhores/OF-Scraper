@@ -21,6 +21,8 @@ Given/When/Then:
 8. Given OnlyFans refuses the login check the way it does for a wrong rule,
    then the other sources' rules are tried, the refused one isn't used again
    until it changes, and only if none works is the login called bad.
+9. Given no published rule can be used, then the one saved from OnlyFans'
+   own site is the last resort, and a warning asks to report it.
 """
 
 import asyncio
@@ -108,6 +110,16 @@ def hosts(monkeypatch):
     )
     monkeypatch.setattr(request, "curr_auth", None)
     monkeypatch.setattr(request, "last_check", None)
+    monkeypatch.setattr(request, "rejected_rules", [])
+    replies["saved"] = request.site_rule.SiteRuleError("none yet")
+
+    def saved():
+        asked.append("saved")
+        if isinstance(replies["saved"], Exception):
+            raise replies["saved"]
+        return replies["saved"]
+
+    monkeypatch.setattr(request.site_rule, "saved", saved)
     cached = []
     monkeypatch.setattr(request.cache, "set", lambda *a, **k: cached.append(a))
     return SimpleNamespace(replies=replies, asked=asked, cached=cached)
@@ -234,6 +246,7 @@ def test_no_usable_rule_raises_with_each_reason(hosts, monkeypatch):
         "xagler",
         "digitalcriminals",
         "rafa",
+        "saved",
     ]
     # not cached: the next request asks again
     assert request.curr_auth is None
@@ -241,7 +254,7 @@ def test_no_usable_rule_raises_with_each_reason(hosts, monkeypatch):
     hosts.asked.clear()
     with pytest.raises(request.DynamicRuleUnavailable):
         request.get_request_auth()
-    assert hosts.asked == ["xagler", "digitalcriminals", "rafa"]
+    assert hosts.asked == ["xagler", "digitalcriminals", "rafa", "saved"]
 
 
 def test_certificate_failure_reason_names_the_certificate():
@@ -370,7 +383,7 @@ def test_signed_request_asks_the_sources_once(all_sources_down, monkeypatch):
             ):
                 pass
 
-    assert all_sources_down.asked == request.FALLBACK_SOURCES
+    assert all_sources_down.asked == [*request.FALLBACK_SOURCES, request.LAST_RESORT]
     assert not sent
 
 
@@ -392,7 +405,7 @@ def test_signed_async_request_asks_the_sources_once(all_sources_down, monkeypatc
     with pytest.raises(request.DynamicRuleUnavailable):
         asyncio.run(run())
 
-    assert all_sources_down.asked == request.FALLBACK_SOURCES
+    assert all_sources_down.asked == [*request.FALLBACK_SOURCES, request.LAST_RESORT]
     assert not sent
 
 
@@ -498,6 +511,46 @@ def test_a_refused_login_leaves_the_rule_report_as_it_was(onlyfans):
     onlyfans.accepts = set()
     assert request.with_other_rules(init.me.scrape_user, lambda e: True) is None
     assert request.last_attempt == before
+
+
+# 9. the last resort
+
+REPORT = "Please report this"
+
+
+def test_the_saved_rule_is_used_last_when_every_source_is_down(hosts, monkeypatch, caplog):
+    choose(monkeypatch, "xagler")
+    for source in ["xagler", *request.FALLBACK_SOURCES]:
+        hosts.replies[source] = timeout(f"https://{source}.rules.example/rule.json")
+    hosts.replies["saved"] = rule("9")
+    with caplog.at_level(logging.INFO, logger="shared"):
+        assert request.get_request_auth()[1].startswith("9:")
+    assert hosts.asked == ["xagler", "digitalcriminals", "rafa", "saved"]
+    assert request.last_attempt["used"] == "saved"
+    assert [r.levelname for r in caplog.records if REPORT in r.getMessage()] == ["WARNING"]
+
+
+def test_the_saved_rule_is_used_last_when_onlyfans_refuses_every_rule(onlyfans, hosts, caplog):
+    onlyfans.accepts = {"9"}
+    hosts.replies["saved"] = rule("9")
+    with caplog.at_level(logging.INFO, logger="shared"):
+        assert init.auth_status() == ("UP", None)
+    assert onlyfans.checks == ["1", "2", "3", "9"]
+    assert [r.levelname for r in caplog.records if REPORT in r.getMessage()] == ["WARNING"]
+
+
+def test_a_working_source_never_leads_to_the_saved_rule(onlyfans, hosts):
+    onlyfans.accepts = {"3"}
+    init.auth_status()
+    assert "saved" not in hosts.asked
+
+
+def test_a_bad_login_isnt_reported_as_outdated_rules(onlyfans, hosts, caplog):
+    hosts.replies["saved"] = rule("9")
+    with caplog.at_level(logging.INFO, logger="shared"):
+        assert init.auth_status() == ("DOWN", None)
+    assert onlyfans.checks == ["1", "2", "3", "9"]
+    assert REPORT not in caplog.text
 
 
 @pytest.mark.parametrize(
