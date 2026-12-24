@@ -14,6 +14,7 @@ from ofscraper.sites.onlyfans import mark_read
 log = logging.getLogger("shared")
 
 LOOK_EVERY = 5
+RETRY_EVERY = 60
 
 
 class WatchList:
@@ -43,15 +44,30 @@ class WatchList:
 
     async def follow(self, c):
         """Keep ``creators`` up to date until cancelled."""
-        before = []
+        known = set()  # the names that don't have to be looked up
+        failed, retry_at = [], 0
         while True:
             names = self.names()
-            if names != before:
-                for uid in [uid for uid, name in self.creators.items() if name not in names]:
-                    del self.creators[uid]
-                added = [name for name in names if name not in before]
-                self.creators.update(await mark_read.find_ids(c, added, self._not_found))
-                before = names
+            known &= set(names)
+            removed = [uid for uid, name in self.creators.items() if name not in names]
+            for uid in removed:
+                del self.creators[uid]
+            # one that's taken out and put back is looked up at once
+            failed = [name for name in failed if name in names]
+            now = asyncio.get_running_loop().time()
+            wanted = [name for name in names if name not in known and (name not in failed or now >= retry_at)]
+            found = {}
+            if wanted:
+                found, again = await mark_read.find_ids(c, wanted, self._not_found)
+                self.creators.update(found)
+                known.update(name for name in wanted if name not in again)
+                for name in again:
+                    if name not in failed:
+                        log.warning(f"{name} couldn't be looked up on OnlyFans; trying again every minute")
+                if again:
+                    retry_at = asyncio.get_running_loop().time() + RETRY_EVERY
+                failed = [name for name in names if name in again or (name in failed and name not in known)]
+            if found or removed:
                 self.changed.set()
             self.looked_up.set()
             await asyncio.sleep(LOOK_EVERY)
