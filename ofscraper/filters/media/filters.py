@@ -532,8 +532,14 @@ def final_post_sort(post):
 
 def seperate_self(media):
     """
-    Filters out media that was posted by the user running the script.
+    Filters out media that was posted by the user running the script, or
+    everything else with --self-media-only.
     """
+    if settings.self_media_only():
+        my_id = str(me_util.get_id())  # text on Fansly
+        mine = [m for m in media if str(m.post.fromuser) == my_id]
+        log.info(f"--self-media-only: {len(mine)} of {len(media)} media items are your own")
+        return mine
     if not of_env.getattr("FILTER_SELF_MEDIA"):
         log.debug("FILTER_SELF_MEDIA is disabled. Skipping self-media filtering.")
         return media

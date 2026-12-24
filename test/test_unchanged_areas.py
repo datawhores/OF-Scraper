@@ -176,6 +176,7 @@ def test_a_full_scan_comes_back_after_a_week(run, monkeypatch):
 @pytest.mark.parametrize("change", [
     dict(after=arrow.get("2020")), dict(incremental_downloads=False), dict(force_all=True), dict(actions=["download", "like"]),
     dict(text=True), dict(before_original="2025"), dict(command="metadata"), dict(cached_disabled=True),
+    dict(self_media_only=True),
 ])
 def test_options_that_ask_for_more_scan_everything(run, change):
     run()

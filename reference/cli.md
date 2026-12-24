@@ -37,7 +37,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 
 | Command | Summary |
 |---|---|
-| [Main program (no command)](#main-program-no-command) (117 options) | OF-Scraper Options |
+| [Main program (no command)](#main-program-no-command) (118 options) | OF-Scraper Options |
 | [`manual`](#manual) (55 options) | Manually download media by providing a list of URLs or IDs |
 | [`msg_check`](#msg_check) (54 options) | Produces a media table from messages with filterable entries and quick downloads |
 | [`story_check`](#story_check) (52 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
@@ -64,7 +64,7 @@ Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.
 
 ### Main program (no command)
 
-**Options:** 117 · **`--help` summary:** OF-Scraper Options
+**Options:** 118 · **`--help` summary:** OF-Scraper Options
 
 Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Then `Manager.pick()` calls `commands/scraper/scraper.main()`, which cleans temp files and the database and checks the CDM. After that, the run goes one of these ways:
 
@@ -826,6 +826,16 @@ Download ONLY text files, skipping all media
 Also turns on `--text`. Text files are written and media is skipped.
 
 **Dest:** `text_only` · **Defined in:** `ofscraper/utils/args/parse/arguments/check.py`, `ofscraper/utils/args/parse/arguments/post_content.py`
+
+#### `--self-media-only`
+
+**Type:** flag · **Default:** off · **Commands:** main program
+
+Download ONLY the media you sent in messages, skipping the creator's; use it with --download-area Messages
+
+Works whatever `FILTER_SELF_MEDIA` (`OFSC_FILTER_SELF_MEDIA`) says, on OnlyFans and Fansly. The chosen areas are still scanned, so `--download-area Messages` saves time. Files already downloaded are skipped as usual. `--text` still writes the text of the creator's posts too.
+
+**Dest:** `self_media_only` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`
 
 #### `--nfo`
 
