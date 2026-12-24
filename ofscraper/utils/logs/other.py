@@ -126,6 +126,8 @@ def add_other_handler(log, clear=True):
 
     format = r" %(asctime)s:\[%(module)s.%(funcName)s:%(lineno)d]  %(message)s"
     log.setLevel(1)
+    # the root logger has the file's handler too (outside.py): a line would be there twice
+    log.propagate = False
     log_helpers.addtraceback()
     log_helpers.addtrace()
 
