@@ -36,8 +36,10 @@ class WatchList:
             found = common_paths.get_config_path().stat()
             stamp = (found.st_mtime_ns, found.st_size)
             if stamp != self._stamp:
-                self._saved = self._read_saved(config=config_file.checked(config_file.config_string()))
+                self._saved = self._read_saved(config=config_file.read_file())
                 self._stamp = stamp
+        except FileNotFoundError:
+            config_file.keep_file()
         except (OSError, ValueError) as e:
             log.debug(f"config.json couldn't be read, so the creators stay as they are: {type(e).__name__}")
         return mark_read.clean_names([*self._named, *self._saved])

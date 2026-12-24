@@ -64,7 +64,10 @@ def message(*openable, uid=WANTED, **more):
 
 
 @pytest.fixture(autouse=True)
-def quick(monkeypatch):
+def quick(monkeypatch, tmp_path_factory):
+    config = tmp_path_factory.mktemp("config") / "config.json"
+    config.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(download_new.common_paths, "get_config_path", lambda: config)
     monkeypatch.setattr(download_new, "READY_WAITS", (0, 0, 0))
     monkeypatch.setattr(download_new, "LOOKUP_WAITS", (0, 0))
     monkeypatch.setattr(download_new, "scan_command", lambda name, areas, ids=(), everything=False: (

@@ -22,6 +22,7 @@ import sys
 import arrow
 
 import ofscraper.main.close.exit_status as exit_status
+import ofscraper.utils.config.file as config_file
 import ofscraper.utils.live.turns as turns
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
@@ -43,6 +44,7 @@ CHECK_EVERY = 3600
 SCAN_ALL_FROM = 3  # this many newest posts opened: the older ones may have too
 EVERY_AREA = ("archived", "pinned", "streams", TIMELINE)
 STOP_WAIT = 10
+CONFIG_WAIT = 5
 
 # What the short scan decides itself, by the options' names. The user's other options are kept.
 _OWN = {
@@ -261,6 +263,9 @@ class Arrivals:
             await wanted.wait_for_change(CHECK_EVERY)
 
     async def _scan_creator(self, name, areas: dict):
+        # without the file, a scan would make one with the default settings and download with those
+        while not config_file.keep_file():
+            await asyncio.sleep(CONFIG_WAIT)
         log.info(f"{name}: something new, downloading it")
         older = set().union(*areas.values())
         commands = [scan_command(name, areas)]
