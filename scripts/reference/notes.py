@@ -553,6 +553,42 @@ TABLES = {
             "model_id": "The creator account id the row belongs to.",
         },
     },
+    "livestream_tips": {
+        "summary": "What was tipped while an OnlyFans livestream was recorded with `--live-chat`.",
+        "written_by": "The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).\n\n- **What's in it:** amounts and times only. The stream's total is read every 30 seconds, and a row is what it grew by, so tips close together share one. Who tipped isn't known.\n- **Not everything:** tips sent before recording began are missing, so a total is a minimum. It's also what was paid, before OnlyFans' share.\n- **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.\n- **Deletes:** the app never deletes rows.\n- **Unique key:** `UNIQUE (stream_id, tip_id, model_id)`.",
+        "columns": {
+            "id": "Row id (`INTEGER PRIMARY KEY`), internal only.",
+            "stream_id": "The stream, as in `livestreams`.",
+            "tip_id": "`total:` and the stream's total after it, or OnlyFans' id of a tip its socket told about.",
+            "amount": "The amount in US dollars.",
+            "created_at": "When it was seen.",
+            "model_id": "The creator account id the row belongs to.",
+        },
+    },
+    "livestream_viewers": {
+        "summary": "The number of viewers in each minute of an OnlyFans livestream recorded with `--live-chat`.",
+        "written_by": "The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).\n\n- **Missing minutes:** the list of viewers is counted once a minute, and less often when it's longer than 100. At most 1,000 are counted.\n- **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.\n- **Deletes:** the app never deletes rows.\n- **Unique key:** `UNIQUE (stream_id, created_at, model_id)`.",
+        "columns": {
+            "id": "Row id (`INTEGER PRIMARY KEY`), internal only.",
+            "stream_id": "The stream, as in `livestreams`.",
+            "created_at": "The start of the minute.",
+            "viewers": "The most viewers at once in that minute.",
+            "model_id": "The creator account id the row belongs to.",
+        },
+    },
+    "livestream_goals": {
+        "summary": "The tip goal of an OnlyFans livestream recorded with `--live-chat`: one row each time the goal or its progress changed.",
+        "written_by": "The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).\n\n- **When it's read:** when recording begins and every 30 seconds. A stream without a goal has no rows.\n- **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.\n- **Deletes:** the app never deletes rows.\n- **Unique key:** `UNIQUE (stream_id, created_at, model_id)`.",
+        "columns": {
+            "id": "Row id (`INTEGER PRIMARY KEY`), internal only.",
+            "stream_id": "The stream, as in `livestreams`.",
+            "created_at": "When the change was seen.",
+            "text": "What the creator says the goal is for. Can be empty.",
+            "goal": "The goal, as OnlyFans gives it (US dollars). `0` once the creator has taken the goal away.",
+            "progress": "How much of it had come in.",
+            "model_id": "The creator account id the row belongs to.",
+        },
+    },
     "labels": {
         "summary": "Links the creator's post labels (collections) to posts. One row per (label, post) pair. On Fansly a label is a wall, a named tab on the creator's profile. The main \"Posts\" wall holds the whole timeline, so it isn't a label.",
         "written_by": "`make_label_table_changes` (`ofscraper/db/operations_/labels.py`) runs when the Labels area is scraped (`process_labels` in `ofscraper/data/posts/post.py`). The check command also runs it.\n\n- **New and existing rows:** for each label, posts not yet recorded under it are inserted. Existing pairs are updated only under the `metadata` command.\n- **Repeat scans:** a label whose last scan finished is paged only until a page whose posts are all recorded. An older post added to a label longer than one page can be missed this way; a full scan (`--after`, or incremental downloads off) picks it up. This applies to OnlyFans labels and Fansly walls alike.\n- **Posts table:** the function then passes the labelled posts to `make_post_table_changes`, so they also land in `posts`.\n- **Migration and merge:** migration rebuilds the table once. It copies every row into the new table in one transaction before the old table is dropped. The Merge Databases menu copies rows in.\n- **Deletes:** the app never deletes rows.\n- **Unique key:** `UNIQUE (post_id, label_id, model_id)`. The application chooses insert or update for each label.",

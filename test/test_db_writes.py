@@ -563,6 +563,18 @@ COPIED = {
         [(70, "one", 10, 1, "2026-01-01", "2026-01-02", 60, 5, MODEL_ID),
          (71, "", 0, 1, "2026-01-03", None, None, None, MODEL_ID)],
     ),
+    "livestream_tips": (
+        ["stream_id", "tip_id", "amount", "created_at", "model_id"],
+        [(70, "5", 4.99, "2026-01-01", MODEL_ID), (70, "6", 20.0, "2026-01-01", MODEL_ID)],
+    ),
+    "livestream_viewers": (
+        ["stream_id", "created_at", "viewers", "model_id"],
+        [(70, "2026-01-01", 30, MODEL_ID), (70, "2026-01-02", 31, MODEL_ID)],
+    ),
+    "livestream_goals": (
+        ["stream_id", "created_at", "text", "goal", "progress", "model_id"],
+        [(70, "2026-01-01", "camera", 500.0, 0.0, MODEL_ID), (70, "2026-01-02", "camera", 500.0, 310.5, MODEL_ID)],
+    ),
     "messages": (MESSAGE_COLS, MESSAGES),
 }
 

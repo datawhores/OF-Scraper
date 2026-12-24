@@ -92,6 +92,9 @@ def test_a_library_is_brought_in(tmp_path, pg):
     assert code == 0, said
     assert counts(pg["onlyfans"]) == {
         "labels": 1,
+        "livestream_goals": 0,
+        "livestream_tips": 0,
+        "livestream_viewers": 0,
         "livestreams": 0,
         "medias": 5,
         "messages": 2,

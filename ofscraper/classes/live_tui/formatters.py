@@ -143,9 +143,7 @@ def format_cells(
     else:
         parts_txt = "—"
 
-    if entry.site != "Fansly":
-        chat_txt = "N/A"
-    elif entry.chat_count > 0:
+    if entry.chat_count > 0:
         chat_txt = f"{entry.chat_count} msg"
     else:
         chat_txt = "0 msg" if chat_enabled else "—"
@@ -212,7 +210,7 @@ def format_telemetry(
     now_mono: float,
 ) -> tuple[str, str, str]:
     mode_str = f"Watch ({interval}s)" if watch else "One-Shot (--live)"
-    chat_str = "ON" if chat_enabled else ("N/A" if site_label == "OnlyFans" else "OFF")
+    chat_str = "ON" if chat_enabled else "OFF"
 
     if stopping:
         poll_badge = "[bold bright_yellow]Stopping recordings cleanly...[/bold bright_yellow]"

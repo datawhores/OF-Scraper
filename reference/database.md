@@ -8,6 +8,9 @@ The tables and columns below are what a new `user_data.db` has after `ofscraper.
 
 - [Quick reference](#quick-reference)
 - [`labels`](#labels)
+- [`livestream_goals`](#livestream_goals)
+- [`livestream_tips`](#livestream_tips)
+- [`livestream_viewers`](#livestream_viewers)
 - [`livestreams`](#livestreams)
 - [`medias`](#medias)
 - [`messages`](#messages)
@@ -25,6 +28,9 @@ The tables and columns below are what a new `user_data.db` has after `ofscraper.
 | Table | Summary |
 |---|---|
 | [`labels`](#labels) | Links the creator's post labels (collections) to posts.<br>**Unique:** (`post_id`, `label_id`, `model_id`) |
+| [`livestream_goals`](#livestream_goals) | The tip goal of an OnlyFans livestream recorded with `--live-chat`: one row each time the goal or its progress changed.<br>**Unique:** (`stream_id`, `created_at`, `model_id`) |
+| [`livestream_tips`](#livestream_tips) | What was tipped while an OnlyFans livestream was recorded with `--live-chat`.<br>**Unique:** (`stream_id`, `tip_id`, `model_id`) |
+| [`livestream_viewers`](#livestream_viewers) | The number of viewers in each minute of an OnlyFans livestream recorded with `--live-chat`.<br>**Unique:** (`stream_id`, `created_at`, `model_id`) |
 | [`livestreams`](#livestreams) | One row per OnlyFans livestream recorded with `--live` or `--live-watch`.<br>**Unique:** (`stream_id`, `model_id`) |
 | [`medias`](#medias) | One row per media item (image, video, audio) seen in a post, message, story or other area.<br>**Unique:** (`media_id`, `model_id`, `post_id`) |
 | [`messages`](#messages) | One row per direct message seen in the chat with the creator, from either side.<br>**Unique:** (`post_id`, `model_id`) |
@@ -62,6 +68,88 @@ Links the creator's post labels (collections) to posts. One row per (label, post
 - **Migration and merge:** migration rebuilds the table once. It copies every row into the new table in one transaction before the old table is dropped. The Merge Databases menu copies rows in.
 - **Deletes:** the app never deletes rows.
 - **Unique key:** `UNIQUE (post_id, label_id, model_id)`. The application chooses insert or update for each label.
+
+</details>
+
+## `livestream_goals`
+
+The tip goal of an OnlyFans livestream recorded with `--live-chat`: one row each time the goal or its progress changed.
+
+**Unique:** (`stream_id`, `created_at`, `model_id`)
+
+| Column | Description |
+|---|---|
+| `id` | **Type:** `INTEGER` (PK, not null). Row id (`INTEGER PRIMARY KEY`), internal only. |
+| `stream_id` | **Type:** `INTEGER` (not null). The stream, as in `livestreams`. |
+| `created_at` | **Type:** `TIMESTAMP` (not null). When the change was seen. |
+| `text` | **Type:** `VARCHAR`. What the creator says the goal is for. Can be empty. |
+| `goal` | **Type:** `REAL`. The goal, as OnlyFans gives it (US dollars). `0` once the creator has taken the goal away. |
+| `progress` | **Type:** `REAL`. How much of it had come in. |
+| `model_id` | **Type:** `INTEGER`. The creator account id the row belongs to. |
+
+<details>
+<summary>Write and migration details</summary>
+
+**Written by:** The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).
+
+- **When it's read:** when recording begins and every 30 seconds. A stream without a goal has no rows.
+- **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.
+- **Deletes:** the app never deletes rows.
+- **Unique key:** `UNIQUE (stream_id, created_at, model_id)`.
+
+</details>
+
+## `livestream_tips`
+
+What was tipped while an OnlyFans livestream was recorded with `--live-chat`.
+
+**Unique:** (`stream_id`, `tip_id`, `model_id`)
+
+| Column | Description |
+|---|---|
+| `id` | **Type:** `INTEGER` (PK, not null). Row id (`INTEGER PRIMARY KEY`), internal only. |
+| `stream_id` | **Type:** `INTEGER` (not null). The stream, as in `livestreams`. |
+| `tip_id` | **Type:** `VARCHAR` (not null). `total:` and the stream's total after it, or OnlyFans' id of a tip its socket told about. |
+| `amount` | **Type:** `REAL`. The amount in US dollars. |
+| `created_at` | **Type:** `TIMESTAMP`. When it was seen. |
+| `model_id` | **Type:** `INTEGER`. The creator account id the row belongs to. |
+
+<details>
+<summary>Write and migration details</summary>
+
+**Written by:** The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).
+
+- **What's in it:** amounts and times only. The stream's total is read every 30 seconds, and a row is what it grew by, so tips close together share one. Who tipped isn't known.
+- **Not everything:** tips sent before recording began are missing, so a total is a minimum. It's also what was paid, before OnlyFans' share.
+- **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.
+- **Deletes:** the app never deletes rows.
+- **Unique key:** `UNIQUE (stream_id, tip_id, model_id)`.
+
+</details>
+
+## `livestream_viewers`
+
+The number of viewers in each minute of an OnlyFans livestream recorded with `--live-chat`.
+
+**Unique:** (`stream_id`, `created_at`, `model_id`)
+
+| Column | Description |
+|---|---|
+| `id` | **Type:** `INTEGER` (PK, not null). Row id (`INTEGER PRIMARY KEY`), internal only. |
+| `stream_id` | **Type:** `INTEGER` (not null). The stream, as in `livestreams`. |
+| `created_at` | **Type:** `TIMESTAMP` (not null). The start of the minute. |
+| `viewers` | **Type:** `INTEGER`. The most viewers at once in that minute. |
+| `model_id` | **Type:** `INTEGER`. The creator account id the row belongs to. |
+
+<details>
+<summary>Write and migration details</summary>
+
+**Written by:** The recorder saves them when the recording ends (`save_livestream_chat` in `ofscraper/db/operations_/livestream_chat.py`).
+
+- **Missing minutes:** the list of viewers is counted once a minute, and less often when it's longer than 100. At most 1,000 are counted.
+- **Older databases:** the table is made at the next start, on SQLite and PostgreSQL. Merge Databases, `postgres_import` and `postgres_export` carry the rows.
+- **Deletes:** the app never deletes rows.
+- **Unique key:** `UNIQUE (stream_id, created_at, model_id)`.
 
 </details>
 

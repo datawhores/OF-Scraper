@@ -678,6 +678,7 @@ class MkvWriter:
         self.clock = clock
         self.origin = clock()
         self.paths = []
+        self.starts = {}  # when each file's first picture or sound came, in seconds since 1970
         self.problem = None  # why nothing more can be saved, such as a full disk
         self.container = self.video = self.audio = None
         self.video_codec = None
@@ -754,6 +755,7 @@ class MkvWriter:
 
         if self.part_start_ms is None:
             self.part_start_ms = ms
+            self.starts[self.paths[-1]] = time.time() - (self._now_ms() - ms) / 1000
         # after a rejoin, a picture's own time can be before the last one written
         ms = self.last_written[stream.index] = max(ms, self.last_written.get(stream.index, ms - 1) + 1)
         packet = av.Packet(data)
@@ -1060,7 +1062,7 @@ async def fetch_credentials(c, user_id) -> Credentials | None:
 
 
 async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio.Event,
-                  user_agent=None, proxy=None, account_id=None, same_stream=None):
+                  user_agent=None, proxy=None, account_id=None, same_stream=None, chat=None, ended=None):
     """Record ``username``'s livestream until it ends or ``stop`` is set.
 
     Returns the saved files (more than one when the video had to start a new
@@ -1072,7 +1074,12 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
     off, or couldn't be joined again, before it ends.
 
     ``same_stream`` is asked before rejoining: the recording ends when it says
-    the creator's stream is another one by now."""
+    the creator's stream is another one by now.
+
+    ``ended`` is told when the last picture or sound came, in seconds since 1970.
+
+    With ``chat`` (a ``live_chat.StreamChat``), what was said is written beside
+    each saved file."""
     import aiohttp
 
     def opened(path, part):
@@ -1147,6 +1154,8 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                     log.debug(f"{username}: rejoining the livestream")
     finally:
         writer.close()
+    if ended and writer.last_media is not None:
+        ended(time.time() - (writer.clock() - writer.last_media))
     if not writer.started:
         if writer.problem:  # not even the first file could be made
             raise writer.problem
@@ -1162,4 +1171,7 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                     f"{writer.problem.strerror or writer.problem}")
     for path in writer.paths:
         log.info(f"{username}: livestream saved to {path.name}")
+    if chat:
+        await chat.last_look()
+        chat.save(writer.starts, writer.paths)
     return writer.paths
