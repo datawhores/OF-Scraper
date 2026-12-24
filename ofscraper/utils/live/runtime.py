@@ -14,6 +14,7 @@ import time
 from contextvars import ContextVar
 
 import ofscraper.utils.events as events
+import ofscraper.utils.live.view as view
 from ofscraper.utils.username_match import matches_account, username_keys
 
 log = logging.getLogger("shared")
@@ -888,6 +889,7 @@ def options(s=None) -> dict:
         "max_failures": _int_env("LIVE_MAX_FAILURES", DEFAULT_MAX_FAILURES, minimum=1),
         "check_concurrency": _int_env("LIVE_CHECK_CONCURRENCY", 5, minimum=1),
         "chat": bool(getattr(s, "live_chat", False)),
+        "view": bool(getattr(s, "live_view", False)),
         "mark_read": getattr(s, "mark_read", None) or [],
         "download_new": getattr(s, "download_new", None) or [],
         "usernames": getattr(s, "usernames", None),
@@ -953,6 +955,9 @@ class LiveThread(threading.Thread):
         self.loop = loop
         try:
             asyncio.set_event_loop(loop)
+            opts = options()
+            if opts["view"]:
+                view.start(chat=opts["chat"])
             self.stop_event = asyncio.Event()
             self.ready.set()
             self.task = loop.create_task(self.runner(self.watch, self.stop_event))

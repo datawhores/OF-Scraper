@@ -119,6 +119,13 @@ live_chat_option = click.option(
     default=False,
 )
 
+live_view_option = click.option(
+    "--live-view",
+    help="Open each livestream in VLC while it's recorded (off by default; VLC has to be installed). With --live-chat the newest comments are shown over the picture, which is then about 12 seconds behind so that they match it",
+    is_flag=True,
+    default=False,
+)
+
 mark_read_option = click.option(
     "--mark-read",
     help="OnlyFans only, with --live-watch: mark these creators' chats as read as their messages arrive, paid messages and tips included. Comma- or space-separated usernames; other chats aren't touched",

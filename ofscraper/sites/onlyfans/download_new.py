@@ -47,7 +47,7 @@ STOP_WAIT = 10
 # What the short scan decides itself, by the options' names. The user's other options are kept.
 _OWN = {
     "daemon", "daemon_jitter", "profiles", "live", "live_watch", "live_interval", "live_jitter", "live_max",
-    "live_chat", "mark_read", "download_new", "refresh_users", "actions", "dry_run", "dry_run_json", "posts",
+    "live_chat", "live_view", "mark_read", "download_new", "refresh_users", "actions", "dry_run", "dry_run_json", "posts",
     "download_area", "like_area", "post_id", "media_id", "label", "scrape_paid", "list_paid_creators", "before",
     "after", "force_all", "redownload", "retry_permanent_skips", "migrate_sqlite_to_postgres",
 }
