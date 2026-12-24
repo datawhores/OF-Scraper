@@ -3,9 +3,14 @@ account sent is downloaded. It is on by default: that media is skipped. With
 it off the media goes through like the creator's own. --self-media-only
 downloads that media and nothing else, whatever the setting says."""
 
+import asyncio
 from types import SimpleNamespace
 
+import arrow
 import pytest
+
+import ofscraper.data.api.common.after as after_mod
+import ofscraper.data.api.messages as messages_api
 
 import ofscraper.filters.media.filters as filters
 import ofscraper.utils.me as me_util
@@ -101,6 +106,43 @@ def test_self_media_only_keeps_nothing_but_the_media_the_account_sent(only_mine,
     monkeypatch.setenv("FILTER_SELF_MEDIA", value)
     posts = [message(1, MODEL_ID, [101, 102]), message(2, MY_ID, [201])]
     assert to_download(posts) == [201]
+
+
+@pytest.fixture
+def repeat_run(monkeypatch):
+    """A creator scanned before, with nothing left to download as far as the
+    database knows: an older one may not list the media the account sent."""
+    options = SimpleNamespace(after=None, incremental_downloads=True, actions=["download"], self_media_only=False)
+    monkeypatch.setattr(settings, "get_settings", lambda: options)
+    monkeypatch.setattr(after_mod, "read_full_after_scan_check", lambda *a: False)
+
+    def gives(value):
+        async def read(*args, **kwargs):
+            return value
+        return read
+
+    monkeypatch.setattr(messages_api, "get_messages_media", gives([{"media_id": 101}]))
+    monkeypatch.setattr(messages_api, "get_deleted_messages_ids", gives([]))
+    monkeypatch.setattr(messages_api.pending, "missing_rows", gives([]))
+    monkeypatch.setattr(messages_api, "get_newest_message_date", gives(arrow.get("2024-08-01").float_timestamp))
+    return options
+
+
+def scan_start():
+    return arrow.get(asyncio.run(messages_api.get_after(MODEL_ID, NAME))).format("YYYY-MM-DD")
+
+
+def test_self_media_only_scans_the_older_messages_again(repeat_run):
+    assert scan_start() == "2024-08-01"
+    repeat_run.self_media_only = True
+    assert after_mod.get_after_pre_checks(MODEL_ID, "Messages") == 0  # Fansly's scan asks this too
+    assert scan_start() == "2000-01-01"
+
+
+def test_a_chosen_start_date_wins_over_self_media_only(repeat_run):
+    repeat_run.self_media_only = True
+    repeat_run.after = arrow.get("2023-05-01")
+    assert scan_start() == "2023-05-01"
 
 
 def test_self_media_only_is_an_option():

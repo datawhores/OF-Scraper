@@ -88,7 +88,7 @@ def _plain_run():
         and list(getattr(s, "actions", None) or []) == ["download"]
         and not any(
             getattr(s, name, None)
-            for name in ("force_all", "post_id", "label", "text", "text_only", "self_media_only", "dry_run", "before_original")
+            for name in ("force_all", "post_id", "label", "text", "text_only", "dry_run", "before_original")
         )
     )
 
