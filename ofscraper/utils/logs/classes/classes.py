@@ -55,7 +55,7 @@ class SensitiveFormatter(logging.Formatter):
     by fetching all patterns from the 'sensitive' module at runtime.
     """
 
-    def _filter(self, s: str) -> str:
+    def _redact(self, s: str) -> str:
         # Fetch the rules
         sensitive_dict = sensitive.getSenstiveDict()
         for pattern, replacement in sensitive_dict.items():
@@ -66,12 +66,22 @@ class SensitiveFormatter(logging.Formatter):
                 # DO NOT use sys.stderr here if you are worried about Rich.
                 # Instead, modify 's' to include the warning.
                 # This ensures Rich prints it safely as part of the log line.
-                s += f"\n [LOGGING ERROR: Bad regex pattern '{pattern}']"
+                # Without the pattern: it can be the secret itself.
+                s += "\n [LOGGING ERROR: skipped a pattern that hides private values: not a regex]"
         return s
 
+    def _convert(self, s: str) -> str:
+        return s
+
+    def _filter(self, s: str) -> str:
+        return self._convert(self._redact(s))
+
     def format(self, record: logging.LogRecord) -> str:
-        original = super().format(record)
-        return self._filter(original)
+        line = super().format(record)
+        # The time and place before the message hold nothing private, and a
+        # home folder called "media" must not rewrite them
+        start = max(line.find(record.message), 0)
+        return self._convert(line[:start] + self._redact(line[start:]))
 
 
 class DiscordFormatter(SensitiveFormatter):
@@ -80,10 +90,7 @@ class DiscordFormatter(SensitiveFormatter):
     for safe display in Discord.
     """
 
-    def _filter(self, s: str) -> str:  # Added 'self'
-        # First, apply the parent's sensitive data filtering
-        t = super()._filter(s)
-
+    def _convert(self, t: str) -> str:
         # --- Convert Rich-style tags to Discord Markdown ---
         t = re.sub(
             r"\[bold[^\]]*](.*?)\[/bold[^\]]*]", r"**\1**", t, flags=re.IGNORECASE
@@ -119,8 +126,5 @@ class LogFileFormatter(SensitiveFormatter):
     after redacting sensitive information.
     """
 
-    def _filter(self, s: str) -> str:  # Added 'self'
-        # First, apply the parent's sensitive data filtering
-        t = super()._filter(s)
-        # Then, strip all rich markup for a plain text representation
+    def _convert(self, t: str) -> str:
         return strip_markup(t)

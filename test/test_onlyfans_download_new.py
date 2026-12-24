@@ -64,7 +64,10 @@ def message(*openable, uid=WANTED, **more):
 
 
 @pytest.fixture(autouse=True)
-def quick(monkeypatch):
+def quick(monkeypatch, tmp_path_factory):
+    config = tmp_path_factory.mktemp("config") / "config.json"
+    config.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(download_new.common_paths, "get_config_path", lambda: config)
     monkeypatch.setattr(download_new, "READY_WAITS", (0, 0, 0))
     monkeypatch.setattr(download_new, "LOOKUP_WAITS", (0, 0))
     monkeypatch.setattr(download_new, "scan_command", lambda name, areas, ids=(), everything=False: (
@@ -151,6 +154,49 @@ def test_media_still_being_prepared_is_waited_for():
     assert len(site.asked) == 2
 
 
+def test_a_creator_removed_while_their_media_is_prepared_isnt_scanned():
+    creators = {str(WANTED): "wanted"}
+    site = OnlyFans(post=[post(True, isMediaReady=False), post(True)])
+
+    class Removed(OnlyFans):
+        def requests_async(self, url=None, **more):
+            if len(self.asked) == 1:
+                creators.clear()
+            return super().requests_async(url, **more)
+
+    async def go():
+        arrivals = download_new.Arrivals(Removed(**site.replies), creators)
+        await arrivals._post("7")
+        assert arrivals.jobs == {}
+
+    asyncio.run(go())
+
+
+def test_a_creator_removed_while_their_scan_waits_isnt_scanned():
+    made = []
+
+    async def scan(command):
+        made.append(command[0])
+        creators.pop("202", None)  # removed during the first one's scan
+        return 0
+
+    creators = {"101": "wanted", "202": "removed", "303": "last"}
+
+    async def go():
+        arrivals = download_new.Arrivals(None, creators, scan)
+        for name in list(creators.values()):
+            arrivals.add(name, download_new.TIMELINE)
+        worker = asyncio.create_task(arrivals.scans())
+        async with asyncio.timeout(10):
+            while "last" not in made:
+                await asyncio.sleep(0.01)
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+
+    asyncio.run(go())
+    assert made == ["wanted", "last"]
+
+
 def test_a_scan_waits_for_the_daemon_pass():
     made = []
 
@@ -159,7 +205,7 @@ def test_a_scan_waits_for_the_daemon_pass():
         return 0
 
     async def go():
-        arrivals = download_new.Arrivals(None, {}, scan)
+        arrivals = download_new.Arrivals(None, {str(WANTED): "wanted"}, scan)
         with turns.scanning():
             worker = asyncio.create_task(arrivals.scans())
             arrivals.add("wanted", "timeline")

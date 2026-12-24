@@ -237,7 +237,7 @@ Optional filename pattern (without extension) for livestream recordings. When em
 
 **Default:** `[]` · **Read by:** `get_live_download_new()` in `ofscraper/utils/config/data.py`
 
-OnlyFans creators whose new posts and messages `--live-watch` downloads as they arrive, in addition to the ones named with `--download-new`: a list or comma-separated string of usernames. A running `--live-watch` sees a change to this list within about 5 seconds, without a restart, so recordings go on. A creator who is added gets what's posted from then on; run a normal download for what's already there. While the file isn't valid JSON, the last list stays in use. See [`--download-new`](cli.md).
+OnlyFans creators whose new posts and messages `--live-watch` downloads as they arrive, in addition to the ones named with `--download-new`: a list or comma-separated string of usernames. A running `--live-watch` sees a change to this list within about 5 seconds, without a restart, so recordings go on. A creator who is added gets what's posted from then on, and those of their newest 50 posts that were locked at the last download and have opened since; run a normal download for the rest. While the file isn't valid JSON, the last list stays in use. See [`--download-new`](cli.md).
 
 ### `live_options.mark_read`
 

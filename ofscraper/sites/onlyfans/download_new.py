@@ -22,6 +22,7 @@ import sys
 import arrow
 
 import ofscraper.main.close.exit_status as exit_status
+import ofscraper.utils.config.file as config_file
 import ofscraper.utils.live.turns as turns
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
@@ -43,11 +44,12 @@ CHECK_EVERY = 3600
 SCAN_ALL_FROM = 3  # this many newest posts opened: the older ones may have too
 EVERY_AREA = ("archived", "pinned", "streams", TIMELINE)
 STOP_WAIT = 10
+CONFIG_WAIT = 5
 
 # What the short scan decides itself, by the options' names. The user's other options are kept.
 _OWN = {
     "daemon", "daemon_jitter", "profiles", "live", "live_watch", "live_interval", "live_jitter", "live_max",
-    "live_chat", "mark_read", "download_new", "refresh_users", "actions", "dry_run", "dry_run_json", "posts",
+    "live_chat", "live_view", "mark_read", "download_new", "refresh_users", "actions", "dry_run", "dry_run_json", "posts",
     "download_area", "like_area", "post_id", "media_id", "label", "scrape_paid", "list_paid_creators", "before",
     "after", "force_all", "redownload", "retry_permanent_skips", "migrate_sqlite_to_postgres",
 }
@@ -201,6 +203,8 @@ class Arrivals:
                 break
             await asyncio.sleep(wait)
             item = await read() or item
+            if uid not in self.creators:
+                return  # removed in the meantime
         media = _openable(item)
         if not media or self.seen.get((area, ident)) == media:
             return
@@ -259,6 +263,9 @@ class Arrivals:
             await wanted.wait_for_change(CHECK_EVERY)
 
     async def _scan_creator(self, name, areas: dict):
+        # without the file, a scan would make one with the default settings and download with those
+        while not config_file.keep_file():
+            await asyncio.sleep(CONFIG_WAIT)
         log.info(f"{name}: something new, downloading it")
         older = set().union(*areas.values())
         commands = [scan_command(name, areas)]
@@ -286,6 +293,9 @@ class Arrivals:
             while self.jobs:
                 name = next(iter(self.jobs))
                 areas = self.jobs.pop(name)
+                if name not in self.creators.values():
+                    self.opened.discard(name)
+                    continue  # removed in the meantime
                 try:
                     await self._scan_creator(name, areas)
                 except OSError as e:

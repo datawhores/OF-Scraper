@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 import ofscraper.commands.scraper.utils.schedule as daemon_schedule
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.main.close.status_file as status_file
+import ofscraper.utils.config.file as config_file
 import ofscraper.utils.context.exit as exit_context
 from ofscraper.utils.timestamps import parse_utc
 
@@ -258,6 +259,7 @@ def run_profiles_pass(
 
     all_ok = True
     for profile in profiles:
+        config_file.wait_for_file()
         cmd = build_child_command(profile, raw_argv=raw_argv)
         log.info(f"Daemon pass: starting profile '{profile}'")
         progress = _now_iso()

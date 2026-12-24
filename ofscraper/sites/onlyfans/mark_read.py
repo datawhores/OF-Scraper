@@ -34,20 +34,22 @@ async def _read(c, url) -> dict:
 NOT_FOUND = "{} wasn't found on OnlyFans, so their messages stay unread"
 
 
-async def find_ids(c, names, not_found) -> dict:
-    """The account id of each creator, as ``{id: username}``. One that can't be found is named in the log."""
-    found = {}
+async def find_ids(c, names, not_found) -> tuple[dict, list]:
+    """The creators as ``{account id: username}``, and the names whose lookup failed, to try again. One that doesn't
+    exist is named in the log."""
+    found, failed = {}, []
     for name in names:
         try:
             uid = (await _read(c, of_env.getattr("profileEP").format(quote(name, safe="")))).get("id")
         except Exception as e:
             log.debug(f"Reading {name}'s profile failed: {type(e).__name__}")
-            uid = None
+            failed.append(name)
+            continue
         if uid is None:
             log.warning(not_found.format(name))
         else:
             found[str(uid)] = name
-    return found
+    return found, failed
 
 
 async def mark(c, uid: str, name: str) -> bool:

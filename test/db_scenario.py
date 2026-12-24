@@ -15,6 +15,7 @@ import arrow
 
 import ofscraper.db.operations as operations
 import ofscraper.db.operations_.labels as labels
+import ofscraper.db.operations_.livestream_chat as livestream_chat
 import ofscraper.db.operations_.livestreams as livestreams
 import ofscraper.db.operations_.media as media
 import ofscraper.db.operations_.messages as messages
@@ -38,7 +39,7 @@ DAY3_OFFSET = "2024-03-05T08:30:00+02:00"
 DATE_KEYS = {"created_at", "finished_at", "posted_at", "first_seen_at", "last_seen_at"}
 TABLES = (
     "medias", "posts", "messages", "stories", "others", "products", "labels",
-    "livestreams", "profiles", "models", "schema_flags",
+    "livestreams", "livestream_tips", "livestream_viewers", "livestream_goals", "profiles", "models", "schema_flags",
 )
 # when the scenario's clock starts: the names' dates are counted from here
 START = "2024-05-01T12:00:00+00:00"
@@ -287,6 +288,15 @@ async def scenario():
     await livestreams.save_livestream(70, "", 0, True, DAY1, None, **two)
     out["streams one"] = await livestreams.get_livestreams(**one)
     out["streams two"] = await livestreams.get_livestreams(**two)
+    # saved again: what's there stays
+    for amount in (4.99, 7):
+        await livestream_chat.save_livestream_chat(70, [("5", amount, DAY1), ("6", 20, DAY3_OFFSET)], [(DAY1, 30)],
+                                                   [(DAY1, "camera", 500, amount)], **one)
+    await livestream_chat.save_livestream_chat(70, [("5", 1, DAY1)], [], **two)
+    out["tips one"] = await livestream_chat.get_livestream_tips(**one)
+    out["tips two"] = await livestream_chat.get_livestream_tips(**two)
+    out["viewers one"] = await livestream_chat.get_livestream_viewers(**one)
+    out["goals one"] = await livestream_chat.get_livestream_goals(**one)
     # a label's id can be a word
     await labels.write_labels_table(
         SimpleNamespace(label_id="archived", name="Archived", type="archived"),
