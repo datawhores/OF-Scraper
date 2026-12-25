@@ -142,6 +142,7 @@ class LiveStreamApp(App):
         Binding("S", "stop_all", "Stop All"),
         Binding("s", "stop_creator", "Stop Creator"),
         Binding("r", "resume_creator", "Resume Creator"),
+        Binding("v", "watch_creator", "Watch in VLC"),
         Binding("space", "toggle_pause", "Pause Polls"),
         Binding("minus", "slots_down", "Slots -"),
         Binding("plus", "slots_up", "Slots +"),
@@ -638,6 +639,8 @@ class LiveStreamApp(App):
                 self._stop_entry(entry)
             elif entry.status in RESUMABLE_STATUSES:
                 self._resume_entry(entry)
+        elif col_key == "act_watch":
+            self._watch_entry(entry)
         elif col_key == "act_remove":
             self._remove_entry(entry)
         elif col_key == "act_folder":
@@ -852,6 +855,30 @@ class LiveStreamApp(App):
             self.notify("Highlight a creator row first.", severity="warning")
             return
         self._resume_entry(entry)
+
+    def _watch_entry(self, entry: StreamRowState) -> None:
+        import ofscraper.utils.live.view as view
+
+        if entry.status != "recording" or not entry.part_paths:
+            self.notify(f"{entry.username} isn't being recorded right now, so there's nothing to show.", markup=False)
+            return
+        site = entry.key.split(":", 1)[0]
+        try:
+            opened = view.watch(site, entry.username, entry.part_paths[-1], chat=self._chat_enabled)
+        except FileNotFoundError as e:
+            self.notify(str(e), severity="warning", markup=False)
+            return
+        self.notify(
+            f"Opening {entry.username} in VLC..." if opened else f"{entry.username} is open in VLC already.",
+            markup=False,
+        )
+
+    def action_watch_creator(self) -> None:
+        entry = self._selected_entry()
+        if entry is None:
+            self.notify("Highlight a creator row first.", severity="warning")
+            return
+        self._watch_entry(entry)
 
     def action_stop_all(self) -> None:
         ids = [e.account_id for e in self._store.stoppable_entries()]

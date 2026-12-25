@@ -1488,3 +1488,64 @@ def test_the_chat_can_be_turned_on_for_onlyfans(tui_env, monkeypatch):
             app._live_thread.stop(timeout=5)
 
     asyncio.run(run())
+
+
+# ------------------------------------------------------------------ Watch
+
+
+def test_watch_shows_the_highlighted_stream_with_the_chat_if_its_on(tui_env, monkeypatch, tmp_path):
+    from ofscraper.classes.live_tui.formatters import COLUMNS
+    from ofscraper.utils.live import view
+
+    asked, notes = [], []
+
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test(size=(200, 50)) as pilot:
+            monkeypatch.setattr(app, "notify", lambda text, **kw: notes.append(text))
+            app._handle_stream({"site": "onlyfans", "account_id": "1", "username": "ann", "status": "joining"})
+            await pilot.pause()
+            app.action_watch_creator()
+            assert not asked, "there's nothing to show yet"
+            path = tmp_path / "ann.mkv"
+            app._handle_stream({"site": "onlyfans", "account_id": "1", "username": "ann", "status": "recording",
+                                "part_path": path})
+            monkeypatch.setattr(view, "watch", lambda *a, **kw: asked.append((a, kw)) or True)
+            await pilot.press("v")
+            app._chat_enabled = True
+            table = app.query_one("#streams_table")
+            table.move_cursor(row=0, column=[key for key, _, _ in COLUMNS].index("act_watch"))
+            await pilot.press("enter")
+            assert asked == [(("onlyfans", "ann", path), {"chat": False}), (("onlyfans", "ann", path), {"chat": True})]
+
+            def missing(*a, **kw):
+                raise FileNotFoundError("VLC wasn't found")
+
+            monkeypatch.setattr(view, "watch", missing)
+            app.action_watch_creator()
+            assert notes[-1] == "VLC wasn't found"
+            app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_the_help_line_names_what_can_be_clicked(tui_env):
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test():
+            line = str(app.query_one("#keybind_footer", Static).render())
+            app._live_thread.stop(timeout=5)
+        assert "[Stop/Resume] / [Watch] / [Remove] / [Folder]" in line
+
+    asyncio.run(run())
+
+
+def test_only_a_stream_being_recorded_can_be_watched():
+    from ofscraper.classes.live_tui.formatters import format_cells
+
+    def cell(status):
+        row = StreamRowState(key="onlyfans:1", site="OnlyFans", account_id="1", username="ann", status=status)
+        return format_cells(row, 0, chat_enabled=False)["act_watch"].plain
+
+    assert cell("recording") == "[Watch]"
+    assert {cell(s) for s in ("offline", "joining", "queued", "ended", "backoff")} == {"—"}

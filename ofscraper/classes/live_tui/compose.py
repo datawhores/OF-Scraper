@@ -86,13 +86,13 @@ def compose_live_tui():
             yield RichLog(id="live_chat_log", wrap=True, highlight=False, markup=False, max_lines=1000)
 
     yield Static(
-        "[bold cyan]Click Cell[/bold cyan] [Stop/Resume] / [Remove] / [Folder]  "
+        "[bold cyan]Click Cell[/bold cyan] \\[Stop/Resume] / \\[Watch] / \\[Remove] / \\[Folder]  "
         "[bold cyan]p[/bold cyan] Poll  "
         "[bold cyan]w[/bold cyan] Following  "
         "[bold cyan]u[/bold cyan] Add User  "
         "[bold cyan]/[/bold cyan] Search  "
         "[bold cyan]a / S[/bold cyan] Start/Stop All  "
-        "[bold cyan]s / r / d / o[/bold cyan] Row Actions  "
+        "[bold cyan]s / r / v / d / o[/bold cyan] Row Actions  "
         "[bold cyan]c[/bold cyan] Chat  "
         "[bold cyan]f[/bold cyan] Filter  "
         "[bold cyan]q[/bold cyan] Quit",

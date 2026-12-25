@@ -48,6 +48,7 @@ STATUS_STYLE = {
 COLUMNS = (
     ("username", "Creator", 20),
     ("act_toggle", "Rec", 11),
+    ("act_watch", "Watch", 9),
     ("act_remove", "Remove", 10),
     ("act_folder", "Folder", 10),
     ("status", "Status", 18),
@@ -155,6 +156,11 @@ def format_cells(
 
     return {
         "act_toggle": toggle_cell,
+        "act_watch": (
+            Text("[Watch]", style="bold bright_green")
+            if entry.status == "recording"
+            else Text("—", style="dim white")
+        ),
         "act_remove": Text("[Remove]", style="bold red"),
         # a name the lookups can't find has no recordings to open
         "act_folder": (

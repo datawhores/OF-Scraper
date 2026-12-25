@@ -788,7 +788,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     # the live screen can turn it on and off
                     if getattr(watcher, "chat_enabled", opts["chat"]):
                         chat = live_chat.StreamChat(stream["accountId"], stream["username"], auth.get("auth_id"),
-                                                   shown=bool(opts.get("view")))
+                                                   shown=bool(opts.get("view") or opts.get("tui")))
                     recorded = _Recorded(checks, stream["username"], chat)
                     try:
                         with site_socket.also(handlers, chat.handlers() if chat else {}):
