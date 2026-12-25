@@ -231,6 +231,21 @@ def encoded_frames(codec_name: str, count: int, size=(320, 240)):
     return frames
 
 
+def test_the_sound_has_the_header_android_needs(tmp_path):
+    """Matroska requires it for Opus, and Android's own player refuses a file without it."""
+    import av
+
+    writer = live_agora.MkvWriter(tmp_path / "live.mkv")
+    for i, (v, a) in enumerate(zip(encoded_frames("VP8", 30), opus_frames(30))):
+        writer.add("video", v)
+        writer.add("audio", a)
+    writer.close()
+    with av.open(str(tmp_path / "live.mkv")) as saved:
+        head = saved.streams.audio[0].codec_context.extradata
+        assert head and head.startswith(b"OpusHead") and head[9] == 2
+        assert len([p for p in saved.demux(audio=0) if p.size]) == 30
+
+
 def opus_frames(count: int):
     from aiortc.codecs import CODECS, get_encoder
 
