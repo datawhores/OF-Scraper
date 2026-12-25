@@ -21,6 +21,8 @@ import ofscraper.utils.live.runtime as runtime
 from ofscraper.utils.context.exit import SigtermInterrupt
 
 async def record(watch, stop):
+    # the main thread is still starting this one: a signal then can end in a RuntimeError from its lock
+    await asyncio.sleep(0.5)
     signal.raise_signal(signal.SIGTERM)
     await stop.wait()
     print("RECORDING CLOSED", flush=True)
