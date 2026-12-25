@@ -1,8 +1,10 @@
+import functools
 import logging
 import re
 
-from rich.errors import MarkupError
+from rich.errors import MarkupError, StyleSyntaxError
 from rich.logging import RichHandler
+from rich.style import Style
 from rich.text import Text
 
 # Assumes you have this module for getting sensitive patterns
@@ -14,12 +16,41 @@ def _unescape(t: str) -> str:
     return re.sub(r"\\(\[)", r"\1", t)
 
 
+@functools.lru_cache(maxsize=1024)
+def _is_style(tag: str) -> bool:
+    """Whether the text of a tag, such as "bold red" or "/bold", is formatting."""
+    name = tag.removeprefix("/").strip()
+    if not name or name == "link" or name.startswith("link=http"):
+        return True
+    try:
+        Style.parse(name)
+    except StyleSyntaxError:
+        return False
+    return True
+
+
+def keep_brackets(t: str) -> str:
+    """Escape text in brackets that isn't formatting, such as a "[creator]"
+    before a message: Rich takes any lowercase word in brackets for a style,
+    and leaves it out."""
+
+    def escaped(match):
+        slashes, tag = match.groups()
+        # an odd number of backslashes escapes it already
+        if len(slashes) % 2 or _is_style(tag):
+            return match.group()
+        return f"{slashes * 2}\\[{tag}]"
+
+    # what Rich reads as a tag (rich.markup.RE_TAGS)
+    return re.sub(r"(\\*)\[([a-z#/@][^\[]*?)\]", escaped, t)
+
+
 def strip_markup(t: str) -> str:
     """Plain text of a Rich-markup string; the text as is (escapes removed) if
     the markup is broken (e.g. a stray closing tag), so the line is still
     logged."""
     try:
-        return Text.from_markup(t).plain
+        return Text.from_markup(keep_brackets(t)).plain
     except MarkupError:
         return _unescape(t)
 
@@ -30,7 +61,7 @@ class SafeRichHandler(RichHandler):
 
     def render_message(self, record, message):
         try:
-            return super().render_message(record, message)
+            return super().render_message(record, keep_brackets(message))
         except MarkupError:
             return Text(_unescape(message))
 
