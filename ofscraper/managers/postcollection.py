@@ -163,8 +163,10 @@ class PostCollection:
         expected says why."""
         if self._left_out_logged:
             return
+        # with --self-media-only the creator's own media was never wanted
+        posts = helpers.own_posts(self.posts) if settings.self_media_only() else self.posts
         totals = {}
-        for post in self.posts:
+        for post in posts:
             for setting, count in (post.left_out or {}).items():
                 totals[setting] = totals.get(setting, 0) + count
         downloaded = self.left_out.get("already downloaded", 0)
@@ -183,7 +185,7 @@ class PostCollection:
         log.info(
             f"[{self.username}] {total} media left out: {', '.join(reasons)}{hint}"
         )
-        blocked = [f"{p.responsetype} {p.id}" for p in self.posts if (p.left_out or {}).get(BLOCK_ADS)]
+        blocked = [f"{p.responsetype} {p.id}" for p in posts if (p.left_out or {}).get(BLOCK_ADS)]
         if blocked:
             # to check for posts that aren't ads
             log.debug(f"[{self.username}] posts left out by block_ads: {', '.join(blocked)}")

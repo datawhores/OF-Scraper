@@ -530,6 +530,12 @@ def final_post_sort(post):
     return post
 
 
+def own_posts(posts):
+    """The posts and messages the account running the script sent."""
+    my_id = str(me_util.get_id())  # text on Fansly
+    return [post for post in posts if str(post.fromuser) == my_id]
+
+
 def seperate_self(media):
     """
     Filters out media that was posted by the user running the script, or
