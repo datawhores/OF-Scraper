@@ -27,9 +27,10 @@ def trace_progress_log(area, data, offset=None):
         return
     log.trace(f"{common_logs.PROGRESS_RAW_TITLE.format(area)}")
     for count, ele in enumerate(data):
-        if offset != None and offset != False:
-            log.trace(common_logs.PROGRESS_RAW_OFFSET.format(offset, area, count, ele))
-        log.trace(common_logs.PROGRESS_RAW.format(area, count, ele))
+        if offset is not None and offset is not False:
+            log.trace(common_logs.PROGRESS_RAW_OFFSET.format(area, offset, count, ele))
+        else:
+            log.trace(common_logs.PROGRESS_RAW.format(area, count, ele))
 
 
 def trace_log_raw(title, responseArray, final_count=None):
@@ -40,4 +41,4 @@ def trace_log_raw(title, responseArray, final_count=None):
     else:
         log.trace(common_logs.FINAL_COUNT.format(title))
     for count, ele in enumerate(responseArray):
-        log.trace(f"[{title}]  current item count:{count} data: {ele}")
+        log.trace(f"[{title}] current item count: {count} data: {ele}")

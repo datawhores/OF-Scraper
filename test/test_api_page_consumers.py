@@ -145,7 +145,7 @@ FAILED = [("TRACEBACK", "RuntimeError('boom')"), ("TRACEBACK", "<traceback>")]
 
 
 def ids_line(name, values):
-    return (10, f"[bold]\\[{name} In progress ids][/bold]  {values}")
+    return (10, f"[bold]\\[{name} In progress ids][/bold] {values}")
 
 
 POST_AREAS = {
@@ -173,8 +173,8 @@ POST_AREAS = {
         None,
         "Streams task",
         [
-            "[bold]Streams Final ids[/bold]  [1, 2, 4, 5, 3]",
-            "[bold]Streams Final count[bold]: 5 post(s) ",
+            "[bold]Streams Final ids[/bold] [1, 2, 4, 5, 3]",
+            "[bold]Streams Final count[/bold]: 5 post(s)",
         ],
         "Streams final",
     ),
@@ -184,8 +184,8 @@ POST_AREAS = {
         None,
         "Messages task",
         [
-            "[bold]Messages Final ids[/bold]  [1, 2, 4, 5, 3]",
-            "[bold]Messages Final count[bold]: 5 post(s) ",
+            "[bold]Messages Final ids[/bold] [1, 2, 4, 5, 3]",
+            "[bold]Messages Final count[/bold]: 5 post(s)",
         ],
         "Messages final",
     ),
@@ -195,8 +195,8 @@ POST_AREAS = {
         "Pinned",
         "Pinned task",
         [
-            "[bold]Pinned Final ids[/bold]  [1, 2, 4, 5, 3]",
-            "[bold]Pinned Final count[bold]: 5 post(s) ",
+            "[bold]Pinned Final ids[/bold] [1, 2, 4, 5, 3]",
+            "[bold]Pinned Final count[/bold]: 5 post(s)",
         ],
         "Pinned final",
     ),
@@ -205,7 +205,7 @@ POST_AREAS = {
         "Paid Content Pages Progress",
         "Paid",
         "Purchased tasks",
-        ["[bold]Paid Final count[bold]: 5 post(s) "],
+        ["[bold]Paid Final count[/bold]: 5 post(s)"],
         "Purchased final",
     ),
     "stories": (
@@ -213,7 +213,7 @@ POST_AREAS = {
         "Stories Pages Progress",
         None,
         "Stories task",
-        ["[bold]Stories Final ids[/bold]  [1, 2, 4, 5, 3]"],
+        ["[bold]Stories Final ids[/bold] [1, 2, 4, 5, 3]"],
         "Stories final",
     ),
     "highlight posts": (
@@ -222,8 +222,8 @@ POST_AREAS = {
         None,
         "Highlights list posts task",
         [
-            "[bold]Highlight List Posts Final ids[/bold]  [1, 2, 4, 5, 3]",
-            "[bold]Highlight List Posts Final count[bold]: 5 post(s) ",
+            "[bold]Highlight List Posts Final ids[/bold] [1, 2, 4, 5, 3]",
+            "[bold]Highlight List Posts Final count[/bold]: 5 post(s)",
         ],
         "Highlights lists posts final",
     ),
@@ -233,8 +233,8 @@ POST_AREAS = {
         "Label Names",
         "Labels names tasks",
         [
-            "[bold]Labels Names Final ids[/bold]  [1, 2, 4, 5, 3]",
-            "[bold]Label Names Final count[bold]: 5 labels ",
+            "[bold]Label Names Final ids[/bold] [1, 2, 4, 5, 3]",
+            "[bold]Label Names Final count[/bold]: 5 labels",
         ],
         "Labels names final",
     ),
@@ -265,7 +265,7 @@ def test_post_pages_are_merged_once_each(rec, area):
         f"[bold]\\[{trace_label} In progress raw data][/bold] total item"
     ] * 4
     if final_trace:
-        titles.append(f"[bold]{final_trace} Final Count[bold] ")
+        titles.append(f"[bold]{final_trace} Final Count[/bold]")
     assert trace_titles(rec) == titles
 
 
@@ -276,9 +276,9 @@ def test_highlight_list_keeps_each_id_once(rec):
     assert rec.progress == progress_updates("Highlights List Progress", 5)
     assert rec.fetch_tasks == 3
     assert non_trace(rec) == FAILED + [
-        (10, "[bold]Highlight List Final count[bold]: 5 highlights "),
+        (10, "[bold]Highlight List Final count[/bold]: 5 highlights"),
     ]
-    assert trace_titles(rec) == ["[bold]Highlights list final Final Count[bold] "]
+    assert trace_titles(rec) == ["[bold]Highlights list final Final Count[/bold]"]
 
 
 def test_all_paid_keeps_repeats_and_caches_ids(rec, monkeypatch):
@@ -296,7 +296,7 @@ def test_all_paid_keeps_repeats_and_caches_ids(rec, monkeypatch):
     assert non_trace(rec) == FAILED
     assert trace_titles(rec) == [
         "[bold]\\[Purchased all users tasks In progress raw data][/bold] total item"
-    ] * 4 + ["[bold]Purchased all users final Final Count[bold] "]
+    ] * 4 + ["[bold]Purchased all users final Final Count[/bold]"]
 
 
 def test_all_paid_stop_requested_skips_the_cache(rec, monkeypatch):
@@ -351,12 +351,12 @@ def test_label_posts_are_kept_per_label(rec, monkeypatch):
         *FAILED,
         ids_line("Label Content", [2]),
         ids_line("Label Content", [4]),
-        (10, "[bold]All Labels Content Final ids[/bold]  [1, 2, 3, 4, 2]"),
-        (10, "[bold]Labels Individual Content Final ids[/bold] \na:[1, 2, 3, 4]\nb:[2]"),
-        (10, "[bold]All Labels Content Final count[bold]: 5 post(s) "),
+        (10, "[bold]All Labels Content Final ids[/bold] [1, 2, 3, 4, 2]"),
+        (10, "[bold]Labels Individual Content Final ids[/bold]\na:[1, 2, 3, 4]\nb:[2]"),
+        (10, "[bold]All Labels Content Final count[/bold]: 5 post(s)"),
         (
             10,
-            "[bold]Labels Individual Content -> Final Count[bold] \na:4 posts\nb:1 posts",
+            "[bold]Labels Individual Content -> Final Count[/bold]\na:4 posts\nb:1 posts",
         ),
     ]
 

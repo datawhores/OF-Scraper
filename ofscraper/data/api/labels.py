@@ -192,7 +192,7 @@ async def process_tasks_labels(generators):
 
     output = await collect_pages(generators, "Label Names Pages Progress", on_new)
     log.debug(
-        f"{common_logs.FINAL_IDS.format('Labels Names')} {list(map(lambda x: x['id'], output))}"
+        f"{common_logs.FINAL_IDS.format('Label Names')} {list(map(lambda x: x['id'], output))}"
     )
     trace_log_raw(f"{API} names final", output, final_count=True)
     log.debug(

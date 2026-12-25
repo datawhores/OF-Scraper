@@ -124,7 +124,8 @@ def add_other_handler(log, clear=True):
     if clear:
         log.handlers.clear()
 
-    format = r" %(asctime)s:\[%(module)s.%(funcName)s:%(lineno)d]  %(message)s"
+    # "\[" as the line is read as Rich markup once: that would leave out the brackets and what's in them
+    format = r"%(asctime)s %(levelname)-10s \[%(module)s.%(funcName)s:%(lineno)d] %(message)s"
     log.setLevel(1)
     # the root logger has the file's handler too (outside.py): a line would be there twice
     log.propagate = False

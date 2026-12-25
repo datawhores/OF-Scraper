@@ -868,7 +868,7 @@ class sessionManager:
             stop=self._stop_after(retries, exceptions),
             wait=tenacity.wait.wait_random(min=wait_min, max=wait_max),
             before=lambda x: (
-                log.debug(f"[bold]attempt: {x.attempt_number}[bold] for {hide_link(url)}")
+                log.debug(f"attempt: {x.attempt_number} for {hide_link(url)}")
                 if x.attempt_number > 1
                 else None
             ),
@@ -927,9 +927,9 @@ class sessionManager:
                         )
                         if not r.ok and r.status_code != 404:
                             error_text = r.text_()
-                            log.debug(f"[bold]failed: [bold] {hide_link(r.url)}")
-                            log.debug(f"[bold]status: [bold] {r.status_code}")
-                            log.debug(f"[bold]response text [/bold]: {error_text}")
+                            log.debug(f"failed: {hide_link(r.url)}")
+                            log.debug(f"status: {r.status_code}")
+                            log.debug(f"response text: {error_text}")
                             log.debug(f"response headers {dict(r.headers)}")
                             log.debug(f"requests headers {dict(r.request.headers)}")
 
@@ -1066,9 +1066,9 @@ class sessionManager:
                         if is_answer and is_answer(r.status_code, error_text):
                             # ends the retry loop, as any reply that's no error does
                             continue
-                        self._log.debug(f"[bold]failed: [bold] {hide_link(r.url)}")
-                        self._log.debug(f"[bold]status: [bold] {r.status_code}")
-                        self._log.debug(f"[bold]response text [/bold]: {error_text}")
+                        self._log.debug(f"failed: {hide_link(r.url)}")
+                        self._log.debug(f"status: {r.status_code}")
+                        self._log.debug(f"response text: {error_text}")
                         self._log.debug(f"response headers {dict(r.headers)}")
                         if r.status_code == 503 and "maintenance" in error_text.lower():
                             self._log.warning(
