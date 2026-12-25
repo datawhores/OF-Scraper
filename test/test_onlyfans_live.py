@@ -385,6 +385,37 @@ def test_a_stream_that_cant_be_joined_warns_once_and_is_tried_again(monkeypatch,
     assert caplog.text.count("creator_a: couldn't join the livestream: no edge") == 1
 
 
+def test_a_listed_stream_without_video_is_explained_once(monkeypatch, onlyfans_settings, caplog):
+    """The subscription list can still show a stream that's over: "Live now", and then nothing."""
+    onlyfans_settings(live_watch=True, live_interval=10)
+    install_session(monkeypatch, Client(Response(404)))
+    stop = asyncio.Event()
+    tries = []
+
+    async def online(c, checks=None):
+        return [{"accountId": 1, "username": "creator_a"}]
+
+    async def capture(c, **kwargs):
+        tries.append(1)
+        if len(tries) == 3:
+            stop.set()
+        return []
+
+    monkeypatch.setattr(live, "get_online_streams", online)
+    monkeypatch.setattr(live_agora, "capture", capture)
+
+    class FastWatcher(shared.LiveWatcher):
+        def __init__(self, fetch_online, record, **kwargs):
+            super().__init__(fetch_online, record, **{**kwargs, "interval": 0.01, "jitter": 0})
+
+    monkeypatch.setattr(shared, "LiveWatcher", FastWatcher)
+    with caplog.at_level("INFO", logger="shared"):
+        asyncio.run(asyncio.wait_for(live.run(True, stop), timeout=10))
+    assert len(tries) >= 3
+    assert caplog.text.count("creator_a: nothing was recorded") == 1
+    assert "Finished OnlyFans livestream recording" not in caplog.text
+
+
 def restarting_stream(monkeypatch, second):
     """creator_a's stream 11 ends and 12 starts while it's recorded: the
     recorder's connection drops then. ``second`` is what recording 12 does.
