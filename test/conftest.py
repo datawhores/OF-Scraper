@@ -127,6 +127,16 @@ def _reset_exit_status():
         exit_status.reset()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _config_made_before_any_test():
+    # config.json is made at the first read, from what the getters say then.
+    # Made inside a test that replaces a getter, it kept that test's value and
+    # the next test in the worker read it.
+    import ofscraper.utils.config.file as config_file
+
+    config_file.open_config()
+
+
 @pytest.fixture(autouse=True)
 def _restore_config_cache():
     # of_env keeps the settings it read, environment values included, until a
