@@ -22,6 +22,7 @@ import logging
 import os
 import pathlib
 import re
+import secrets
 import time
 
 import ofscraper.utils.events as events
@@ -353,9 +354,12 @@ def _kept() -> dict:
 
 def _keep(kept: dict):
     # all of it or nothing: a file that isn't in the list would never be deleted
-    new = _files().with_suffix(".tmp")
-    new.write_text(json.dumps(kept), encoding="utf-8")
-    os.replace(new, _files())
+    new = _files().with_name(f".{FILES}.{secrets.token_hex(6)}.tmp")
+    try:
+        new.write_text(json.dumps(kept), encoding="utf-8")
+        os.replace(new, _files())
+    finally:
+        new.unlink(missing_ok=True)
 
 
 def delete_old():

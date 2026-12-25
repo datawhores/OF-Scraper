@@ -350,6 +350,20 @@ def test_the_list_of_chat_files_survives_a_full_disk(monkeypatch):
     with pytest.raises(OSError):
         live_chat._keep({"a.srt": 5.0, "b.srt": 6.0})
     assert live_chat._kept() == {"a.srt": 5.0}
+    assert [path.name for path in live_chat._files().parent.glob("*live_chat*")] == [live_chat.FILES]
+
+
+def test_two_runs_can_write_the_list_of_chat_files_at_once(monkeypatch):
+    replace = live_chat.os.replace
+
+    def another_run_first(new, old):
+        monkeypatch.setattr(live_chat.os, "replace", replace)
+        live_chat._keep({"theirs.srt": 1.0})
+        replace(new, old)
+
+    monkeypatch.setattr(live_chat.os, "replace", another_run_first)
+    live_chat._keep({"ours.srt": 2.0})
+    assert live_chat._kept() == {"ours.srt": 2.0}
 
 
 def test_what_came_at_the_same_moment_is_all_in_the_file(tmp_path):
