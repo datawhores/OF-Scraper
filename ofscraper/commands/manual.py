@@ -127,7 +127,6 @@ def _manual_download(urls=None):
         final_action()
 
     except Exception as e:
-        log.traceback_(e)
         log.traceback_(traceback.format_exc())
         raise e
 

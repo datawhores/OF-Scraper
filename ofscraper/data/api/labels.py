@@ -275,14 +275,14 @@ def scrape_labels(c, model_id, offset=0):
         # also logs the attempt: the pager asks for each page's url just
         # before requesting it
         page_url = of_env.getattr("labelsEP").format(model_id, offset)
-        log.debug(f"trying to access label names with url:{page_url}  offset:{offset}")
+        log.debug(f"trying to access label names with url: {page_url} offset: {offset}")
         return page_url
 
     def on_page(data, batch):
         log.debug(
-            f"successfully access label names with url:{end.url}  offset:{end.offset}"
+            f"successfully accessed label names with url: {end.url} offset: {end.offset}"
         )
-        log.debug(f"offset:{end.offset} -> labels names found {len(batch)}")
+        log.debug(f"offset:{end.offset} -> label names found {len(batch)}")
         log.debug(
             f"offset:{end.offset} -> hasMore value in json {data.get('hasMore','undefined')}"
         )
@@ -325,12 +325,12 @@ async def scrape_posts_labels(c, label, model_id, offset=0, known=None, track=Fa
         # also logs the attempt: the pager asks for each page's url just
         # before requesting it
         page_url = of_env.getattr("labelledPostsEP").format(model_id, offset, label["id"])
-        log.debug(f"trying to access label content with url:{page_url}  offset:{offset}")
+        log.debug(f"trying to access label content with url: {page_url} offset: {offset}")
         return page_url
 
     def on_page(data, batch):
         log.debug(
-            f"successfully access label content with url:{end.url}  offset:{end.offset}"
+            f"successfully accessed label content with url: {end.url} offset: {end.offset}"
         )
         log.debug(f"offset:{end.offset} -> labelled posts found {len(batch)}")
         log.debug(
@@ -396,8 +396,7 @@ async def scrape_posts_walls(c, label, model_id, known=None, track=False):
                     )
                     break
         finished = True
-    except Exception as E:
-        log.traceback_(E)
+    except Exception:
         log.traceback_(traceback.format_exc())
     finally:
         progress_utils.api.remove_job_task(task)

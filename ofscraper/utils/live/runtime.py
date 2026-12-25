@@ -966,7 +966,7 @@ class LiveThread(threading.Thread):
             pass  # second Ctrl+C: runners force-stop their ffmpeg processes
         except Exception as e:
             log.info(f"livestream recording stopped: {e}")
-            log.debug("", exc_info=True)
+            log.debug("Why recording stopped:", exc_info=True)
         finally:
             self.ready.set()
             try:

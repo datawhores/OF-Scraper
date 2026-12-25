@@ -221,7 +221,7 @@ class MetaDataManager:
                 actions = no_login
             common_globals.attempt.set(common_globals.attempt.get() + 1)
             common_globals.log.debug(
-                f"{get_medialog(ele)} [attempt {common_globals.attempt.get()}/{get_download_retries()}]  Getting data for metadata insert"
+                f"{get_medialog(ele)} [attempt {common_globals.attempt.get()}/{get_download_retries()}] Getting data for metadata insert"
             )
             # only the headers are needed: the session releases the reply on
             # exit, and aiohttp closes a connection whose body wasn't read

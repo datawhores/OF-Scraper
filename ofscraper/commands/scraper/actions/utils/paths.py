@@ -161,7 +161,7 @@ def _move_overwrite(temp, path_to_file, ele, log_):
         shutil.move(temp, path_to_file)
     else:
         pathlib.Path(temp).unlink(missing_ok=True)
-        log_.debug(f"{get_medialog(ele)} smaller then previous file")
+        log_.debug(f"{get_medialog(ele)} smaller than previous file")
     return path_to_file
 
 

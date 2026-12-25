@@ -75,7 +75,6 @@ async def get_subscription_helper(c, accounts, on_error=None):
         except Exception as E:
             if on_error:
                 on_error(account, E)
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
         finally:
             # Still signal that this worker is done
@@ -90,7 +89,7 @@ async def get_subscription_helper(c, accounts, on_error=None):
             active_workers -= 1
             continue
 
-        log.debug(f"subscription data found for {result.get('username')} ")
+        log.debug(f"subscription data found for {result.get('username')}")
         output.append(result)
 
     return output

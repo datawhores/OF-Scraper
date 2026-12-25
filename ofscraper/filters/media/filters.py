@@ -323,7 +323,7 @@ def final_media_sort(media):
 def previous_download_filter(medialist, username=None, model_id=None, left_out=None):
     """Leave out media the database marks as downloaded. ``left_out``, a
     dict, gets how many under "already downloaded"."""
-    log.info("reading database to retrive previous downloads")
+    log.info("Reading database to retrieve previous downloads")
 
     # sort to key order same
     medialist = sorted(
@@ -348,7 +348,7 @@ def previous_download_filter(medialist, username=None, model_id=None, left_out=N
     medialist = separate.seperate_avatars(medialist)
     log.debug("Removed previously downloaded avatars/headers")
 
-    log.debug(f"Final Number of media to download {len(medialist)} ")
+    log.debug(f"Final Number of media to download {len(medialist)}")
     return medialist
 
 

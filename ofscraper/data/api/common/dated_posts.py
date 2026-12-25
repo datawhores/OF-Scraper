@@ -336,7 +336,6 @@ async def scrape_posts(
 
     except Exception as E:
         incomplete.mark_incomplete(model_id, area.api, f"{type(E).__name__}: {E}")
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
     finally:
         if all_ghosts_found:

@@ -179,7 +179,6 @@ def auth_status():
             return "DOWN", None
         return "UP", None
     except Exception as e:
-        log.traceback_(e)
         log.traceback_(traceback.format_exc())
         message = unavailable_message(e) or _refused_message(e)
         if message:

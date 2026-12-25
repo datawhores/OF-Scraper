@@ -21,7 +21,7 @@ def get_after_pre_checks(model_id, api):
         log.debug(f"{api}: incremental download is disabled using 0")
         return 0
     elif read_full_after_scan_check(model_id, api):
-        log.debug(f"{api}: full scan has been trigger")
+        log.debug(f"{api}: full scan has been triggered")
         return 0
     elif retry_permanent_skips():
         # the permanently skipped files can be in any post, older than the

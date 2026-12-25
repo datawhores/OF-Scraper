@@ -49,7 +49,6 @@ def _scraper_user_helper(c):
                     )
 
     except Exception as E:
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E
     return data
@@ -66,6 +65,5 @@ def parse_subscriber_count():
                 )
 
         except Exception as E:
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
             raise E

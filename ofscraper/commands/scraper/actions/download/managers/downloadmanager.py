@@ -236,7 +236,7 @@ class DownloadManager:
         self.ctx.log.debug(
             f"{medialog} {attempt} using data for possible download resumption"
         )
-        self.ctx.log.debug(f"{medialog} Data from cache{data}")
+        self.ctx.log.debug(f"{medialog} Data from cache: {data}")
         self.ctx.log.debug(
             f"{medialog} Total size from cache {format_size(data.get('content-total')) if data.get('content-total') else 'unknown'}"
         )

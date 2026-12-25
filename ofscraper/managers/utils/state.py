@@ -198,7 +198,7 @@ class StateManager:
         # Directly assign the list to preserve its order
         self._queues[activity]["queued"] = []
         self._queues[activity]["processed"] = set()  # Reset progress
-        log.info(f"clear the queue for the {activity.name} activity")
+        log.info(f"Cleared the queue for the {activity.name} activity.")
 
     def clear_all_queues(self) -> None:
         """
@@ -206,7 +206,7 @@ class StateManager:
         This resets any previous progress for all activities.
         """
         self._clear_queues()
-        log.info("clear the queue for the all activities")
+        log.info("Cleared the queue for all activities.")
 
     def clear_paid_queues(self) -> None:
         """

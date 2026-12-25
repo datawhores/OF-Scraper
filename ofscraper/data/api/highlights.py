@@ -59,7 +59,6 @@ async def scrape_stories(c, user_id):
             if stories:
                 yield stories
     except Exception as E:
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         incomplete.mark_incomplete(user_id, API_S, f"{type(E).__name__}: {E}")
     finally:

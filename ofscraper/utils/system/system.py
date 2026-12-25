@@ -60,4 +60,4 @@ def setName():
     try:
         setproctitle("OF-Scraper")
     except Exception as E:
-        log.debug(E)
+        log.debug(f"Couldn't set the process name: {E}")
