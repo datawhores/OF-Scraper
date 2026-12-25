@@ -609,7 +609,7 @@ Defined in `ofscraper/utils/of_env/values/prompts.py`.
 
 | Variable / Key | Description |
 |---|---|
-| <a id="mainpromptchoices"></a>`mainPromptChoices`<br>*(bare key only)* | **Default:** a dict of 6 entries (see the source). Menu entries of the interactive main menu. Not read from the environment. |
+| <a id="mainpromptchoices"></a>`mainPromptChoices`<br>*(bare key only)* | **Default:** a dict of 7 entries (see the source). Menu entries of the interactive main menu. Not read from the environment. |
 
 #### Config Prompt Choices
 

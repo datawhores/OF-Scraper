@@ -87,7 +87,7 @@ def _main_menu_status() -> str:
 def main_prompt() -> str:
     choices_map = dict(of_env.getattr("mainPromptChoices"))
     main_prompt_choices = list(choices_map)
-    main_prompt_choices.insert(1, Separator())
+    main_prompt_choices.insert(2, Separator())
     if "site" not in choices_map.values():
         switch_label = f"Switch Site (Current: {sites.site_name()})"
         choices_map[switch_label] = "site"
