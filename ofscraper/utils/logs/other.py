@@ -139,6 +139,8 @@ def add_other_handler(log, clear=True):
         cord.setLevel(log_helpers.getLevel(discord_level))
         cord.setFormatter(log_class.DiscordFormatter("%(message)s"))
         log.addHandler(cord)
+    else:
+        stop_discord()  # it can have been on before
 
     # --- File Logging (Non-Blocking Queue Setup) ---
     if settings.get_settings().log_level != "OFF":

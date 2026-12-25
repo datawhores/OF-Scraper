@@ -222,3 +222,18 @@ def test_a_message_being_sent_keeps_its_connection(monkeypatch):
     handler._thread.join(5)
     assert open_after == [True]
     assert handler.sess._session.is_closed
+
+
+@pytest.mark.parametrize("off", ["level", "webhook"])
+def test_turning_discord_off_while_running_stops_the_sender(run, monkeypatch, off):
+    run.settings.discord_level = "NORMAL"
+    logger.get_shared_logger()
+    logger.get_shared_logger("ofscraper_download")
+    sender = other.discord_handler
+    if off == "level":
+        run.settings.discord_level = "OFF"
+    else:
+        monkeypatch.setattr(config_data, "get_discord", lambda *a, **k: "")
+    logger.resetLogger()
+    assert other.discord_handler is None and not sender._thread.is_alive()
+    assert sender not in logging.getLogger("ofscraper_download").handlers
