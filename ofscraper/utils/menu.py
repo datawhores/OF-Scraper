@@ -6,6 +6,7 @@ import ofscraper.prompts.prompts as prompts
 import ofscraper.sites as sites
 import ofscraper.utils.actions as actions
 import ofscraper.utils.auth.file as auth_file
+import ofscraper.utils.checkers as checkers
 import ofscraper.utils.config.menu as config_menu
 import ofscraper.utils.interactive as interactive
 import ofscraper.utils.merge as merge
@@ -58,6 +59,8 @@ def main_menu_action():
                                 scapingManager.runner(menu=True)
                             break
 
+                elif result_main_prompt == "live":
+                    run_livestreams()
                 elif result_main_prompt == "auth":
                     # Edit `auth.json` file
                     auth_result_prompt = auth_file.edit_auth()
@@ -92,6 +95,8 @@ def main_menu_action():
                     return True
         except interactive.NoConsoleError:
             raise  # asking again can't work either
+        except checkers.AuthCheckLeft:
+            pass  # they chose this menu instead of logging in
         except Exception as E:
             # say on screen that it failed; the traceback stays in the debug log
             log.error(escape_text(f"{_action_name(result_main_prompt)} failed: {type(E).__name__}: {E}"))
@@ -119,6 +124,21 @@ def switch_site_helper():
     settings.update_settings()
     clear_selected_areas()
     log.info(f"Switched active site to {target_label}")
+
+
+def run_livestreams():
+    """The livestream dashboard, as ``ofscraper live_tui`` opens it, until it's closed."""
+    import ofscraper.sites.fansly.live as live
+
+    checkers.check_auth(include_main_menu=True)
+    saved = settings.get_args(copy=True)
+    args = settings.get_args()
+    args.live_tui, args.live_watch, args.live, args.actions = True, True, False, []
+    settings.update_args(args)
+    try:
+        live.run_blocking(watch=True, menu=True)
+    finally:
+        settings.update_args(saved)
 
 
 def run_check_table():

@@ -11,6 +11,7 @@ def load_prompts_config():
     # --- Main Prompt Choices ---
     config["mainPromptChoices"] = {
         "Perform Action(s)": "action",
+        "Livestreams: watch for and record": "live",
         "Edit auth.json file": "auth",
         "Edit config.json file": "config",
         "Edit Profile": "profile",
