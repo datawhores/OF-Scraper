@@ -37,7 +37,8 @@ def get_shared_logger(name=None):
     log_helpers.addtrace()
     add_stdout_handler(logger, clear=False)
     add_other_handler(logger, clear=False)
-    logger.setLevel(1)
+    # Lines no handler takes stop at the logger, before they are put together
+    logger.setLevel(min(handler.level for handler in logger.handlers))
     # don't propate to root
     logger.propagate = False
     if logger.name == "shared":
