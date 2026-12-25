@@ -2,14 +2,24 @@ import atexit
 import logging
 import queue
 import threading
-from logging.handlers import QueueHandler, QueueListener
+from logging.handlers import QueueListener
+
+from humanfriendly import InvalidSize, parse_size
 
 import ofscraper.utils.config.data as config_data
 import ofscraper.utils.logs.classes.classes as log_class
 import ofscraper.utils.logs.utils.level as log_helpers
+import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
+import ofscraper.utils.profiles.data as profile_data
 import ofscraper.utils.settings as settings
 from ofscraper.utils.logs.classes.handlers.discord import DiscordHandler
+from ofscraper.utils.logs.classes.handlers.file import (
+    RunQueueHandler,
+    SizedFileHandler,
+    new_run,
+)
+from ofscraper.utils.logs.classes.json_lines import JsonFormatter
 
 # --- ONE GLOBAL QUEUE FOR ALL LOGGERS ---
 global_log_queue = queue.Queue()
@@ -61,9 +71,20 @@ def stop_discord():
         old.close()
 
 
+def _max_size():
+    value = str(of_env.getattr("LOG_MAX_SIZE") or 0)
+    try:
+        return parse_size(value)
+    except InvalidSize:
+        logging.getLogger("shared").warning(
+            f"LOG_MAX_SIZE is '{value}', which isn't a size such as 50MB: the log file has no limit"
+        )
+        return 0
+
+
 def _open_log_file(formatter):
     log_path = common_paths.getlogpath()
-    fh = logging.FileHandler(log_path, encoding="utf-8", mode="a")
+    fh = SizedFileHandler(log_path, _max_size())
     fh.setLevel(log_helpers.getLevel(settings.get_settings().log_level))
     fh.setFormatter(formatter)
     return fh
@@ -109,14 +130,17 @@ def _next_log_file():
         file_handler = _open_log_file(log_queue_listener.handlers[0].formatter)
     except OSError as E:
         logging.getLogger("shared").warning(f"Couldn't start a new log file, using the last one: {E}")
+        new_run()
         return
     if any(
         getattr(handler, "baseFilename", None) == file_handler.baseFilename
         for handler in log_queue_listener.handlers
     ):
         file_handler.close()
+        new_run()
         return
     stop_log_file()
+    new_run()
     _start_listener(file_handler)
 
 
@@ -145,14 +169,21 @@ def add_other_handler(log, clear=True):
     # --- File Logging (Non-Blocking Queue Setup) ---
     if settings.get_settings().log_level != "OFF":
         # All loggers now push to the exact same global queue
-        queue_handler = QueueHandler(global_log_queue)
+        queue_handler = RunQueueHandler(global_log_queue)
         # what the file won't take isn't copied into the queue either
         queue_handler.setLevel(log_helpers.getLevel(settings.get_settings().log_level))
         log.addHandler(queue_handler)
 
         # Only start the background listener if it isn't already running
         if not log_queue_listener:
-            formatter = log_class.LogFileFormatter(format, "%Y-%m-%d %H:%M:%S")
+            if str(of_env.getattr("LOG_FORMAT")).strip().lower() == "json":
+                formatter = JsonFormatter(profile_data.get_active_profile())
+            else:
+                if not config_data.get_rotate_logs():
+                    # the day's runs share the file: say which one each line is from
+                    format = format.replace("%(levelname)", "%(run)s %(levelname)", 1)
+                formatter = log_class.LogFileFormatter(format, "%Y-%m-%d %H:%M:%S")
+            new_run()
             _start_listener(_open_log_file(formatter))
 
     return log
