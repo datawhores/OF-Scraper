@@ -36,13 +36,14 @@ def downloaded(monkeypatch):
         current_model_manager=SimpleNamespace(mark_as_processed=lambda *a, **k: None),
         stats_manager=SimpleNamespace(update_and_print_stats=lambda *a, **k: None)))
 
-    def run(*options, config=("Images", "Audios", "Videos")):
+    def run(*options, config=("Images", "Audios", "Videos"), lengths=(0, 0)):
         monkeypatch.setattr("sys.argv", ["ofscraper", "manual", "-u", "123", *options])
         monkeypatch.setattr(global_args, "args", None)
         args = read_args.retriveArgs()
         monkeypatch.setattr(settings, "get_args", lambda *a, **k: args)
         monkeypatch.setattr(settings, "get_settings", lambda *a, **k: SimpleNamespace(
-            mediatypes=args.mediatypes or list(config), length_min=args.length_min or 0, length_max=args.length_max or 0))
+            mediatypes=args.mediatypes or list(config), length_min=args.length_min or lengths[0],
+            length_max=args.length_max or lengths[1]))
         manual._manual_download(["123"])
         assert seen["saved"] == 3  # the database still gets every media of the post
         return seen["ids"]
@@ -64,3 +65,9 @@ def test_only_what_the_options_keep_is_downloaded(downloaded, options, expected)
 
 def test_a_default_in_the_config_doesnt_hold_back_a_link(downloaded):
     assert downloaded(config=("Images",)) == ["Images", "Videos10", "Videos300"]
+
+
+@pytest.mark.parametrize("lengths", [(60, 0), (0, 60)])
+def test_a_length_in_the_config_doesnt_hold_back_a_link(downloaded, lengths):
+    assert downloaded(lengths=lengths) == ["Images", "Videos10", "Videos300"]
+    assert downloaded("-mt", "Videos", lengths=lengths) == ["Videos10", "Videos300"]
