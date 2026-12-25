@@ -120,7 +120,7 @@ def verify_media_integrity(file_path, expected_duration_seconds=None):
         else "not checked"
     )
     log.debug(
-        f"Integrity Check Succeed: {pathlib.Path(file_path).name}\n"
+        f"Integrity Check Succeeded: {pathlib.Path(file_path).name}\n"
         f"Expected: {expected_duration_seconds}s | Actual: {actual_duration:.2f}s "
         f"| Diff: {diff_text} (Limit: {limit}s)"
     )

@@ -37,7 +37,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 
 | Command | Summary |
 |---|---|
-| [Main program (no command)](#main-program-no-command) (117 options) | OF-Scraper Options |
+| [Main program (no command)](#main-program-no-command) (119 options) | OF-Scraper Options |
 | [`manual`](#manual) (55 options) | Manually download media by providing a list of URLs or IDs |
 | [`msg_check`](#msg_check) (54 options) | Produces a media table from messages with filterable entries and quick downloads |
 | [`story_check`](#story_check) (52 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
@@ -45,7 +45,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | [`post_check`](#post_check) (56 options) | Produces a media table from posts with filterable entries and quick downloads |
 | [`metadata`](#metadata) (88 options) | Modify metadata or db files |
 | [`db`](#db) (62 options) | Print information from the database |
-| [`live_tui`](#live_tui) (57 options) | Interactive TUI dashboard for monitoring and recording livestreams |
+| [`live_tui`](#live_tui) (58 options) | Interactive TUI dashboard for monitoring and recording livestreams |
 | [`creator_names`](#creator_names-separate-entry-point) (argparse) | List and record the usernames each creator account has had. |
 | [`doctor`](#doctor-separate-entry-point) (argparse) | Check the setup without running a scrape. |
 | [`health`](#health-separate-entry-point) (argparse) | Check whether an unattended daemon is healthy from its status file. |
@@ -64,7 +64,7 @@ Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.
 
 ### Main program (no command)
 
-**Options:** 117 · **`--help` summary:** OF-Scraper Options
+**Options:** 119 · **`--help` summary:** OF-Scraper Options
 
 Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Then `Manager.pick()` calls `commands/scraper/scraper.main()`, which cleans temp files and the database and checks the CDM. After that, the run goes one of these ways:
 
@@ -125,9 +125,9 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `live_tui`
 
-**Options:** 57 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
+**Options:** 58 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
 
-`ofscraper live_tui`, with livestream options (`--once`/`--live`, `--live-interval`, `--live-jitter`, `--live-max`, `--live-chat`, `--refresh-users`) and the usual user selection and filter options. Opens an interactive Textual dashboard to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass `--once` / `--live` for a single check. Cannot be combined with `--no-live` / `--no-rich`.
+`ofscraper live_tui`, with livestream options (`--once`/`--live`, `--live-interval`, `--live-jitter`, `--live-max`, `--live-chat`, `--live-view`, `--refresh-users`) and the usual user selection and filter options. Opens an interactive Textual dashboard to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass `--once` / `--live` for a single check. Cannot be combined with `--no-live` / `--no-rich`.
 
 ### `creator_names` (separate entry point)
 
@@ -827,6 +827,16 @@ Also turns on `--text`. Text files are written and media is skipped.
 
 **Dest:** `text_only` · **Defined in:** `ofscraper/utils/args/parse/arguments/check.py`, `ofscraper/utils/args/parse/arguments/post_content.py`
 
+#### `--self-media-only`
+
+**Type:** flag · **Default:** off · **Commands:** main program
+
+Download ONLY the media you sent in messages, skipping the creator's; use it with --download-area Messages
+
+Works whatever `FILTER_SELF_MEDIA` (`OFSC_FILTER_SELF_MEDIA`) says, on OnlyFans and Fansly. The chosen areas are still scanned, so `--download-area Messages` saves time. Files already downloaded are skipped as usual. `--text` still writes the text of the creator's posts too.
+
+**Dest:** `self_media_only` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`
+
 #### `--nfo`
 
 **Type:** flag · **Default:** off · **Commands:** main program, `manual`
@@ -943,9 +953,17 @@ Most livestreams recorded at the same time (default 2)
 
 **Type:** flag · **Default:** off · **Commands:** main program, `live_tui`
 
-Fansly only: also save livestream chat to a .jsonl file (read-only; off by default)
+Also save livestream chat (read-only; off by default). OnlyFans: comments and the tips' running total as subtitles beside the recording, deleted after 7 days; tip amounts, the tip goal and viewer counts go in the database. Fansly: a .jsonl file
 
 **Dest:** `live_chat` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
+
+#### `--live-view`
+
+**Type:** flag · **Default:** off · **Commands:** main program, `live_tui`
+
+Open each livestream in VLC while it's recorded (off by default; VLC has to be installed). With --live-chat the newest comments are shown over the picture, which is then about 12 seconds behind so that they match it
+
+**Dest:** `live_view` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
 
 #### `--mark-read`
 

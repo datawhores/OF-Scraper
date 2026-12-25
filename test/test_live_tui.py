@@ -114,6 +114,8 @@ def test_compose_sets_max_lines_on_log_widgets(tui_env):
             chat_widget = app.query_one("#live_chat_log", RichLog)
             assert console_widget.max_lines == 1000
             assert chat_widget.max_lines == 1000
+            # it gets plain text: a "[creator]" isn't formatting
+            assert not console_widget.markup
             if app._live_thread:
                 app._live_thread.stop(timeout=5)
 
@@ -1466,3 +1468,23 @@ def test_a_failed_current_poll_still_shows_its_lookup_backoffs(tui_env):
     watcher = fansly_live.LiveWatcher(fetch, None, once=True)
     asyncio.run(watcher.run(asyncio.Event()))
     assert [p["state"] for p in polls if p["state"] in ("backoff", "error")] == ["backoff", "error"]
+
+
+def test_the_chat_can_be_turned_on_for_onlyfans(tui_env, monkeypatch):
+    monkeypatch.setattr(sites, "is_fansly", lambda: False)
+
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test():
+            button = app.query_one("#btn_toggle_chat")
+            assert "OFF" in str(button.label) and not button.disabled
+            told = []
+            monkeypatch.setattr(app, "_call_watcher", lambda *args: told.append(args) or True)
+            app.action_toggle_chat()
+            assert told == [("set_chat_enabled", True)] and "ON" in str(button.label)
+            entry = StreamRowState(key="onlyfans:7", site="OnlyFans", account_id="7", username="ann", status="recording", chat_count=3)
+            app._update_chat_title(entry)
+            assert "@ann (3 msg)" in str(app.query_one("#chat_pane_title", Static).render())
+            app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())

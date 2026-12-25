@@ -90,9 +90,82 @@ def checked(configText):
     return unwrap(json.loads(configText))
 
 
+# config.json as this process last read it: path, text and mode
+_last_read = None
+_missing_since = None
+_cant_make_said = False
+
+# An editor can delete the file and write it again as it saves, so it isn't made again at once
+MAKE_AGAIN_AFTER = 5
+
+
+def read_file():
+    """The settings in config.json, strictly read (see checked). Its text is kept, for when the file disappears."""
+    global _last_read, _missing_since, _cant_make_said
+    path = pathlib.Path(common_paths.get_config_path())
+    text = config_string()
+    config = checked(text)
+    _last_read = (path, text, stat.S_IMODE(path.stat().st_mode))
+    _missing_since, _cant_make_said = None, False
+    return config
+
+
+def keep_file():
+    """Whether config.json is there. One that disappeared is made again as it was last read, a few seconds after that
+    was noticed. The defaults would otherwise take its place at the next read."""
+    global _missing_since, _cant_make_said
+    path = pathlib.Path(common_paths.get_config_path())
+    try:
+        read_file()
+        return True
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):
+        return True  # there, but being edited or broken
+    if not _last_read or _last_read[0] != path:
+        return False
+    now = time.monotonic()
+    if _missing_since is None:
+        _missing_since = now
+    if now - _missing_since < MAKE_AGAIN_AFTER:
+        return False
+    try:
+        # never over a file that came back; and not where the folder is gone too, as with an unplugged drive
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, _last_read[2])
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+                stream.write(_last_read[1])
+        except OSError:
+            # half of it, as on a full disk, would be read as a broken config
+            path.unlink(missing_ok=True)
+            raise
+    except FileExistsError:
+        _missing_since = None
+        return path.exists()
+    except OSError as e:
+        if not _cant_make_said:
+            log.warning(f"config.json is missing and couldn't be made again ({type(e).__name__}),"
+                        " so the last settings stay in use")
+        _cant_make_said = True
+        return False
+    _missing_since = None
+    log.warning("config.json was missing, so it was made again with the settings it last had")
+    return True
+
+
+def wait_for_file():
+    """Give a config.json that disappeared time to come back or be made again, before a program that would make one
+    with the defaults is started."""
+    end = time.monotonic() + MAKE_AGAIN_AFTER + 2
+    while not keep_file() and _last_read and time.monotonic() < end:
+        time.sleep(0.5)
+
+
 def open_config():
     import ofscraper.utils.config.utils.context as config_context
 
+    if not keep_file() and _last_read and _last_read[0] == pathlib.Path(common_paths.get_config_path()):
+        return unwrap(json_loads(_last_read[1]))
     with config_context.config_context():
         configText = config_string()
         return unwrap(json_loads(configText))
@@ -278,6 +351,8 @@ def rewrite_notes(old, new, defaults, reads):
 
 def _replaced(old, new, default):
     """old was swapped for the default, not unset or saved in another form"""
+    if isinstance(old, str):
+        old = old.strip()
     if old in (None, "") or old == new or new != default:
         return False
     return not _same_setting(old, new)

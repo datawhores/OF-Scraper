@@ -28,6 +28,8 @@ cookies or headers are sent there.
 import asyncio
 import dataclasses
 import fractions
+import functools
+import io
 import json
 import logging
 import pathlib
@@ -660,6 +662,24 @@ class FastStart:
         return round(self.times[self.end] - (self.times[self.end] - ms) * FAST_START_PACE)
 
 
+@functools.cache
+def _opus_header() -> bytes:
+    """A file with an Opus track to copy the header from. The stream comes without one, Matroska requires it, and
+    Android's player refuses a file that has none."""
+    import av
+
+    file = io.BytesIO()
+    with av.open(file, "w", format="matroska") as made:
+        track = made.add_stream("libopus", rate=48000, layout="stereo")
+        silence = av.AudioFrame(format="s16", layout="stereo", samples=960)
+        silence.sample_rate = 48000
+        for plane in silence.planes:
+            plane.update(bytes(plane.buffer_size))
+        for packet in (*track.encode(silence), *track.encode(None)):
+            made.mux(packet)
+    return file.getvalue()
+
+
 class MkvWriter:
     """Writes encoded frames to Matroska files as they arrive, unchanged.
 
@@ -678,6 +698,7 @@ class MkvWriter:
         self.clock = clock
         self.origin = clock()
         self.paths = []
+        self.starts = {}  # when each file's first picture or sound came, in seconds since 1970
         self.problem = None  # why nothing more can be saved, such as a full disk
         self.container = self.video = self.audio = None
         self.video_codec = None
@@ -713,12 +734,15 @@ class MkvWriter:
         self.close()
         part = len(self.paths) + 1
         path = self.out if part == 1 else self.out.with_name(f"{self.out.stem}_part{part}{self.out.suffix}")
-        self.container = av.open(str(path), "w", format="matroska")
+        # written twice a second instead of every 5, for who watches it meanwhile (--live-view)
+        self.container = av.open(str(path), "w", format="matroska",
+                                 options={"cluster_time_limit": "500", "flush_packets": "1"})
         self.video = None
         if video_codec:
             self.video = self.container.add_mux_stream(video_codec, width=size[0], height=size[1])
             self.video.time_base = fractions.Fraction(1, 1000)
-        self.audio = self.container.add_mux_stream("opus", rate=48000)
+        with av.open(io.BytesIO(_opus_header())) as made:
+            self.audio = self.container.add_stream_from_template(made.streams.audio[0])
         self.audio.time_base = fractions.Fraction(1, 1000)
         self.video_codec = video_codec
         self.part_start_ms = None
@@ -754,6 +778,7 @@ class MkvWriter:
 
         if self.part_start_ms is None:
             self.part_start_ms = ms
+            self.starts[self.paths[-1]] = time.time() - (self._now_ms() - ms) / 1000
         # after a rejoin, a picture's own time can be before the last one written
         ms = self.last_written[stream.index] = max(ms, self.last_written.get(stream.index, ms - 1) + 1)
         packet = av.Packet(data)
@@ -1060,7 +1085,7 @@ async def fetch_credentials(c, user_id) -> Credentials | None:
 
 
 async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio.Event,
-                  user_agent=None, proxy=None, account_id=None, same_stream=None):
+                  user_agent=None, proxy=None, account_id=None, same_stream=None, chat=None, ended=None):
     """Record ``username``'s livestream until it ends or ``stop`` is set.
 
     Returns the saved files (more than one when the video had to start a new
@@ -1072,7 +1097,12 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
     off, or couldn't be joined again, before it ends.
 
     ``same_stream`` is asked before rejoining: the recording ends when it says
-    the creator's stream is another one by now."""
+    the creator's stream is another one by now.
+
+    ``ended`` is told when the last picture or sound came, in seconds since 1970.
+
+    With ``chat`` (a ``live_chat.StreamChat``), what was said is written beside
+    each saved file."""
     import aiohttp
 
     def opened(path, part):
@@ -1147,6 +1177,8 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                     log.debug(f"{username}: rejoining the livestream")
     finally:
         writer.close()
+    if ended and writer.last_media is not None:
+        ended(time.time() - (writer.clock() - writer.last_media))
     if not writer.started:
         if writer.problem:  # not even the first file could be made
             raise writer.problem
@@ -1162,4 +1194,7 @@ async def capture(c, *, username: str, user_id, out: pathlib.Path, stop: asyncio
                     f"{writer.problem.strerror or writer.problem}")
     for path in writer.paths:
         log.info(f"{username}: livestream saved to {path.name}")
+    if chat:
+        await chat.last_look()
+        chat.save(writer.starts, writer.paths)
     return writer.paths

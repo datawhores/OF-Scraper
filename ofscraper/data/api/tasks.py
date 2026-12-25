@@ -47,7 +47,6 @@ async def consume_pages(
                 if first_error is None:
                     first_error = E
             else:
-                log.traceback_(E)
                 log.traceback_(traceback.format_exc())
         finally:
             await queue.put(None)

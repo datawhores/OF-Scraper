@@ -221,7 +221,6 @@ class LiveStreamApp(App):
         yield from compose_live_tui()
 
     def on_ready(self) -> None:
-        import ofscraper.sites as sites
         import ofscraper.utils.console as console_
         import ofscraper.utils.logs.logger as logger
         from ofscraper.sites.fansly import live as shared_live
@@ -230,7 +229,7 @@ class LiveStreamApp(App):
         self._include_following = shared_live.wants_all_usernames(opts.get("usernames"))
         # with ALL too: the other -u names stay once Following is turned off
         self._store.mark_explicit(self._site_label.lower(), opts.get("usernames"))
-        self._chat_enabled = bool(opts.get("chat")) and sites.is_fansly()
+        self._chat_enabled = bool(opts.get("chat"))
         self._max_concurrent = int(opts.get("max_concurrent") or 2)
         self._interval = int(opts.get("interval") or 60)
         self._jitter = int(opts.get("jitter") or 0)
@@ -443,12 +442,10 @@ class LiveStreamApp(App):
         except NoMatches:
             return
         if entry is None:
-            title_widget.update("Fansly Live Chat (--live-chat)")
-        elif entry.site != "Fansly":
-            title_widget.update(f"Live Chat — @{entry.username} (Fansly only)")
+            title_widget.update("Live Chat (--live-chat)")
         else:
             title_widget.update(
-                f"Fansly Live Chat — @{entry.username} ({entry.chat_count} msg)"
+                f"Live Chat — @{entry.username} ({entry.chat_count} msg)"
             )
 
     def _sync_chat_pane(self, force: bool = False) -> None:
@@ -909,10 +906,7 @@ class LiveStreamApp(App):
 
     def _sync_chat_button(self) -> None:
         btn = self.query_one("#btn_toggle_chat", Button)
-        if self._site_label != "Fansly":
-            btn.label = "Chat: N/A"
-            btn.disabled = True
-        elif self._chat_enabled:
+        if self._chat_enabled:
             btn.label = "Chat: ON (c)"
             btn.variant = "success"
         else:
@@ -920,11 +914,6 @@ class LiveStreamApp(App):
             btn.variant = "default"
 
     def action_toggle_chat(self) -> None:
-        if self._site_label != "Fansly":
-            self.notify(
-                "Live chat capture is only available on Fansly.", severity="warning"
-            )
-            return
         if not self._call_watcher("set_chat_enabled", not self._chat_enabled):
             return
         self._chat_enabled = not self._chat_enabled
@@ -935,7 +924,7 @@ class LiveStreamApp(App):
             if self._chat_enabled
             else "disabled"
         )
-        self.notify(f"Fansly live chat {msg}.")
+        self.notify(f"Live chat {msg}.")
 
     def _open_entry_folder(self, entry: StreamRowState | None) -> None:
         import ofscraper.classes.table.utils.open_folder as open_folder

@@ -14,6 +14,11 @@ def get_after_pre_checks(model_id, api):
             return settings.get_settings().after.float_timestamp
         else:
             return 0
+    elif settings.self_media_only():
+        # an older or imported database may not list the media the account
+        # sent, so it can't say which older messages still have some
+        log.debug(f"{api}: doing full scan for --self-media-only")
+        return 0
     elif getattr(settings.get_settings(), "mark_stray", False):
         # Without an explicit lower bound the comparison covers the whole area.
         return 0
@@ -21,7 +26,7 @@ def get_after_pre_checks(model_id, api):
         log.debug(f"{api}: incremental download is disabled using 0")
         return 0
     elif read_full_after_scan_check(model_id, api):
-        log.debug(f"{api}: full scan has been trigger")
+        log.debug(f"{api}: full scan has been triggered")
         return 0
     elif retry_permanent_skips():
         # the permanently skipped files can be in any post, older than the

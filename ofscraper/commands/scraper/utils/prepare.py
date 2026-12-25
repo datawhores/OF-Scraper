@@ -44,9 +44,7 @@ def check_uniquename():
 
 def unique_name_warning():
     if not check_uniquename():
-        log.info(
-            "[red]Warning: Your generated filenames may not be unique\n \
-            https://cloakedkeys.gitbook.io/ofsc/setup/getting-started/config-options/options/file-output-options/customizing-save-path[/red]      \
-            "
+        log.warning(
+            "[red]Your generated filenames may not be unique: see https://cloakedkeys.gitbook.io/ofsc/setup/getting-started/config-options/options/file-output-options/customizing-save-path[/red]"
         )
         time.sleep(of_env.getattr("LOG_DISPLAY_TIMEOUT") * 3)

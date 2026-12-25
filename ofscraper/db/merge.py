@@ -11,6 +11,14 @@ from ofscraper.db.operations_.labels import (
     get_all_labels_transition,
     write_labels_table_transition,
 )
+from ofscraper.db.operations_.livestream_chat import (
+    get_all_livestream_goals_transition,
+    get_all_livestream_tips_transition,
+    get_all_livestream_viewers_transition,
+    write_livestream_goals_table_transition,
+    write_livestream_tips_table_transition,
+    write_livestream_viewers_table_transition,
+)
 from ofscraper.db.operations_.livestreams import (
     get_all_livestreams_transition,
     write_livestreams_table_transition,
@@ -89,6 +97,21 @@ COPIED_TABLES = {
         ("stream_id", "model_id"),
         get_all_livestreams_transition,
         write_livestreams_table_transition,
+    ),
+    "livestream_tips": _CopiedTable(
+        ("stream_id", "tip_id", "model_id"),
+        get_all_livestream_tips_transition,
+        write_livestream_tips_table_transition,
+    ),
+    "livestream_viewers": _CopiedTable(
+        ("stream_id", "created_at", "model_id"),
+        get_all_livestream_viewers_transition,
+        write_livestream_viewers_table_transition,
+    ),
+    "livestream_goals": _CopiedTable(
+        ("stream_id", "created_at", "model_id"),
+        get_all_livestream_goals_transition,
+        write_livestream_goals_table_transition,
     ),
     "messages": _CopiedTable(
         _POST_KEY, get_all_messages_transition, write_messages_table_transition
@@ -187,8 +210,7 @@ class MergeDatabase:
                 )
             except Exception as E:
                 failures.update({ele: {"path": str(ele), "reason": E}})
-                log.info(f"Issue getting required info for {ele}")
-                log.traceback_(E)
+                log.warning(f"Couldn't merge {ele}: {E}")
                 log.traceback_(traceback.format_exc())
         log.info(
             "\n\n\n".join(
@@ -238,7 +260,8 @@ class MergeDatabase:
 
     async def merge_individual(self, db_path):
         await self.merge_media_helper(db_path)
-        for name in ("labels", "posts", "products", "others", "stories", "livestreams"):
+        for name in ("labels", "posts", "products", "others", "stories", "livestreams",
+                     "livestream_tips", "livestream_viewers", "livestream_goals"):
             await self._merge_table(db_path, name)
         await self.merge_profiles_helper(db_path)
         await self.merge_models_helper(db_path)

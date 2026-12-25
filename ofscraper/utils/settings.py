@@ -92,6 +92,11 @@ def allow_dupes():
     return bool(getattr(get_settings(), "allow_dupe_downloads", False))
 
 
+def self_media_only():
+    """True when only the media the account itself sent is downloaded (--self-media-only)."""
+    return bool(getattr(get_settings(), "self_media_only", False))
+
+
 def skip_purchased_dupes():
     """True when, with allow-dupes on, a Purchased copy of media that's in
     another post isn't downloaded (--skip-purchased-dupes)."""

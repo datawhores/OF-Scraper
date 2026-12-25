@@ -48,7 +48,7 @@ def temp_cleanup():
         if any(path.is_relative_to(root) for path in protected):
             return
         # logged only once the folder is known to be safe to clean
-        log.info("Cleaning up temp files\n\n")
+        log.info("Cleaning up temp files")
         for folder in root.glob("**/.*.part.segments"):
             if folder.is_dir():
                 shutil.rmtree(folder, ignore_errors=True)

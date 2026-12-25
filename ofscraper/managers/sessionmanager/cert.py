@@ -208,15 +208,15 @@ def create_custom_ssl_context(
                 # not the seed: it is the auth_id, username or OS user name
                 log.debug("Harden: Generated stable TLS fingerprint")
             else:
-                log.debug("Warning: Could not reorder default ciphers (list too short).")
+                log.debug("Could not reorder default ciphers (list too short).")
 
     if effective_cipher_string:
         try:
             context.set_ciphers(effective_cipher_string)
         except ssl.SSLError as e:
-            log.debug(f"Warning: Could not set ciphers: {e}.")
+            log.debug(f"Could not set ciphers: {e}.")
     elif not reorder_default_ciphers_enabled and not cache["logged_tls"]:
-        log.debug("Info: Using OpenSSL default ciphers (Hardening Disabled).")
+        log.debug("Using OpenSSL default ciphers (Hardening Disabled).")
         cache["logged_tls"] = True
 
     # --- Configure Elliptic Curves ---
@@ -225,7 +225,7 @@ def create_custom_ssl_context(
             context.set_ecdh_curve(elliptic_curves_string)
         except (AttributeError, ssl.SSLError) as e:
             if not cache["logged_curves"]:
-                log.debug(f"Warning: Could not set custom elliptic curves: {e}")
+                log.debug(f"Could not set custom elliptic curves: {e}")
                 cache["logged_curves"] = True
 
     # --- Standard Verification Settings ---
@@ -236,7 +236,7 @@ def create_custom_ssl_context(
             load_system_ca_certs(context)
         except Exception as e:
             if not cache["logged_certs"]:
-                log.debug(f"Warning: Could not load default CAcerts: {e}.")
+                log.debug(f"Could not load default CAcerts: {e}.")
                 cache["logged_certs"] = True
         if load_certifi_if_no_ca_certs(context) and not cache["logged_certs"]:
             log.debug("No system CA certificates found, using certifi's")

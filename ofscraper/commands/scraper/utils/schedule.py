@@ -97,7 +97,6 @@ def set_schedule(*functs, wakeup=None):
             # the scheduler carries on (#379), after its normal interval, so
             # a repeating error neither spins nor floods the output
             log.warning(f"Daemon scheduler failed: {type(E).__name__}: {E}")
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
             time.sleep(error_wait)
 

@@ -323,7 +323,7 @@ def final_media_sort(media):
 def previous_download_filter(medialist, username=None, model_id=None, left_out=None):
     """Leave out media the database marks as downloaded. ``left_out``, a
     dict, gets how many under "already downloaded"."""
-    log.info("reading database to retrive previous downloads")
+    log.info("Reading database to retrieve previous downloads")
 
     # sort to key order same
     medialist = sorted(
@@ -348,7 +348,7 @@ def previous_download_filter(medialist, username=None, model_id=None, left_out=N
     medialist = separate.seperate_avatars(medialist)
     log.debug("Removed previously downloaded avatars/headers")
 
-    log.debug(f"Final Number of media to download {len(medialist)} ")
+    log.debug(f"Final Number of media to download {len(medialist)}")
     return medialist
 
 
@@ -530,10 +530,22 @@ def final_post_sort(post):
     return post
 
 
+def own_posts(posts):
+    """The posts and messages the account running the script sent."""
+    my_id = str(me_util.get_id())  # text on Fansly
+    return [post for post in posts if str(post.fromuser) == my_id]
+
+
 def seperate_self(media):
     """
-    Filters out media that was posted by the user running the script.
+    Filters out media that was posted by the user running the script, or
+    everything else with --self-media-only.
     """
+    if settings.self_media_only():
+        my_id = str(me_util.get_id())  # text on Fansly
+        mine = [m for m in media if str(m.post.fromuser) == my_id]
+        log.info(f"--self-media-only: {len(mine)} of {len(media)} media items are your own")
+        return mine
     if not of_env.getattr("FILTER_SELF_MEDIA"):
         log.debug("FILTER_SELF_MEDIA is disabled. Skipping self-media filtering.")
         return media

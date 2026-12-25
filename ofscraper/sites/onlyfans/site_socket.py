@@ -37,6 +37,18 @@ def dispatch(text, handlers: dict):
                 log.debug(f"Handling OnlyFans' {key} event failed: {type(e).__name__}")
 
 
+@contextlib.contextmanager
+def also(handlers: dict, more: dict):
+    """Call each of ``more[key]`` too, until the block ends."""
+    for key, handler in more.items():
+        handlers.setdefault(key, []).append(handler)
+    try:
+        yield
+    finally:
+        for key, handler in more.items():
+            handlers[key].remove(handler)
+
+
 async def _ping(ws):
     while True:
         await asyncio.sleep(PING_EVERY)

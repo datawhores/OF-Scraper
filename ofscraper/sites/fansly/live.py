@@ -923,7 +923,7 @@ class _LiveTargets:
             return selected
         except Exception as e:
             warn_streak(self.streaks, "poll", f"Fansly livestream check failed: {e}")
-            log.debug("", exc_info=True)
+            log.debug("The failed livestream check:", exc_info=True)
             raise
 
 

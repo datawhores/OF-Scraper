@@ -224,7 +224,7 @@ async def un_encrypt(item, c, ele, input_=None):
         ffmpeg_key = get_ffmpeg_key(key)
         log.debug(f"{get_medialog(ele)} got ffmpeg key")
         log.debug(
-            f"{get_medialog(ele)}  renaming {pathlib.Path(item['path']).absolute()} -> {newpath}"
+            f"{get_medialog(ele)} decrypting {pathlib.Path(item['path']).absolute()} -> {newpath}"
         )
         r = await async_run(
             [
@@ -242,8 +242,8 @@ async def un_encrypt(item, c, ele, input_=None):
             name="ffmpeg",
         )
         if not pathlib.Path(newpath).exists():
-            log.debug(f"{get_medialog(ele)} ffmpeg {r.stderr.decode()}")
-            log.debug(f"{get_medialog(ele)} ffmpeg {r.stdout.decode()}")
+            log.debug(f"{get_medialog(ele)} ffmpeg stderr: {r.stderr.decode()}")
+            log.debug(f"{get_medialog(ele)} ffmpeg stdout: {r.stdout.decode()}")
             await asyncio.get_event_loop().run_in_executor(
                 common_globals.thread,
                 partial(
@@ -252,7 +252,7 @@ async def un_encrypt(item, c, ele, input_=None):
             )
             raise Exception(f"{get_medialog(ele)} ffmpeg decryption failed")
         else:
-            log.debug(f"{get_medialog(ele)} ffmpeg  decrypt success {newpath}")
+            log.debug(f"{get_medialog(ele)} ffmpeg decrypt success {newpath}")
             try:
                 if n := strip_pssh(newpath):
                     log.debug(f"{get_medialog(ele)} removed {n} pssh box(es) from {newpath}")
@@ -381,7 +381,6 @@ async def key_helper_cdrm(c, pssh, licence_url, id, kid=None):
             key = pick_key(str(data["message"]).split(), kid, id)
         return key
     except Exception as E:
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E
 
@@ -460,6 +459,5 @@ async def key_helper_manual(c, pssh, licence_url, id, kid=None):
     except Exception as E:
         # an error status here is about the key, not the video's file
         E.drm_key_request = True
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E

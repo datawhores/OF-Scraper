@@ -12,6 +12,7 @@ import ofscraper.managers.manager as manager
 import ofscraper.utils.ads as ads
 import ofscraper.utils.config.data as data
 import ofscraper.utils.of_env.of_env as of_env
+import ofscraper.utils.settings as settings
 from ofscraper.utils.config.naming_check import RESPONSETYPE_KEYS
 
 log = logging.getLogger("shared")
@@ -380,11 +381,13 @@ class Post(base.base):
     @property
     def media(self) -> list[Media.Media]:
         """Returns a list of all viewable media objects for this post."""
-        if int(self.fromuser) != int(self.model_id) and of_env.getattr(
-            "FILTER_SELF_MEDIA"
+        if (
+            int(self.fromuser) != int(self.model_id)
+            and of_env.getattr("FILTER_SELF_MEDIA")
+            and not settings.self_media_only()
         ):
             # a message the account sent: its media is kept only with the
-            # FILTER_SELF_MEDIA setting off
+            # FILTER_SELF_MEDIA setting off, or with --self-media-only
             return []
         media_items = map(
             lambda x: Media.Media(x[1], x[0], self), enumerate(self.post_media)

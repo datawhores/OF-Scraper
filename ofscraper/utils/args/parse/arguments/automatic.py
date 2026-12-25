@@ -114,7 +114,14 @@ live_max_option = click.option(
 
 live_chat_option = click.option(
     "--live-chat",
-    help="Fansly only: also save livestream chat to a .jsonl file (read-only; off by default)",
+    help="Also save livestream chat (read-only; off by default). OnlyFans: comments and the tips' running total as subtitles beside the recording, deleted after 7 days; tip amounts, the tip goal and viewer counts go in the database. Fansly: a .jsonl file",
+    is_flag=True,
+    default=False,
+)
+
+live_view_option = click.option(
+    "--live-view",
+    help="Open each livestream in VLC while it's recorded (off by default; VLC has to be installed). With --live-chat the newest comments are shown over the picture, which is then about 12 seconds behind so that they match it",
     is_flag=True,
     default=False,
 )

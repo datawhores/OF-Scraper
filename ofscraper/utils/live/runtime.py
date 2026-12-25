@@ -14,6 +14,7 @@ import time
 from contextvars import ContextVar
 
 import ofscraper.utils.events as events
+import ofscraper.utils.live.view as view
 from ofscraper.utils.username_match import matches_account, username_keys
 
 log = logging.getLogger("shared")
@@ -888,6 +889,7 @@ def options(s=None) -> dict:
         "max_failures": _int_env("LIVE_MAX_FAILURES", DEFAULT_MAX_FAILURES, minimum=1),
         "check_concurrency": _int_env("LIVE_CHECK_CONCURRENCY", 5, minimum=1),
         "chat": bool(getattr(s, "live_chat", False)),
+        "view": bool(getattr(s, "live_view", False)),
         "mark_read": getattr(s, "mark_read", None) or [],
         "download_new": getattr(s, "download_new", None) or [],
         "usernames": getattr(s, "usernames", None),
@@ -953,6 +955,9 @@ class LiveThread(threading.Thread):
         self.loop = loop
         try:
             asyncio.set_event_loop(loop)
+            opts = options()
+            if opts["view"]:
+                view.start(chat=opts["chat"])
             self.stop_event = asyncio.Event()
             self.ready.set()
             self.task = loop.create_task(self.runner(self.watch, self.stop_event))
@@ -961,7 +966,7 @@ class LiveThread(threading.Thread):
             pass  # second Ctrl+C: runners force-stop their ffmpeg processes
         except Exception as e:
             log.info(f"livestream recording stopped: {e}")
-            log.debug("", exc_info=True)
+            log.debug("Why recording stopped:", exc_info=True)
         finally:
             self.ready.set()
             try:
@@ -1004,10 +1009,12 @@ class LiveThread(threading.Thread):
 
 
 def run_blocking(watch: bool, runner=None, menu=False, *, thread_cls=None):
-    """Record in the foreground; Ctrl+C stops the recordings cleanly first."""
+    """Record in the foreground; Ctrl+C and SIGTERM (docker stop, systemd) stop the recordings cleanly first."""
+    import signal
     import sys
 
     import ofscraper.utils.args.accessors.output as output_args
+    import ofscraper.utils.context.exit as exit_context
 
     if tui_enabled() and not output_args.low_output() and sys.stdout.isatty():
         from ofscraper.classes.live_tui import run_live_tui
@@ -1015,15 +1022,23 @@ def run_blocking(watch: bool, runner=None, menu=False, *, thread_cls=None):
         return run_live_tui(watch=watch, runner=runner, menu=menu)
 
     thread = (thread_cls or LiveThread)(watch, runner)
-    thread.start()
+    before = signal.getsignal(signal.SIGTERM)
     try:
+        exit_context.sigterm_as_keyboard_interrupt()
+        thread.start()
         while thread.is_alive():
             thread.join(0.5)
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as e:
         thread.stop()
+        if isinstance(e, exit_context.SigtermInterrupt):
+            raise
         if menu:
             return True
         raise SystemExit(130) from None
+    finally:
+        if threading.current_thread() is threading.main_thread():
+            # None: it was set outside Python, which can't put that back
+            signal.signal(signal.SIGTERM, signal.SIG_DFL if before is None else before)
 
 
 def start_watch_thread(runner=None, *, thread_cls=None) -> LiveThread:

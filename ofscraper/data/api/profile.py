@@ -82,7 +82,7 @@ def _todays_profile(name, day) -> dict:
 
 def scrape_profile_helper(c, username: Union[int, str]):
     data = cache.get(f"username_{username}", default=None)
-    log.trace(f"username date: {data}")
+    log.trace(f"username data: {data}")
     if data and not settings.get_settings().update_profile:
         return data
     try:
@@ -97,17 +97,16 @@ def scrape_profile_helper(c, username: Union[int, str]):
                 int(of_env.getattr("PROFILE_DATA_EXPIRY")),
             )
 
-            log.trace(f"username date: {data}")
+            log.trace(f"username data: {data}")
             return data
     except Exception as E:
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E
 
 
 async def scrape_profile_helper_async(c, username: Union[int, str]):
     data = cache.get(f"username_{username}", default=None)
-    log.trace(f"username date: {data}")
+    log.trace(f"username data: {data}")
     url = of_env.getattr("profileEP").format(username)
     if data and not settings.get_settings().update_profile:
         return data
@@ -124,11 +123,10 @@ async def scrape_profile_helper_async(c, username: Union[int, str]):
                 int(of_env.getattr("PROFILE_DATA_EXPIRY_ASYNC")),
             )
 
-            log.trace(f"username date: {data}")
+            log.trace(f"username data: {data}")
             return data
     except Exception as E:
 
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E
 
@@ -208,7 +206,7 @@ def get_id_helper(c, username, asked_for=None):
         return id
     try:
 
-        log.info(f"to get id {username}")
+        log.info(f"Getting the account id of {username}")
 
         with c.requests(of_env.getattr("profileEP").format(username)) as r:
             # the session passes a 404 through instead of raising
@@ -228,6 +226,5 @@ def get_id_helper(c, username, asked_for=None):
             return id
 
     except Exception as E:
-        log.traceback_(E)
         log.traceback_(traceback.format_exc())
         raise E

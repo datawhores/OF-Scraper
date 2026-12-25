@@ -27,7 +27,7 @@ def trace_progress_log(area, data, offset=None):
         return
     log.trace(f"{common_logs.PROGRESS_RAW_TITLE.format(area)}")
     for count, ele in enumerate(data):
-        if offset != None and offset != False:
+        if offset is not None and offset is not False:
             log.trace(common_logs.PROGRESS_RAW_OFFSET.format(area, offset, count, ele))
         else:
             log.trace(common_logs.PROGRESS_RAW.format(area, count, ele))

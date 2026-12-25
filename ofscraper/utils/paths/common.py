@@ -66,16 +66,19 @@ def get_config_path():
 
 def getlogpath():
     path = None
+    # the profile this run uses (--profile), not only the one in the config:
+    # two profiles at once would otherwise write to one file
+    profile = profile_data.get_active_profile()
     if data.get_rotate_logs():
         path = (
             get_log_folder()
-            / f'{data.get_main_profile()}_{dates_manager.getLogDate().get("day")}'
-            / f'ofscraper_{data.get_main_profile()}_{dates_manager.getLogDate().get("now")}.log'
+            / f'{profile}_{dates_manager.getLogDate().get("day")}'
+            / f'ofscraper_{profile}_{dates_manager.getLogDate().get("now")}.log'
         )
     else:
         path = (
             get_log_folder()
-            / f'ofscraper_{data.get_main_profile()}_{dates_manager.getLogDate().get("day")}.log'
+            / f'ofscraper_{profile}_{dates_manager.getLogDate().get("day")}.log'
         )
     path = pathlib.Path(path).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)

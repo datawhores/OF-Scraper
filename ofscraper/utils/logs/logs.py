@@ -45,27 +45,27 @@ def print_system_log():
     log.info(f"Log Level: {settings.get_settings().log_level}")
     log.info(f"Output Level: {settings.get_settings().output_level}")
     log.info(f"Discord Level: {settings.get_settings().discord_level}")
-    log.info(f"version: {__version__}")
-    log.debug(platform.platform())
-    log.info(f"config path: {str(common_paths.get_config_path())}")
-    log.info(f"profile path: {str(common_paths.get_profile_path())}")
-    log.info(f"log folder: {str(common_paths.get_config_home()/'logging')}")
-    log.debug(f"ssl {ssl.get_default_verify_paths()}")
-    log.debug(f"python version {platform. python_version()}")
-    log.debug(f"certifi {certifi.where()}")
-    log.debug(f"number of threads available on system {system.getcpu_count()}")
+    log.info(f"Version: {__version__}")
+    log.debug(f"Platform: {platform.platform()}")
+    log.info(f"Config path: {str(common_paths.get_config_path())}")
+    log.info(f"Profile path: {str(common_paths.get_profile_path())}")
+    log.info(f"Log folder: {str(common_paths.get_config_home()/'logging')}")
+    log.debug(f"SSL paths: {ssl.get_default_verify_paths()}")
+    log.debug(f"Python version: {platform.python_version()}")
+    log.debug(f"Certifi: {certifi.where()}")
+    log.debug(f"CPU threads: {system.getcpu_count()}")
 
 
 def print_args():
     args = settings.get_args()
     log = logging.getLogger("shared")
-    log.debug(args)
-    log.debug(f"sys argv:{sys.argv[1:]}") if len(sys.argv) > 1 else None
+    log.debug(f"Args: {args}")
+    log.debug(f"Command line: {sys.argv[1:]}") if len(sys.argv) > 1 else None
 
 
 def print_config():
     log = logging.getLogger("shared")
-    log.debug(config_file.open_config())
+    log.debug(f"Config: {config_file.open_config()}")
 
 
 def print_start_message():

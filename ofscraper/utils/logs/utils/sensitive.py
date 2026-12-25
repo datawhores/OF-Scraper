@@ -1,3 +1,4 @@
+import ipaddress
 import re
 from typing import Any
 
@@ -10,6 +11,21 @@ import ofscraper.utils.paths.common as paths
 _OTHER_COOKIES = r"fp|st|csrf|auth_hash|__cf_bm|cf_clearance|CloudFront-(?:Policy|Signature|Key-Pair-Id)"
 # Fansly's ID headers. Only the token is registered by value.
 _FANSLY_IDS = r"fansly-client-id|fansly-session-id"
+
+def _hide_ipv6(match) -> str:
+    """An IPv6 address, however short, and nothing that only looks like one: a
+    time ("12:34:56") or a name ("a::b")."""
+    text = match.group()
+    # the colon after an address in a sentence isn't part of it
+    address = text[:-1] if text.endswith(":::") or text[-2:-1] != ":" and text.endswith(":") else text
+    if not any(c.isdigit() for c in address):
+        return text
+    try:
+        ipaddress.IPv6Address(address)
+    except ValueError:
+        return text
+    return "{ip_address}" + text[len(address):]
+
 
 # --- Default Patterns (Regex or Plain Text) ---
 _DEFAULT_PATTERNS = {
@@ -24,19 +40,22 @@ _DEFAULT_PATTERNS = {
     # hidden too. Stops at "/", so an "@" in a link's path is left alone.
     r"""(\b[a-zA-Z][\w+.-]*://)[^\s/'"<>]+@""": r"\g<1>{hidden}@",
     # Redacts common sensitive info
+    # IPv6 before IPv4, as an address can hold both: ::ffff:192.0.2.1
+    r"(?i)(?<!\w)(?=[0-9a-f]{0,4}:[0-9a-f]{0,4}:)[0-9a-f:]+(?:(?:\.\d{1,3}){3})?(?!\w)": _hide_ipv6,
     r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b": "{ip_address}",  # IP Addresses
-    # IPv6: eight groups, or two and more before a "::". A time has three.
-    r"(?i)(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){2,6}(?::[0-9a-f]{1,4}){1,5})(?![\w:])": "{ip_address}",
     # The Discord webhook, in the config and in a link: whoever has the
-    # address can post to the channel
+    # address can post to the channel. JSON may write its slashes as "\/".
     r"""(?i)(['"])discord\1(\s*:\s*)(['"])[^'"]+\3""": r"\g<1>discord\g<1>\g<2>\g<3>{hidden}\g<3>",
-    r"(?i)(discord(?:app)?\.com/api/(?:v\d+/)?webhooks/)[^\s?'\"<>)\]]+": r"\g<1>{hidden}",
+    r"(?i)(discord(?:app)?\.com\\?/api\\?/(?:v\d+\\?/)?webhooks\\?/)[^\s?'\"<>)\]]+": r"\g<1>{hidden}",
     # The header with a token (Fansly's, a proxy's), whatever the token
     r"""(?i)(['"])((?:proxy-)?authorization(?:_token)?)\1(\s*:\s*)(['"])[^'"]+\4""": r"\g<1>\g<2>\g<1>\g<3>\g<4>{hidden}\g<4>",
-    r"(?i)\b((?:proxy-)?authorization\s*[:=]\s*)(?!['\"])(?:(?:bearer|basic)\s+)?[^\s'\",;&]+": r"\g<1>{hidden}",
+    r"""(?i)\b((?:proxy-)?authorization(?:_token)?\s*[:=]\s*)(['"])[^'"]+\2""": r"\g<1>\g<2>{hidden}\g<2>",
+    # Digest has several values, up to the end of the line
+    r"(?i)\b((?:proxy-)?authorization\s*[:=]\s*)digest\s[^\r\n]+": r"\g<1>{hidden}",
+    r"(?i)\b((?:proxy-)?authorization(?:_token)?\s*[:=]\s*)(?!['\"])(?:(?:bearer|basic|token|negotiate|ntlm)\s+)?[^\s'\",;&]+": r"\g<1>{hidden}",
     # A DRM video's init data, base64 of a box that starts with its length
-    # and "pssh"
-    r"(?<![\w+/])AAAA[\w+/][3HXn]Bzc2g[\w+/]*={0,2}": "pssh_code",
+    # (less than 64 KB) and "pssh"
+    r"(?<![\w+/])AA[A-D][\w+/]{2}[3HXn]Bzc2g[\w+/]*={0,2}": "pssh_code",
     # Auth values by name, whatever the value. Masking by value covers only
     # what auth.json holds: OnlyFans can send a new session cookie in a
     # set-cookie, and a failed request logs its headers, IDs included. The

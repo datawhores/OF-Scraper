@@ -1,6 +1,7 @@
 import atexit
 import logging
 import queue
+import threading
 from logging.handlers import QueueListener
 
 from humanfriendly import InvalidSize, parse_size
@@ -26,16 +27,48 @@ log_queue_listener = None
 
 # One for all loggers: each has a thread and a session of its own
 discord_handler = None
+DISCORD_LOGGERS = ("shared", "ofscraper_download", "db")
+
+# For the two above: a run ends in one thread while a daemon pass can begin in another
+_lock = threading.RLock()
 
 
 def _shared_discord_handler():
-    """The handler that sends to the webhook in the config, made once."""
+    """The handler that sends to the webhook in the config, made once. With
+    another webhook, a new one takes its place in every logger."""
     global discord_handler
-    if discord_handler is None or not discord_handler.sends_to(config_data.get_discord()):
-        if discord_handler is not None:
-            discord_handler.close()
-        discord_handler = DiscordHandler()
-    return discord_handler
+    with _lock:
+        old = discord_handler
+        if old is not None and old.sends_to(config_data.get_discord()):
+            return old
+        discord_handler = new = DiscordHandler()
+        if old is not None:
+            new.setLevel(old.level)
+            new.setFormatter(old.formatter)
+            _replace_discord(old, new)
+    if old is not None:
+        old.close()
+    return new
+
+
+def _replace_discord(old, new=None):
+    for name in DISCORD_LOGGERS:
+        log = logging.getLogger(name)
+        if old in log.handlers:
+            log.removeHandler(old)
+            if new is not None:
+                log.addHandler(new)
+
+
+def stop_discord():
+    """Send what is still queued, and stop sending."""
+    global discord_handler
+    with _lock:
+        old, discord_handler = discord_handler, None
+        if old is not None:
+            _replace_discord(old)
+    if old is not None:
+        old.close()
 
 
 def _max_size():
@@ -68,13 +101,14 @@ def _start_listener(file_handler):
 def stop_log_file():
     """Write what is still queued, and close the log file."""
     global log_queue_listener
-    if not log_queue_listener:
-        return
-    listener, log_queue_listener = log_queue_listener, None
-    listener.stop()
-    # stop() flushes but leaves the handlers (and the log file) open
-    for handler in listener.handlers:
-        handler.close()
+    with _lock:
+        if not log_queue_listener:
+            return
+        listener, log_queue_listener = log_queue_listener, None
+        listener.stop()
+        # stop() flushes but leaves the handlers (and the log file) open
+        for handler in listener.handlers:
+            handler.close()
 
 
 # A run that ends without gracefulClose() (a crash, a second Ctrl+C) lost the
@@ -85,6 +119,11 @@ atexit.register(stop_log_file)
 def next_log_file():
     """Go on in the file getlogpath() names now, if that's another one: a
     daemon pass has its own. Lines logged meanwhile wait in the queue."""
+    with _lock:
+        _next_log_file()
+
+
+def _next_log_file():
     if not log_queue_listener:
         return
     try:
@@ -93,14 +132,15 @@ def next_log_file():
         logging.getLogger("shared").warning(f"Couldn't start a new log file, using the last one: {E}")
         new_run()
         return
-    new_run()
     if any(
         getattr(handler, "baseFilename", None) == file_handler.baseFilename
         for handler in log_queue_listener.handlers
     ):
         file_handler.close()
+        new_run()
         return
     stop_log_file()
+    new_run()
     _start_listener(file_handler)
 
 
@@ -111,6 +151,8 @@ def add_other_handler(log, clear=True):
     # "\[" as the line is read as Rich markup once: that would leave out the brackets and what's in them
     format = r"%(asctime)s %(levelname)-10s \[%(module)s.%(funcName)s:%(lineno)d] %(message)s"
     log.setLevel(1)
+    # the root logger has the file's handler too (outside.py): a line would be there twice
+    log.propagate = False
     log_helpers.addtraceback()
     log_helpers.addtrace()
 

@@ -98,7 +98,6 @@ async def offset_paginate(
         except Exception as E:
             end.error = E
             end.reason = f"{type(E).__name__}: {E}"
-            log.traceback_(E)
             log.traceback_(traceback.format_exc())
             break
         finally:
