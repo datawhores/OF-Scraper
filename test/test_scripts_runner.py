@@ -117,7 +117,8 @@ def test_failing_script_is_logged_and_downloads(configured, caplog):
     with caplog.at_level(logging.DEBUG, logger="shared"):
         assert asyncio.run(skip.skip_download_script(1000, _ele())) is False
     messages = [r.getMessage() for r in caplog.records]
-    assert any("failed for creator1" in m and "exit code 3" in m for m in messages)
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("failed for creator1" in m and "exit code 3" in m for m in warnings)
     assert any("stderr:\noops" in m for m in messages)
 
 
@@ -144,7 +145,7 @@ def test_payload_that_isnt_json_is_logged_and_the_script_not_run(
     assert started == []
     assert any(
         "Failed to serialize payload to JSON for download skip script" in r.getMessage()
-        for r in caplog.records
+        for r in caplog.records if r.levelno == logging.WARNING
     )
 
 
@@ -158,7 +159,8 @@ def test_missing_executable_is_logged(configured, monkeypatch, caplog):
     configured("")
     with caplog.at_level(logging.INFO, logger="shared"):
         final.final_script()
-    assert any("Final script executable not found" in r.getMessage() for r in caplog.records)
+    assert any("Final script executable not found" in r.getMessage() for r in caplog.records
+               if r.levelno == logging.WARNING)
 
 
 def test_timeouts(configured, monkeypatch):

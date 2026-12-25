@@ -39,8 +39,8 @@ async def consumer(aws, task1, medialist, lock):
                 ele: Media = data[1]
                 media_type = await MetaDataManager().metadata(*data)
             except Exception as e:
-                common_globals.log.info(
-                    f"{get_medialog(ele)} Download Failed because\n{e}"
+                common_globals.log.warning(
+                    f"{get_medialog(ele)} metadata update failed: {e}"
                 )
                 common_globals.log.traceback_(traceback.format_exc())
                 media_type = "skipped"
@@ -86,7 +86,7 @@ async def consumer(aws, task1, medialist, lock):
                 )
                 await asyncio.sleep(1)
             except Exception as e:
-                common_globals.log.info(
-                    f"{get_medialog(ele)} Download Failed because\n{e}"
+                common_globals.log.warning(
+                    f"{get_medialog(ele)} metadata update failed: {e}"
                 )
                 common_globals.log.traceback_(traceback.format_exc())

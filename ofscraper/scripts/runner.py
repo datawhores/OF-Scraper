@@ -38,7 +38,7 @@ def script_ready(script_path, name, skip_in_dry_run=True, dry_run_level=logging.
         log.log(dry_run_level, f"Dry run: not running the {name}")
         return False
     if not os.path.exists(script_path):
-        log.info(
+        log.warning(
             f"{name.capitalize()} path is invalid: '{script_path}'. Aborting {name}."
         )
         return False
@@ -139,14 +139,14 @@ def _log_success(result, name, about):
 def _log_failure(e, script_path, name, about):
     """Log why the script failed; called from the except block."""
     if isinstance(e, _BadPayload):
-        log.info(f"Failed to serialize payload to JSON for {name}{about}: {e}")
+        log.warning(f"Failed to serialize payload to JSON for {name}{about}: {e}")
     elif isinstance(e, FileNotFoundError):
-        log.info(
+        log.warning(
             f"{name.capitalize()} executable not found: '{script_path}'. Please "
             "ensure the path is correct and the script is executable."
         )
     elif isinstance(e, subprocess.CalledProcessError):
-        log.info(
+        log.warning(
             f"{name.capitalize()} failed{about} with exit code {e.returncode}: "
             f"'{script_path}'"
         )
@@ -154,7 +154,7 @@ def _log_failure(e, script_path, name, about):
             if text and text.strip():
                 log.debug(f"{name.capitalize()} {label}:\n{text.strip()}")
     else:
-        log.info(
+        log.warning(
             f"An unexpected error occurred while running {name}{about} with "
             f"script '{script_path}': {e}"
         )

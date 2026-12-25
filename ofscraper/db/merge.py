@@ -210,8 +210,7 @@ class MergeDatabase:
                 )
             except Exception as E:
                 failures.update({ele: {"path": str(ele), "reason": E}})
-                log.info(f"Issue getting required info for {ele}")
-                log.traceback_(E)
+                log.warning(f"Couldn't merge {ele}: {E}")
                 log.traceback_(traceback.format_exc())
         log.info(
             "\n\n\n".join(
