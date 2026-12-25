@@ -39,6 +39,10 @@ services:
     # Uncomment the line below and comment out Option 1 above.
     # command: "ofscraper --username ALL --posts all"
 
+    # Option 3: To record livestreams as they start. Uncomment these lines and 'restart' below, and comment out Option 1 above.
+    # command: ["ofscraper", "--live-watch", "--auth-fail", "--no-rich", "-p", "normal"]
+    # stop_grace_period: 1m # time to finish saving a recording
+
     # Optional: Configure restart policy.
     # restart: "unless-stopped" # Ensures the container restarts automatically unless explicitly stopped.
 

@@ -97,6 +97,47 @@ Run `ofscraper` and follow the prompts. The first run asks for your auth details
 </details>
 
 <details>
+<summary><b>Keep the livestream watcher running (Docker or Linux)</b></summary>
+
+`--live-watch` keeps running, so start it once and let Docker or systemd restart it. A cron job would start another copy each time. Log in first: with `--auth-fail` it quits instead of asking when the login doesn't work.
+
+**Docker Compose:** use this `command` in the service, and add the other lines:
+
+```yaml
+    command: ["ofscraper", "--live-watch", "--auth-fail", "--no-rich", "-p", "normal"]
+    restart: unless-stopped
+    stop_grace_period: 1m # time to finish saving a recording
+```
+
+**Linux with systemd:** save this as `~/.config/systemd/user/ofscraper-watch.service`, with the path `which ofscraper` gives, then run the commands under it:
+
+```ini
+[Unit]
+Description=OF-Scraper watcher
+
+[Service]
+ExecStart=%h/.local/bin/ofscraper --live-watch --auth-fail --no-rich -p normal
+Restart=always
+RestartSec=60
+# a failed login needs you
+RestartPreventExitStatus=3
+KillMode=mixed
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now ofscraper-watch
+loginctl enable-linger   # keeps it running after you log out
+```
+
+Add `--download-new creator_a,creator_b` to also download those creators' new posts as they appear, or `--daemon 180` with your usual options for a full scrape every 3 hours beside it.
+
+</details>
+
+<details>
 <summary><b>Migrating from DIGITALCRIMINALS' script</b></summary>
 
 OF-Scraper is built to make the move easy. See the [Migration Guide](MIGRATION.md).
