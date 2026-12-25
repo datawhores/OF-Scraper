@@ -192,6 +192,14 @@ text_only_option = click.option(
     help="Download ONLY text files, skipping all media",
 )
 
+self_media_only_option = click.option(
+    "--self-media-only",
+    "self_media_only",
+    is_flag=True,
+    default=False,
+    help="Download ONLY the media you sent in messages, skipping the creator's; use it with --download-area Messages",
+)
+
 scrape_paid_option = click.option(
     "-sp",
     "--scrape-paid",

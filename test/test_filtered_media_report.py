@@ -416,6 +416,19 @@ def test_each_setting_is_named_with_its_own_count(run_with, caplog):
     ]
 
 
+def test_with_self_media_only_the_creators_media_isnt_counted(run_with, monkeypatch, caplog):
+    run_with("--self-media-only", "--mediatype", "Images")
+    monkeypatch.setattr(filters.me_util, "get_id", lambda: 999)
+    collection = PostCollection(model_id=MODEL_ID, username=USERNAME)
+    creators = {**message(1, "from the creator"), "fromUser": {"id": MODEL_ID}}
+    mine = {**message(2, "from me", files=2), "fromUser": {"id": 999}}
+    creators["media"][0]["type"] = mine["media"][0]["type"] = "video"
+    collection.add_posts([posts_.Post(m, MODEL_ID, USERNAME, "Messages") for m in (creators, mine)], actions=["download"])
+    with caplog.at_level(logging.INFO):
+        assert [m.id for m in collection.get_media_to_download()] == [21]
+    assert skip_lines(caplog) == ["[a_creator] 1 media left out: 1 by --mediatype or download_options.filter"]
+
+
 def test_nothing_is_reported_when_nothing_is_left_out(run_with, caplog):
     run_with()
     with caplog.at_level(logging.INFO):

@@ -17,6 +17,7 @@ from ofscraper.utils.args.parse.arguments.post_content import (
     post_sort_option,
     posts_option,
     scrape_paid_option,
+    self_media_only_option,
     text_only_option,
     text_option,
     timed_only_option,
@@ -45,6 +46,7 @@ post_filter_options_tuple = (
     list_paid_creators_option,
     text_option,
     text_only_option,
+    self_media_only_option,
     nfo_option,
 )
 # Create the option group

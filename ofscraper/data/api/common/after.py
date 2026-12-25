@@ -14,6 +14,11 @@ def get_after_pre_checks(model_id, api):
             return settings.get_settings().after.float_timestamp
         else:
             return 0
+    elif settings.self_media_only():
+        # an older or imported database may not list the media the account
+        # sent, so it can't say which older messages still have some
+        log.debug(f"{api}: doing full scan for --self-media-only")
+        return 0
     elif getattr(settings.get_settings(), "mark_stray", False):
         # Without an explicit lower bound the comparison covers the whole area.
         return 0
