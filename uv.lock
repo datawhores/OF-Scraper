@@ -663,15 +663,15 @@ wheels = [
 
 [[package]]
 name = "cloup"
-version = "4.1.1"
+version = "4.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "typing-extensions", marker = "python_full_version < '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/15/97/330a4dc3bb69cfee6a2934e74e67fc51c91edc730dc0d77f4d8f9cac7f5d/cloup-4.1.1.tar.gz", hash = "sha256:2e498b1b0e6fcb9bada23ee321146d5388077ecd08eab0b4e63420accb4ea905", size = 356636, upload-time = "2026-12-20T18:52:28.048Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2c/e0/6b2685c5db24d03c7960411fb503f0cba7d5ac66aaf479d4f386e7be8ac6/cloup-4.1.2.tar.gz", hash = "sha256:2b92b9d22e023e815a2ceac6bb54a035b704d4cabd5e23333127c30a4659fe1f", size = 356851, upload-time = "2026-12-24T21:20:10.757Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f3/c7/cdea98121843f127273bf8b7e0e032bc17c6e8a18732307de6b7adaa1c38/cloup-4.1.1-py3-none-any.whl", hash = "sha256:9a2652bd47062e4766e54c8306705f957943a7376b629c42566d360fd487022f", size = 56082, upload-time = "2026-12-20T18:52:26.978Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/ca/2ee777a21274e1765ff92ac896a44f84a7c9411ac68700c89f944533d7b5/cloup-4.1.2-py3-none-any.whl", hash = "sha256:a429ced4e4ea64b3fd1c75a4893ce775334efbd8555aab91b5e1e09d52ddc25a", size = 56026, upload-time = "2026-12-24T21:20:09.427Z" },
 ]
 
 [[package]]
@@ -1744,14 +1744,14 @@ dependencies = [
     { name = "pathvalidate" },
     { name = "prompt-toolkit" },
     { name = "psutil" },
-    { name = "psycopg", extra = ["binary", "pool"], marker = "(platform_machine == 'aarch64' or platform_machine == 'ppc64le' or platform_machine == 'riscv64' or platform_machine == 'x86_64') and sys_platform == 'linux' or platform_machine == 'AMD64' and sys_platform == 'win32' or sys_platform == 'darwin'" },
+    { name = "psycopg", extra = ["binary", "pool"], marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'ppc64le' and sys_platform == 'linux') or (platform_machine == 'riscv64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
     { name = "pycryptodomex" },
     { name = "pynumparser" },
     { name = "python-dateutil" },
     { name = "python-dotenv" },
     { name = "pywidevine" },
     { name = "pyyaml" },
-    { name = "quickjs-ng", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' or (platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' or platform_machine == 'AMD64' and sys_platform == 'win32'" },
+    { name = "quickjs-ng", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
     { name = "rich" },
     { name = "schedule" },
     { name = "setproctitle" },
@@ -1819,7 +1819,7 @@ requires-dist = [
     { name = "pathvalidate", specifier = "~=3.3.1" },
     { name = "prompt-toolkit", specifier = "~=3.0.53" },
     { name = "psutil", specifier = "~=7.2.2" },
-    { name = "psycopg", extras = ["binary", "pool"], marker = "(platform_machine == 'aarch64' or platform_machine == 'ppc64le' or platform_machine == 'riscv64' or platform_machine == 'x86_64') and sys_platform == 'linux' or platform_machine == 'AMD64' and sys_platform == 'win32' or sys_platform == 'darwin'", specifier = ">=3.3.9" },
+    { name = "psycopg", extras = ["binary", "pool"], marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'ppc64le' and sys_platform == 'linux') or (platform_machine == 'riscv64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'", specifier = ">=3.3.9" },
     { name = "psycopg", extras = ["binary", "pool"], marker = "extra == 'postgres'", specifier = ">=3.3.9" },
     { name = "pycryptodomex" },
     { name = "pyffmpeg", marker = "extra == 'ffmpeg'", specifier = ">=2.5.2.3.1" },
@@ -1833,7 +1833,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = "~=1.2.2" },
     { name = "pywidevine", specifier = "~=1.9.0" },
     { name = "pyyaml", specifier = ">=6.0.2" },
-    { name = "quickjs-ng", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' or (platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' or platform_machine == 'AMD64' and sys_platform == 'win32'", specifier = ">=0.18,<1" },
+    { name = "quickjs-ng", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')", specifier = ">=0.18,<1" },
     { name = "random-emoji", marker = "extra == 'test'", specifier = "~=1.0.15" },
     { name = "random-unicode-emoji", marker = "extra == 'test'", specifier = "~=3.0" },
     { name = "rich", specifier = "~=15.0.0" },
