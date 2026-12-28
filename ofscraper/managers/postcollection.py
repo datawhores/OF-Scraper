@@ -29,6 +29,7 @@ class PostCollection:
         self.model_id = model_id
         self.mode = mode
         self._posts_map = {}
+        self._media_by_id = None
         self._left_out_logged = False
         # reason -> media the final filters left out ("already downloaded")
         self.left_out = {}
@@ -275,25 +276,32 @@ class PostCollection:
         if model_id:
             self.model_id = model_id
 
+    def _get_media_by_id(self) -> dict:
+        if self._media_by_id is None:
+            index = {}
+            for media in self.all_media:
+                index.setdefault(media.id, []).append(media)
+            self._media_by_id = index
+        return self._media_by_id
+
     def find_all_media_with_id(self, id):
-        found = list(filter(lambda x: x.id == id, self.all_media))
-        return found
+        return list(self._get_media_by_id().get(id, ()))
 
     def times_media_id_found(self, id):
-        return len(list(filter(lambda x: x.id == id, self.all_media)))
+        return len(self._get_media_by_id().get(id, ()))
 
     def find_media_item(self, id, post_id=None):
+        found = self._get_media_by_id().get(id, ())
         if post_id is not None:
             return next(
-                (media for media in self.find_all_media_with_id(id) if media.post_id == post_id),
+                (media for media in found if media.post_id == post_id),
                 None,
             )
-        found = self.find_all_media_with_id(id)
-        if len(found) > 0:
+        if found:
             return found[0]
 
     def posts_with_media_id(self, id):
-        found = self.find_all_media_with_id(id)
+        found = self._get_media_by_id().get(id, ())
         return list(set(map(lambda x: x.post_id, found)))
 
     def _see_who_is_advertised(self):
@@ -378,6 +386,7 @@ class PostCollection:
         if old_key != key and kept is item:
             del self._posts_map[old_key]
         self._posts_map[helpers.post_key(kept)] = kept
+        self._media_by_id = None
 
         if previous is not None and previous is not item:
             other = previous if kept is item else item
