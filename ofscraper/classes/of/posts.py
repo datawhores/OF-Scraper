@@ -83,6 +83,7 @@ class Post(base.base):
         self._username = username
         self._responsetype = responsetype
         self._label = label
+        self._all_media_cache = None
         # from the purchases list, for a caller that keeps the post's own type
         self._purchased = purchased
 
@@ -389,17 +390,20 @@ class Post(base.base):
             # a message the account sent: its media is kept only with the
             # FILTER_SELF_MEDIA setting off, or with --self-media-only
             return []
-        media_items = map(
-            lambda x: Media.Media(x[1], x[0], self), enumerate(self.post_media)
-        )
-        return list(filter(lambda x: x.canview is True, media_items))
+        return [x for x in self.all_media if x.canview is True]
 
     @property
     def all_media(self) -> list[Media.Media]:
         """Returns a list of all media objects for this post, regardless of view status."""
-        return list(
-            map(lambda x: Media.Media(x[1], x[0], self), enumerate(self.post_media))
-        )
+        raw_media = self.post_media
+        if (
+            self._all_media_cache is None
+            or len(self._all_media_cache) != len(raw_media)
+        ):
+            self._all_media_cache = [
+                Media.Media(item, idx, self) for idx, item in enumerate(raw_media)
+            ]
+        return list(self._all_media_cache)
 
     @property
     def expires(self):
