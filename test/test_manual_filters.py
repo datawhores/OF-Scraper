@@ -71,3 +71,20 @@ def test_a_default_in_the_config_doesnt_hold_back_a_link(downloaded):
 def test_a_length_in_the_config_doesnt_hold_back_a_link(downloaded, lengths):
     assert downloaded(lengths=lengths) == ["Images", "Videos10", "Videos300"]
     assert downloaded("-mt", "Videos", lengths=lengths) == ["Videos10", "Videos300"]
+
+
+def test_manual_download_passes_posts_to_after_download_action_script(
+    downloaded, monkeypatch
+):
+    recorded = []
+
+    def record_action(username, media, posts=None, action=None):
+        recorded.append((username, media, posts))
+
+    monkeypatch.setattr(manual, "after_download_action_script", record_action)
+    downloaded()
+    assert len(recorded) == 1
+    username, media, posts = recorded[0]
+    assert username == "creator"
+    assert [m.id for m in media] == ["Images", "Videos10", "Videos300"]
+    assert posts == ["post"]

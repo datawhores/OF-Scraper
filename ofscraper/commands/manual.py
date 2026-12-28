@@ -123,7 +123,7 @@ def _manual_download(urls=None):
             manager.Manager.stats_manager.update_and_print_stats(
                 username, "download", media, ignore_missing=True
             )
-            after_download_action_script(username, media)
+            after_download_action_script(username, media, posts)
         final_action()
 
     except Exception as e:
