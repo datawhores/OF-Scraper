@@ -3,12 +3,10 @@
 import asyncio
 import logging
 import re
-import warnings
 from pathlib import Path
 from typing import Union
 
 import arrow
-from bs4 import MarkupResemblesLocatorWarning
 from mpegdash.parser import MPEGDASHParser
 
 import ofscraper.classes.of.base as base
@@ -18,8 +16,6 @@ import ofscraper.utils.dates as dates
 import ofscraper.utils.host_allowlist as host_allowlist
 import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.utils.async_cached_property import async_cached_property
-
-warnings.filterwarnings("ignore", category=MarkupResemblesLocatorWarning)
 
 log = logging.getLogger("shared")
 

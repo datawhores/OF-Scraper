@@ -14,8 +14,6 @@ r"""
 import contextlib
 import logging
 
-from rich.console import Console
-
 import ofscraper.db.operations_.media as media
 import ofscraper.db.operations_.wrapper as wrapper
 import ofscraper.db.utils.columns as db_columns
@@ -23,7 +21,6 @@ import ofscraper.db.utils.convert as convert
 import ofscraper.db.utils.rebuild as rebuild
 import ofscraper.utils.settings as settings
 
-console = Console()
 log = logging.getLogger("shared")
 
 # user_id==sender
