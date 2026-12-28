@@ -1,4 +1,10 @@
 import logging
+import threading
+
+
+def _write_if_attached(widget, msg):
+    if widget.is_attached:
+        widget.write(msg)
 
 
 class TextHandler(logging.Handler):
@@ -13,7 +19,24 @@ class TextHandler(logging.Handler):
         if widget is None or not widget.is_attached:
             return
         try:
-            widget.write(self.format(record))
+            msg = self.format(record)
+            app = getattr(widget, "app", None)
+            if (
+                app is not None
+                and getattr(app, "is_running", False)
+                and getattr(app, "_thread_id", None)
+                not in (None, threading.get_ident())
+                and hasattr(app, "call_later")
+            ):
+                # Schedule without waiting for the UI thread: emit() holds
+                # this handler's lock, so blocking via call_from_thread would
+                # deadlock if the UI thread logs or waits on this thread.
+                try:
+                    app.call_later(_write_if_attached, widget, msg)
+                except RuntimeError:
+                    return
+            else:
+                widget.write(msg)
         except Exception:
             self.handleError(record)
 

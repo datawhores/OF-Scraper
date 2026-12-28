@@ -135,3 +135,62 @@ def test_failed_status_is_still_retried():
     assert text == "done"
     assert len(calls) == 3
     assert in_use == 0
+
+
+def test_session_manager_can_be_reentered_after_exit(monkeypatch):
+    import ofscraper.managers.sessionmanager.sessionmanager as sm_mod
+
+    monkeypatch.setattr(sm_mod.time, "sleep", lambda _s: None)
+
+    async def go():
+        sm = sessionManager()
+        async with sm:
+            first = sm._session
+            assert first is not None and not first.closed
+        assert sm._session is None
+        assert sm._resolver is None
+        assert first.closed
+        async with sm:
+            second = sm._session
+            assert second is not None and not second.closed and second is not first
+        assert sm._session is None
+        assert sm._resolver is None
+        assert second.closed
+
+    asyncio.run(go())
+
+    sm_sync = sessionManager()
+    with sm_sync:
+        first_sync = sm_sync._session
+        assert first_sync is not None and not first_sync.is_closed
+    assert sm_sync._session is None
+    assert first_sync.is_closed
+    with sm_sync:
+        second_sync = sm_sync._session
+        assert second_sync is not None and not second_sync.is_closed
+        assert second_sync is not first_sync
+    assert sm_sync._session is None
+    assert second_sync.is_closed
+
+
+def test_session_manager_aexit_closes_resolver_when_session_exit_raises():
+    resolver_closed = []
+
+    class FailingSession:
+        async def __aexit__(self, *a):
+            raise RuntimeError("session close failed")
+
+    class FakeResolver:
+        async def close(self):
+            resolver_closed.append(True)
+
+    sm = sessionManager()
+    sm._session = FailingSession()
+    sm._resolver = FakeResolver()
+
+    with pytest.raises(RuntimeError, match="session close failed"):
+        asyncio.run(sm.__aexit__(None, None, None))
+
+    assert resolver_closed == [True]
+    assert sm._session is None
+    assert sm._resolver is None

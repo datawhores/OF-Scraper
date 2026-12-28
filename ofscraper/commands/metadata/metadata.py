@@ -263,7 +263,13 @@ async def process_dicts(username, model_id, medialist):
                     asyncio.create_task(consumer(aws, task1, medialist, lock))
                     for _ in range(concurrency_limit)
                 ]
-                await asyncio.gather(*consumers)
+                try:
+                    await asyncio.gather(*consumers)
+                finally:
+                    for task in consumers:
+                        if not task.done():
+                            task.cancel()
+                    await asyncio.gather(*consumers, return_exceptions=True)
         finally:
             await asyncio.get_event_loop().run_in_executor(
                 common_globals.thread, cache.close

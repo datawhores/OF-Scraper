@@ -9,6 +9,8 @@ from ofscraper.utils.logs.classes.handlers.text import TextHandler
 
 def add_stdout_handler(log, clear=True, rich_array=None):
     if clear:
+        for handler in list(log.handlers):
+            handler.close()
         log.handlers.clear()
     format = " \\[%(module)s.%(funcName)s:%(lineno)d]  %(message)s"
     log.setLevel(1)

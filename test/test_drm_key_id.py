@@ -163,3 +163,54 @@ def test_saved_key_for_another_track_is_not_used(monkeypatch, tmp_path):
     assert used == [VIDEO_KEY]
     assert helper.await_args.args[-1] == VIDEO_KID
     assert saved[f"lic#{VIDEO_KID}"] == f"{VIDEO_KID}:{VIDEO_KEY}"
+
+
+def test_manual_key_helper_closes_cdm_session_on_error(monkeypatch, tmp_path):
+    closed_sessions = []
+
+    class FakeCdm:
+        def open(self):
+            return b"sid"
+
+        def get_license_challenge(self, sid, pssh):
+            return b"challenge"
+
+        def close(self, sid):
+            closed_sessions.append(sid)
+
+    class FailingSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        @contextlib.asynccontextmanager
+        async def requests_async(self, **_k):
+            raise RuntimeError("network failed")
+            yield  # pragma: no cover
+
+    monkeypatch.setattr(
+        keyhelpers.settings,
+        "get_settings",
+        lambda: SimpleNamespace(
+            private_key=tmp_path / "pk.pem",
+            client_id=tmp_path / "cid.bin",
+            command="main",
+        ),
+    )
+    monkeypatch.setattr(keyhelpers, "PSSH", lambda p: p)
+    monkeypatch.setattr(keyhelpers, "load_device", lambda *_a, **_k: SimpleNamespace())
+    monkeypatch.setattr(keyhelpers.Cdm, "from_device", lambda _d: FakeCdm())
+    monkeypatch.setattr(
+        keyhelpers.manager,
+        "Manager",
+        SimpleNamespace(
+            session=SimpleNamespace(get_cdm_session_manual=lambda: FailingSession())
+        ),
+    )
+    monkeypatch.setattr(keyhelpers, "log", Mock())
+
+    with pytest.raises(RuntimeError, match="network failed"):
+        asyncio.run(keyhelpers.key_helper_manual(None, "pssh", "https://lic", 1))
+    assert closed_sessions == [b"sid"]

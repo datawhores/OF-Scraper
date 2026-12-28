@@ -1,3 +1,4 @@
+import contextlib
 import time
 
 import ofscraper.utils.cache.cache as cache
@@ -15,6 +16,10 @@ def shutdown():
 def forcedShutDown():
     restoreConsole()
     time.sleep(3)
+    with contextlib.suppress(ImportError, OSError):
+        import ofscraper.utils.logs.other as other_logs
+
+        other_logs.stop_log_file()
     closeThreadExecutor()
     closeCache()
 
@@ -42,6 +47,12 @@ def closeThreadExecutor():
         if hasattr(common_globals, "thread") and common_globals.thread:
             common_globals.thread.shutdown(wait=True)
             common_globals.thread = None
+    except ImportError:
+        pass
+    try:
+        import ofscraper.db.operations_.wrapper as db_wrapper
+
+        db_wrapper.close_db_pool()
     except ImportError:
         pass
 
