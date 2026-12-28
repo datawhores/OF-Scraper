@@ -1,3 +1,4 @@
+import functools
 import ipaddress
 import re
 from typing import Any
@@ -35,6 +36,7 @@ _DEFAULT_PATTERNS = {
     r"([?&])Policy=[^&\"'\s]+": r"\g<1>Policy={hidden}",
     r"([?&])Signature=[^&\"'\s]+": r"\g<1>Signature={hidden}",
     r"([?&])Key-Pair-Id=[^&\"'\s]+": r"\g<1>Key-Pair-Id={hidden}",
+    r"([?&])(token|vt)=[^&\"'\s]+": r"\g<1>\g<2>={hidden}",
     # The login in a link, as OFSC_PROXY has it: http://user:password@host.
     # Ends at the last "@" before the host, so a raw "@" in the password is
     # hidden too. Stops at "/", so an "@" in a link's path is left alone.
@@ -126,6 +128,11 @@ def whole_word(value: Any) -> str:
 def whole_number(value: Any) -> str:
     """The pattern for an ID where it isn't part of a longer number."""
     return rf"(?<!\d){re.escape(str(value))}(?!\d)"
+
+
+@functools.lru_cache(maxsize=512)
+def compile_pattern(pattern: str) -> re.Pattern:
+    return re.compile(pattern)
 
 
 def add_sensitive_pattern(pattern: Any, replacement: Any = "{hidden}"):

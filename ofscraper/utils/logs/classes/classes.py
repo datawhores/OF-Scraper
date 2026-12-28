@@ -91,8 +91,8 @@ class SensitiveFormatter(logging.Formatter):
         sensitive_dict = sensitive.getSenstiveDict()
         for pattern, replacement in sensitive_dict.items():
             try:
-                # Try to replace the pattern
-                s = re.sub(pattern, replacement, s)
+                # Use cached compiled regexes instead of thrashing re._cache
+                s = sensitive.compile_pattern(pattern).sub(replacement, s)
             except re.error:
                 # DO NOT use sys.stderr here if you are worried about Rich.
                 # Instead, modify 's' to include the warning.

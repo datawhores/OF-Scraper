@@ -25,7 +25,7 @@ import os
 import pathlib
 import re
 import threading  # noqa: F401  (accessed by tests as live.threading)
-from urllib.parse import parse_qsl, urljoin, urlparse
+from urllib.parse import urljoin, urlparse
 
 import ofscraper.utils.events as events
 import ofscraper.utils.live.runtime as runtime
@@ -144,25 +144,35 @@ class PlaylistError(Exception):
 
 # ------------------------------------------------------------------ log masking
 
+_STATIC_SECRET_QUERY_PARAMS = frozenset(
+    {"Policy", "Signature", "Key-Pair-Id", "token", "vt"}
+)
+
+
 def mask_url_secrets(url):
     """Hide a playback or variant URL's query values (tokens) in the logs.
 
     Failed requests log their URL, and the tokens in these query strings
-    grant access to the stream for a short while.
+    grant access to the stream for a short while. Masks by query parameter
+    name rather than rotating value so _USER_ADDED_PATTERNS stays bounded
+    across long --live-watch / --daemon sessions.
     """
     if not url:
         return
     import ofscraper.utils.logs.utils.sensitive as sensitive
 
     query = urlparse(url).query
-    # the raw values are what a logged URL shows; the decoded ones too, in
-    # case something logs them unquoted ("+" and "%2F" in a token)
-    values = {piece.partition("=")[2] for piece in query.split("&")}
-    values |= {value for _, value in parse_qsl(query)}
-    for value in values:
-        if len(value) >= 8:
-            # the patterns are regexes and a token can hold "+" or "/"
-            sensitive.add_sensitive_pattern(re.compile(re.escape(value)), "{hidden}")
+    if not query:
+        return
+    for piece in query.split("&"):
+        name, sep, value = piece.partition("=")
+        if not sep or not name or len(value) < 8:
+            continue
+        if name in _STATIC_SECRET_QUERY_PARAMS:
+            continue
+        sensitive.add_sensitive_pattern(
+            rf"([?&])({re.escape(name)})=[^&\"'\s]+", r"\g<1>\g<2>={hidden}"
+        )
 
 
 _QUERY_IN_TEXT = re.compile(r"(\w+://[^\s?'\"]+)\?[^\s'\"]*")
