@@ -144,6 +144,9 @@ class Model:
             # If the current time is less than (expiration + grace period).
             # we treat it as active for filtering and scanning.
             return (arrow.now().float_timestamp - self.final_expired) <= grace_seconds
+        fansly = self._model.get("fansly")
+        if isinstance(fansly, dict) and fansly.get("subscribed"):
+            return True
         return False
 
     @property
