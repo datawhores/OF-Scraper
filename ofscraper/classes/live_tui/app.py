@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from collections import deque
+from typing import ClassVar
 
 from rich.text import Text
 from textual.app import App
@@ -133,7 +134,7 @@ def _open_in_vscode(folder: pathlib.Path) -> bool:
 
 class LiveStreamApp(App):
     CSS = LIVE_CSS
-    BINDINGS = [
+    BINDINGS: ClassVar[list] = [
         Binding("p", "poll_now", "Poll Now"),
         Binding("w", "toggle_following", "Toggle Following"),
         Binding("u", "show_add_user", "Add User"),

@@ -332,7 +332,7 @@ def daemon_process():
         except KeyboardInterrupt:
             if live_interrupted:
                 raise
-            pass  # stop with the original error, not the Ctrl+C during cleanup
+            # stop with the original error, not the Ctrl+C during cleanup
         if live_interrupted and not isinstance(exc, exit.SigtermInterrupt):
             raise SystemExit(130)
         raise

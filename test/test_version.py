@@ -2,8 +2,6 @@ import importlib.metadata
 import importlib.util
 import pathlib
 
-import pytest
-
 VERSION_FILE = pathlib.Path(__file__).parent.parent / "ofscraper" / "__version__.py"
 
 

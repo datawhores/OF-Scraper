@@ -398,9 +398,21 @@ def test_the_setting_is_read_from_config_json(config, expected):
     assert config_data.get_nfo(config=config) is expected
 
 
-def test_the_config_menu_offers_it():
-    import inspect
-
+def test_the_config_menu_offers_it(monkeypatch):
     import ofscraper.prompts.prompt_groups.config as config_prompts
 
-    assert '"name": "nfo"' in inspect.getsource(config_prompts.download_config)
+    asked = []
+    monkeypatch.setattr(config_prompts.size_prompt, "ask_size", lambda *_a, **_k: 0)
+    monkeypatch.setattr(config_prompts, "_video_seconds", lambda *_a, **_k: 0)
+
+    def fake_batch(*questions, **_kwargs):
+        asked.extend(questions)
+        return {q["name"]: q["default"] for q in questions}
+
+    monkeypatch.setattr(config_prompts.promptClasses, "batchConverter", fake_batch)
+    monkeypatch.setattr(config_prompts, "_apply_config_updates", lambda updates: updates)
+
+    updates = config_prompts.download_config()
+    nfo_prompt = next((q for q in asked if q.get("name") == "nfo"), None)
+    assert nfo_prompt is not None
+    assert "nfo" in updates

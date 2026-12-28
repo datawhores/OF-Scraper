@@ -21,7 +21,6 @@ import ofscraper.classes.placeholder as placeholder
 import ofscraper.commands.rename_to_format as tool
 import ofscraper.utils.paths.spelling as spelling
 import ofscraper.db.postgres as postgres
-from ofscraper.classes.of.media import Media
 from ofscraper.classes.of.posts import Post
 from ofscraper.db.operations_.labels import labelsCreate
 from ofscraper.db.operations_.media import mediaCreate

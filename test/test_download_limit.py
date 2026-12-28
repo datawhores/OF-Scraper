@@ -9,7 +9,6 @@ import asyncio
 import time
 from types import SimpleNamespace
 
-import pytest
 from aiohttp import web
 
 import ofscraper.utils.settings as settings

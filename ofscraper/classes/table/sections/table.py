@@ -1,5 +1,6 @@
 import logging
 import re
+from typing import ClassVar
 
 from rich.text import Text
 from textual.coordinate import Coordinate
@@ -36,7 +37,7 @@ class DataTableExtended(DataTable):
                     )
 
     # columns a right-click copies from
-    COPY_COLUMNS = {"username", "other_posts_with_media"}
+    COPY_COLUMNS: ClassVar[set[str]] = {"username", "other_posts_with_media"}
 
     async def _on_click(self, event):
         # a right-click on one of those cells copies it and doesn't select

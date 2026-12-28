@@ -22,6 +22,7 @@ import re
 import sys
 import threading
 import urllib.parse
+from typing import ClassVar
 
 import ofscraper.utils.of_env.of_env as of_env
 
@@ -479,7 +480,7 @@ class Row(tuple):
 
     __slots__ = ()
     _names = ()
-    _index = {}
+    _index: ClassVar[dict[str, int]] = {}
 
     def __getitem__(self, key):
         if isinstance(key, str):

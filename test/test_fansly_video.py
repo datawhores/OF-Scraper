@@ -800,7 +800,7 @@ def test_audio_inside_the_video_is_used_and_the_copy_is_not_fetched(env, tmp_pat
     segments = make_segments(tmp_path, "v", "-bsf:v", "dump_extra=freq=keyframe")
     raw = raw_media()
     with Server({}) as srv:
-        root = serve_hls(srv, raw, IN_BAND_AUDIO_MASTER, {"r2160": segments})
+        serve_hls(srv, raw, IN_BAND_AUDIO_MASTER, {"r2160": segments})
         ele = make_ele(raw)
         result = download_locally(ele)
 
