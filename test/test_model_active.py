@@ -43,3 +43,43 @@ def test_no_subscription_data_uses_expire_date():
     future = arrow.now().shift(days=5).isoformat()
     assert Model({"id": 1, "subscribedByExpireDate": future}).active is True
     assert Model({"id": 1}).active is False
+
+
+def test_fansly_subscribed_without_ends_at_is_active():
+    from ofscraper.sites.fansly import normalize
+
+    subscribed = Model(
+        normalize.model(
+            {"id": "10", "username": "a_creator", "subscribed": True, "following": False}
+        )
+    )
+    assert subscribed.active is True
+
+
+def test_fansly_subscribed_with_expired_ends_at_past_grace_is_inactive():
+    from ofscraper.sites.fansly import normalize
+
+    expired_ms = arrow.now().shift(days=-30).int_timestamp * 1000
+    expired = Model(
+        normalize.model(
+            {
+                "id": "11",
+                "username": "a_creator",
+                "subscribed": True,
+                "following": True,
+                "subscription": {"price": 5000, "endsAt": expired_ms},
+            }
+        )
+    )
+    assert expired.active is False
+
+
+def test_fansly_followed_only_without_subscription_is_inactive():
+    from ofscraper.sites.fansly import normalize
+
+    followed = Model(
+        normalize.model(
+            {"id": "12", "username": "a_creator", "subscribed": False, "following": True}
+        )
+    )
+    assert followed.active is False
