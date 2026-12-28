@@ -165,21 +165,25 @@ def test_run_async_returns_the_result_and_passes_ctrl_c_on(monkeypatch):
     assert len(created) == 1
 
 
-def test_forced_shutdown_flushes_logs(monkeypatch):
+def test_forced_shutdown_flushes_log_file_without_graceful_close(monkeypatch):
     import ofscraper.main.close.exit as exit_mod
+    import ofscraper.utils.logs.other as other_logs
 
     called = []
     monkeypatch.setattr(exit_mod, "restoreConsole", lambda: called.append("console"))
     monkeypatch.setattr(exit_mod.time, "sleep", lambda _s: None)
     monkeypatch.setattr(
-        exit_mod.close_log, "gracefulClose", lambda: called.append("logs")
+        exit_mod.close_log, "gracefulClose", lambda: called.append("graceful")
+    )
+    monkeypatch.setattr(
+        other_logs, "stop_log_file", lambda: called.append("log_file")
     )
     monkeypatch.setattr(
         exit_mod, "closeThreadExecutor", lambda: called.append("thread")
     )
     monkeypatch.setattr(exit_mod, "closeCache", lambda: called.append("cache"))
     exit_mod.forcedShutDown()
-    assert called == ["console", "logs", "thread", "cache"]
+    assert called == ["console", "log_file", "thread", "cache"]
 
 
 def test_close_thread_executor_shuts_down_and_lazily_recreates_db_pool():

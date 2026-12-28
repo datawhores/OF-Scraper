@@ -273,31 +273,87 @@ def test_add_other_and_stdout_handler_close_replaced_non_shared_handlers(run):
     assert h_stdout in closed
 
 
-def test_text_handler_marshals_writes_from_worker_thread():
+def test_text_handler_schedules_worker_writes_without_blocking_ui_thread():
     import threading
 
-    dispatched = []
+    scheduled = []
+    written = []
     widget = SimpleNamespace(
         is_attached=True,
-        write=lambda msg: dispatched.append(("write", msg)),
+        write=written.append,
         app=SimpleNamespace(
             is_running=True,
             _thread_id=threading.get_ident(),
-            call_from_thread=lambda fn, *args: (
-                dispatched.append(("marshaled", True)),
-                fn(*args),
-            ),
+            call_later=lambda fn, *args: scheduled.append((fn, args)),
         ),
     )
     handler = TextHandler()
     handler.widget = widget
 
+    # Emit from a worker thread via handle() (which holds handler.lock) while
+    # the UI thread is NOT pumping callbacks yet: emit() must return without
+    # waiting for the UI thread, avoiding lock inversion / shutdown deadlocks.
     def worker():
-        handler.emit(
-            logging.LogRecord("shared", logging.INFO, __file__, 1, "hello", None, None)
+        handler.handle(
+            logging.LogRecord("shared", logging.INFO, __file__, 1, "from worker", None, None)
         )
 
     t = threading.Thread(target=worker)
     t.start()
-    t.join()
-    assert dispatched == [("marshaled", True), ("write", "hello")]
+    t.join(timeout=2)
+    assert not t.is_alive()
+    assert written == []
+    assert len(scheduled) == 1
+
+    # UI thread itself can still log directly without deadlocking
+    handler.handle(
+        logging.LogRecord("shared", logging.INFO, __file__, 1, "from ui", None, None)
+    )
+    assert written == ["from ui"]
+
+    # When the UI thread later pumps the queued callback, it writes the message
+    fn, args = scheduled.pop()
+    fn(*args)
+    assert written == ["from ui", "from worker"]
+
+    # If the widget detaches before a queued callback runs, it is a safe no-op
+    t2 = threading.Thread(target=worker)
+    t2.start()
+    t2.join(timeout=2)
+    assert not t2.is_alive()
+    widget.is_attached = False
+    fn2, args2 = scheduled.pop()
+    fn2(*args2)
+    assert written == ["from ui", "from worker"]
+
+
+def test_text_handler_ignores_closed_loop_runtime_error():
+    import threading
+
+    errors = []
+
+    def closed_loop(*_args):
+        raise RuntimeError("Event loop is closed")
+
+    widget = SimpleNamespace(
+        is_attached=True,
+        write=lambda _msg: None,
+        app=SimpleNamespace(
+            is_running=True,
+            _thread_id=threading.get_ident(),
+            call_later=closed_loop,
+        ),
+    )
+    handler = TextHandler()
+    handler.widget = widget
+    handler.handleError = errors.append
+
+    t = threading.Thread(
+        target=lambda: handler.handle(
+            logging.LogRecord("shared", logging.INFO, __file__, 1, "late", None, None)
+        )
+    )
+    t.start()
+    t.join(timeout=2)
+    assert not t.is_alive()
+    assert errors == []
