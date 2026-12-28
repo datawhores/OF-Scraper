@@ -224,5 +224,5 @@ def test_redirect_loop_still_stops_at_the_limit():
     assert set(LOGIN) <= _names(seen[0][2])
     # httpx builds each hop from the one before, so once the login is
     # dropped it stays dropped, back on the allowed host too
-    for name, _, headers in seen[1:]:
+    for _, _, headers in seen[1:]:
         assert not set(LOGIN) & _names(headers)

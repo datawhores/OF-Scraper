@@ -4,7 +4,6 @@ No request goes to OnlyFans: the recording itself (``live_agora.capture``) is
 replaced where the glue is tested. Unless a test says otherwise, joining fails.
 """
 
-import json
 import asyncio
 import contextlib
 import datetime

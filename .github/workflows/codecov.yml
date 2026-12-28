@@ -43,7 +43,7 @@ jobs:
         run: uv sync --frozen --extra test --no-install-project
       - name: Run ruff
         run: uv run --no-sync ruff check --output-format github
-      # blind excepts in ofscraper/data/api and ofscraper/db may only go down
+      # blind excepts across ofscraper/ may only go down; no inspect.getsource in test/
       - name: Check blind-except baseline
         if: ${{ !cancelled() }}
         run: uv run --no-sync python scripts/lint/check_blind_except.py

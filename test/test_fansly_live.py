@@ -1741,7 +1741,7 @@ def test_fansly_unresolved_individual_target_warns_only_once(
 
     monkeypatch.setattr(fansly_api, "accounts_by_username", fake_by_username)
     install_session(monkeypatch, FakeClient({}))
-    
+
     polls = 0
     stop = asyncio.Event()
 

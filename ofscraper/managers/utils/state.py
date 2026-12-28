@@ -52,7 +52,6 @@ class StateManager:
         self._queues: Dict[Enum, Dict[str, List[str]]] = {
             activity: {"queued": [], "processed": set()} for activity in all_activities
         }
-        pass
 
     def set_queue(self, activity: EActivity, usernames: List[str]):
         """

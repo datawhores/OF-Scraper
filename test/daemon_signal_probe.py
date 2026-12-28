@@ -7,7 +7,7 @@ import threading
 import time
 from types import SimpleNamespace
 
-import ofscraper.main.open.load
+import ofscraper.main.open.load  # noqa: F401  (import order: avoids circular import)
 import ofscraper.commands.scraper.scraper as scraper
 import ofscraper.commands.scraper.utils.schedule as scheduler
 

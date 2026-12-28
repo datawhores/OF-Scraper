@@ -123,18 +123,31 @@ markers = [
 ]
 
 [tool.ruff]
-# lint the application only; test/ and scripts/ aren't checked yet
-include = ["ofscraper/**/*.py"]
-# kept as in the original project, so the two can be compared
-extend-exclude = ["ofscraper/vendor/browser_cookie3.py"]
+include = ["ofscraper/**/*.py", "test/**/*.py"]
+# browser_cookie3 is kept as upstream wrote it; test/legacy targets pre-3.12
+extend-exclude = ["ofscraper/vendor/browser_cookie3.py", "test/legacy/**"]
 target-version = "py311"
 
 [tool.ruff.lint]
-# narrow on purpose: syntax errors, pyflakes (undefined or unused names) and
-# bugbear. Blind excepts and try/except/pass in ofscraper/data/api and
-# ofscraper/db are checked against a baseline by
-# scripts/lint/check_blind_except.py, not here.
-select = ["E9", "F", "B", "I", "W291", "W293"]
+# syntax errors, bare excepts (E722), pyflakes, bugbear, import order, trailing
+# whitespace, builtin shadowing (A001/A002), unnecessary pass (PIE790),
+# `raise e` instead of bare `raise` (TRY201), and mutable class defaults
+# (RUF012). Blind excepts and try/except/pass across ofscraper/ are checked
+# against a decreasing baseline by scripts/lint/check_blind_except.py.
+select = [
+  "E9",
+  "E722",
+  "F",
+  "B",
+  "I",
+  "W291",
+  "W293",
+  "A001",
+  "A002",
+  "PIE790",
+  "TRY201",
+  "RUF012",
+]
 ignore = [
   # raise-without-from-inside-except: adding `from err`/`from None` changes
   # the chained traceback users and logs see, so each site needs a decision
@@ -147,3 +160,40 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # prompts.py is the re-export hub for the prompt_groups modules
 "ofscraper/prompts/prompts.py" = ["F403"]
+# pytest fixture imports trigger F811 when taken as parameters; existing tests
+# also assert generic Exception (B017) and aren't import-sorted yet (I001)
+"test/**/*.py" = ["A001", "A002", "B017", "F811", "I001", "RUF012"]
+# legacy builtin-named helpers/params and `raise E` blocks; remove entries as
+# modules are touched so no new shadowing or `raise E` regressions land
+"ofscraper/classes/placeholder.py" = ["A001", "A002"]
+"ofscraper/commands/check.py" = ["TRY201"]
+"ofscraper/commands/db.py" = ["A001"]
+"ofscraper/commands/manual.py" = ["TRY201"]
+"ofscraper/commands/scraper/actions/download/managers/alt_download.py" = ["TRY201"]
+"ofscraper/commands/scraper/actions/download/managers/downloadmanager.py" = ["TRY201"]
+"ofscraper/commands/scraper/actions/download/managers/main_download.py" = ["TRY201"]
+"ofscraper/commands/scraper/actions/download/utils/keyhelpers.py" = ["A002", "TRY201"]
+"ofscraper/commands/scraper/actions/like/like.py" = ["A001", "A002"]
+"ofscraper/commands/scraper/utils/schedule.py" = ["A001"]
+"ofscraper/commands/verify.py" = ["A002"]
+"ofscraper/data/api/common/timeline.py" = ["A002"]
+"ofscraper/data/api/highlights.py" = ["A002"]
+"ofscraper/data/api/me.py" = ["TRY201"]
+"ofscraper/data/api/profile.py" = ["A001", "TRY201"]
+"ofscraper/data/api/subscriptions/common.py" = ["TRY201"]
+"ofscraper/db/operations_/media.py" = ["TRY201"]
+"ofscraper/db/operations_/profile.py" = ["TRY201"]
+"ofscraper/managers/postcollection.py" = ["A002"]
+"ofscraper/managers/sessionmanager/sessionmanager.py" = ["TRY201"]
+"ofscraper/prompts/keybindings.py" = ["A001"]
+"ofscraper/prompts/prompt_validators.py" = ["A001", "TRY201"]
+"ofscraper/prompts/utils/prompt_helpers.py" = ["TRY201"]
+"ofscraper/scripts/naming_script.py" = ["A002"]
+"ofscraper/utils/args/accessors/read.py" = ["TRY201"]
+"ofscraper/utils/args/parse/group_bundles/check.py" = ["A002"]
+"ofscraper/utils/cache/cache.py" = ["A001"]
+"ofscraper/utils/logs/other.py" = ["A001"]
+"ofscraper/utils/logs/stdout.py" = ["A001"]
+"ofscraper/utils/of_env/of_env.py" = ["A001"]
+"ofscraper/utils/paths/manage.py" = ["TRY201"]
+"ofscraper/utils/system/subprocess.py" = ["A001", "A002"]

@@ -4,6 +4,7 @@ import re
 import threading
 from concurrent.futures import CancelledError
 from contextlib import suppress
+from typing import ClassVar
 
 from rich.text import Text
 from textual import events
@@ -54,19 +55,24 @@ class InputApp(App):
     PER_PAGE_DELAY = 0.3
 
     # tab button id -> the ContentSwitcher page it shows
-    TAB_PAGE_MAP = {
+    TAB_PAGE_MAP: ClassVar[dict[str, str]] = {
         "table": "media_table_page",
         "post_tab": "post_table_page",
         "cart": "cart_page",
         "console": "console_page",
         "columns_tab": "columns_page",
     }
-    PAGE_TAB_MAP = {page: tab for tab, page in TAB_PAGE_MAP.items()}
+    PAGE_TAB_MAP: ClassVar[dict[str, str]] = {
+        page: tab for tab, page in TAB_PAGE_MAP.items()
+    }
     # columns with a fixed width; the rest fit their header
-    MEDIA_COL_WIDTHS = {"text": 50, "other_posts_with_media": 30}
-    POST_COL_WIDTHS = {"text": 45}
+    MEDIA_COL_WIDTHS: ClassVar[dict[str, int]] = {
+        "text": 50,
+        "other_posts_with_media": 30,
+    }
+    POST_COL_WIDTHS: ClassVar[dict[str, int]] = {"text": 45}
 
-    BINDINGS = [
+    BINDINGS: ClassVar[list] = [
         # priority, so a focused Input (which binds ctrl+d) doesn't take them
         Binding("ctrl+s", "toggle_options_sidebar", priority=True),
         Binding("ctrl+d", "toggle_download_sidebar", priority=True),

@@ -1,5 +1,6 @@
 import contextlib
 import threading
+from typing import ClassVar
 
 from textual.containers import Horizontal, Vertical
 from textual.dom import NoActiveAppError
@@ -34,7 +35,7 @@ class LiveConsole(RichLog):
 
 
 class LiveStreamTable(DataTableExtended):
-    COPY_COLUMNS = {"username", "detail"}
+    COPY_COLUMNS: ClassVar[set[str]] = {"username", "detail"}
 
 
 def compose_live_tui():

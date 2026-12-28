@@ -7,7 +7,6 @@ username.
 """
 
 import asyncio
-from types import SimpleNamespace
 
 import pytest
 from prompt_toolkit.application import create_app_session

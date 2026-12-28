@@ -55,3 +55,30 @@ def test_new_file_or_rule_fails(check):
 def test_fixed_finding_asks_for_lower_baseline(check):
     more, fewer = check.compare({"a.py:BLE001": 2, "b.py:S110": 1}, {"a.py:BLE001": 1})
     assert (more, fewer) == ([], ["a.py:BLE001", "b.py:S110"])
+
+
+def test_deleted_file_is_ignored_when_root_given(check, tmp_path):
+    (tmp_path / "kept.py").write_text("x = 1\n", encoding="utf-8")
+    more, fewer = check.compare(
+        {"kept.py:BLE001": 2, "deleted.py:BLE001": 1},
+        {"kept.py:BLE001": 1},
+        root=tmp_path,
+    )
+    assert (more, fewer) == ([], ["kept.py:BLE001"])
+
+
+def test_find_inspect_getsource_flags_runtime_source_checks(check, tmp_path):
+    bad = tmp_path / "test_bad.py"
+    bad.write_text(
+        "import inspect\n\ndef test_src():\n    assert 'x' in inspect.getsource(test_src)\n",
+        encoding="utf-8",
+    )
+    legacy = tmp_path / "legacy" / "test_old.py"
+    legacy.parent.mkdir()
+    legacy.write_text(
+        "import inspect\n\ndef test_old():\n    inspect.getsource(test_old)\n",
+        encoding="utf-8",
+    )
+    assert check.find_inspect_getsource(test_dir=tmp_path, root=tmp_path) == [
+        ("test_bad.py", 4)
+    ]

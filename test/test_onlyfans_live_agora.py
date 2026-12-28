@@ -236,7 +236,7 @@ def test_the_sound_has_the_header_android_needs(tmp_path):
     import av
 
     writer = live_agora.MkvWriter(tmp_path / "live.mkv")
-    for i, (v, a) in enumerate(zip(encoded_frames("VP8", 30), opus_frames(30))):
+    for v, a in zip(encoded_frames("VP8", 30), opus_frames(30)):
         writer.add("video", v)
         writer.add("audio", a)
     writer.close()

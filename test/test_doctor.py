@@ -933,7 +933,6 @@ def pe_with_rcdata(resources, tail=b""):
     trampolines name theirs (uv-trampoline-builder: UV_PYTHON_PATH, ...)."""
     import struct
 
-    names, entries, blobs = b"", [], b""
     # the resource tree: root -> RT_RCDATA (id 10) -> one dir per name -> language 0 -> data
     count = len(resources)
     root = 16 + 8
@@ -955,9 +954,9 @@ def pe_with_rcdata(resources, tail=b""):
     for i in range(count):
         tree += struct.pack("<II", 0x80000000 | string_at[i], 0x80000000 | (name_dirs + i * 24))
     data = b""
-    for i, (_, value) in enumerate(resources):
+    for i, _ in enumerate(resources):
         tree += struct.pack("<IIHHHH", 0, 0, 0, 0, 0, 1) + struct.pack("<II", 0, data_entries + i * 16)
-    for i, (_, value) in enumerate(resources):
+    for _, (_, value) in enumerate(resources):
         tree += struct.pack("<IIII", section_va + blobs_at + len(data), len(value), 0, 0)
         data += value + b"\0" * (-len(value) % 4)
     tree += strings
@@ -1069,7 +1068,7 @@ def test_a_shebang_through_a_linked_folder_is_this_install(home, tmp_path, monke
 
         _winapi.CreateJunction(os.path.dirname(sys.executable), str(link))
     python = link / os.path.basename(sys.executable)
-    script = command_on_path(tmp_path, monkeypatch, f"#!{python}\nimport ofscraper\n".encode())
+    command_on_path(tmp_path, monkeypatch, f"#!{python}\nimport ofscraper\n".encode())
     assert result(doctor.run(), "ofscraper on PATH")[0] == "PASS"
 
 

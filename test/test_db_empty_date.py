@@ -109,8 +109,9 @@ def run_db(monkeypatch, tmp_path):
 
         # the real readers, on this database
         for name in READERS:
+            target = getattr(media_ops, name)
 
-            async def reader(real=getattr(media_ops, name), **kwargs):
+            async def reader(real=target, **kwargs):
                 result = real(**kwargs, db_path=path)
                 return await result if inspect.isawaitable(result) else result
 

@@ -169,7 +169,7 @@ def test_metadata_update_keeps_a_recorded_file_under_another_name(tmp_path, monk
     prev = {"directory": str(tmp_path), "filename": "caption_2.jpg"}
     manager = metadata_manager.MetaDataManager()
     for mode, expected in [("update", tmp_path / "caption_2.jpg"), ("check", None)]:
-        monkeypatch.setattr(metadata_manager.settings, "get_settings", lambda: SimpleNamespace(metadata=mode))
+        monkeypatch.setattr(metadata_manager.settings, "get_settings", lambda m=mode: SimpleNamespace(metadata=m))
         assert manager._metadata_recorded_file(prev) == expected
     monkeypatch.setattr(metadata_manager.settings, "get_settings", lambda: SimpleNamespace(metadata="update"))
     assert manager._metadata_recorded_file({"directory": str(tmp_path), "filename": "gone.jpg"}) is None

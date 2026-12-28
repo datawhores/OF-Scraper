@@ -80,7 +80,7 @@ def jsonValidator():
         try:
             json.loads(x)
             return True
-        except:
+        except (json.JSONDecodeError, TypeError):
             return
 
     return validatorCallableHelper(
@@ -119,7 +119,7 @@ def dateplaceholdervalidator():
             if arrow.utcnow().format(x) == x:
                 return
             return True
-        except:
+        except (arrow.parser.ParserError, ValueError, TypeError, KeyError, OverflowError, OSError):
             return
 
     return validatorCallableHelper(
@@ -132,7 +132,7 @@ def datevalidator():
     def callable(x):
         try:
             return arrow.get(x or 0)
-        except:
+        except (arrow.parser.ParserError, ValueError, TypeError, OverflowError, OSError):
             return
 
     return validatorCallableHelper(

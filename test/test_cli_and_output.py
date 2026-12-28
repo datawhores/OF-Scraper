@@ -397,7 +397,7 @@ def test_corrupt_fansly_auth_file_exits_3(monkeypatch, tmp_path):
     for text in ("{not json", "[1, 2]"):
         path = tmp_path / "fansly_auth.json"
         path.write_text(text, encoding="utf-8")
-        monkeypatch.setattr(fansly_auth, "auth_path", lambda: path)
+        monkeypatch.setattr(fansly_auth, "auth_path", lambda p=path: p)
         with pytest.raises(SystemExit) as exc:
             fansly_auth.load()
         assert exc.value.code == exit_status.AUTH
