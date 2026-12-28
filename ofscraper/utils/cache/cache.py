@@ -79,4 +79,7 @@ def touch(*args, **kwargs):
     with lock:
         if settings.get_settings().cached_disabled:
             return None
-        _open_cache().touch(*args, **kwargs)
+        opened = _open_cache()
+        opened.touch(*args, **kwargs)
+        if threading.current_thread() is not threading.main_thread():
+            opened.close()

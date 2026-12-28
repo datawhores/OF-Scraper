@@ -429,23 +429,24 @@ async def key_helper_manual(c, pssh, licence_url, id, kid=None):
 
         # open cdm session
         session_id = cdm.open()
-
-        keys = None
-        challenge = cdm.get_license_challenge(session_id, pssh_obj)
-        async with manager.Manager.session.get_cdm_session_manual() as c:
-            async with c.requests_async(
-                url=licence_url,
-                method="post",
-                data=challenge,
-                retries=get_cmd_download_req_retries(),
-                wait_min=of_env.getattr("OF_MIN_WAIT_API"),
-                wait_max=of_env.getattr("OF_MAX_WAIT_API"),
-                total_timeout=of_env.getattr("CDM_TIMEOUT"),
-            ) as r:
-                data = await r.read_()
-                cdm.parse_license(session_id, (data))
-                keys = cdm.get_keys(session_id)
-                cdm.close(session_id)
+        try:
+            keys = None
+            challenge = cdm.get_license_challenge(session_id, pssh_obj)
+            async with manager.Manager.session.get_cdm_session_manual() as c:
+                async with c.requests_async(
+                    url=licence_url,
+                    method="post",
+                    data=challenge,
+                    retries=get_cmd_download_req_retries(),
+                    wait_min=of_env.getattr("OF_MIN_WAIT_API"),
+                    wait_max=of_env.getattr("OF_MAX_WAIT_API"),
+                    total_timeout=of_env.getattr("CDM_TIMEOUT"),
+                ) as r:
+                    data = await r.read_()
+                    cdm.parse_license(session_id, (data))
+                    keys = cdm.get_keys(session_id)
+        finally:
+            cdm.close(session_id)
         key = pick_key(
             [
                 "{}:{}".format(k.kid.hex, k.key.hex())

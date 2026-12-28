@@ -237,3 +237,67 @@ def test_turning_discord_off_while_running_stops_the_sender(run, monkeypatch, of
     logger.resetLogger()
     assert other.discord_handler is None and not sender._thread.is_alive()
     assert sender not in logging.getLogger("ofscraper_download").handlers
+
+
+def test_add_other_and_stdout_handler_close_replaced_non_shared_handlers(run):
+    import ofscraper.utils.logs.stdout as stdout_logs
+
+    closed = []
+
+    class TrackingHandler(logging.Handler):
+        def emit(self, record):
+            pass
+
+        def close(self):
+            closed.append(self)
+            super().close()
+
+    run.settings.discord_level = "NORMAL"
+    logger.get_shared_logger()
+    shared_discord = other.discord_handler
+    assert shared_discord is not None
+
+    db_log = logging.getLogger("db")
+    h_other = TrackingHandler()
+    db_log.addHandler(h_other)
+    db_log.addHandler(shared_discord)
+    other.add_other_handler(db_log, clear=True)
+    assert h_other in closed
+    # The shared discord handler singleton must remain alive
+    assert other.discord_handler is shared_discord
+    assert shared_discord._thread.is_alive()
+
+    h_stdout = TrackingHandler()
+    db_log.addHandler(h_stdout)
+    stdout_logs.add_stdout_handler(db_log, clear=True)
+    assert h_stdout in closed
+
+
+def test_text_handler_marshals_writes_from_worker_thread():
+    import threading
+
+    dispatched = []
+    widget = SimpleNamespace(
+        is_attached=True,
+        write=lambda msg: dispatched.append(("write", msg)),
+        app=SimpleNamespace(
+            is_running=True,
+            _thread_id=threading.get_ident(),
+            call_from_thread=lambda fn, *args: (
+                dispatched.append(("marshaled", True)),
+                fn(*args),
+            ),
+        ),
+    )
+    handler = TextHandler()
+    handler.widget = widget
+
+    def worker():
+        handler.emit(
+            logging.LogRecord("shared", logging.INFO, __file__, 1, "hello", None, None)
+        )
+
+    t = threading.Thread(target=worker)
+    t.start()
+    t.join()
+    assert dispatched == [("marshaled", True), ("write", "hello")]

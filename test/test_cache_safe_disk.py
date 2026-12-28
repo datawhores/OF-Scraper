@@ -198,3 +198,33 @@ def test_extension_cache_rebound_is_still_scanned(monkeypatch):
         monkeypatch.undo()
         copyreg.remove_extension("os", "getcwd", 240)
         copyreg.clear_extension_cache()
+
+
+def test_cache_touch_on_worker_thread_closes_its_connection(tmp_path, monkeypatch):
+    import threading
+
+    monkeypatch.setattr(
+        ofscraper_cache.settings,
+        "get_settings",
+        lambda: SimpleNamespace(cached_disabled=False),
+    )
+    monkeypatch.setattr(
+        ofscraper_cache.common_paths, "getcachepath", lambda: str(tmp_path)
+    )
+    monkeypatch.setattr(ofscraper_cache.data, "get_cache_mode", lambda: diskcache.Disk)
+    monkeypatch.setattr(ofscraper_cache, "cache", None)
+    monkeypatch.setattr(ofscraper_cache, "_cache_settings", None)
+    try:
+        ofscraper_cache.set("k", "v", expire=60)
+        left_open = []
+
+        def worker():
+            ofscraper_cache.touch("k", expire=120)
+            left_open.append(getattr(ofscraper_cache.cache._local, "con", None))
+
+        t = threading.Thread(target=worker)
+        t.start()
+        t.join()
+        assert left_open == [None]
+    finally:
+        ofscraper_cache.invalidate()

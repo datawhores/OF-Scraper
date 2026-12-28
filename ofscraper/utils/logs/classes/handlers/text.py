@@ -1,4 +1,5 @@
 import logging
+import threading
 
 
 class TextHandler(logging.Handler):
@@ -13,7 +14,18 @@ class TextHandler(logging.Handler):
         if widget is None or not widget.is_attached:
             return
         try:
-            widget.write(self.format(record))
+            msg = self.format(record)
+            app = getattr(widget, "app", None)
+            if (
+                app is not None
+                and getattr(app, "is_running", False)
+                and getattr(app, "_thread_id", None)
+                not in (None, threading.get_ident())
+                and hasattr(app, "call_from_thread")
+            ):
+                app.call_from_thread(widget.write, msg)
+            else:
+                widget.write(msg)
         except Exception:
             self.handleError(record)
 

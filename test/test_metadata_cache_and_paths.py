@@ -102,3 +102,80 @@ def test_metadata_paid_all_restores_the_arguments_when_it_fails(monkeypatch):
             SimpleNamespace(_force_change_metadata=lambda: metadata_command.MetadataCommandManager._force_change_metadata(None))
         )
     assert state["args"].metadata is None
+
+
+def test_metadata_process_dicts_cancels_siblings_before_closing_session(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    import ofscraper.commands.scraper.actions.utils.globals as common_globals
+
+    events = []
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            events.append("session_closed")
+
+    class FakeLive:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    ctx = common_globals.current()
+    monkeypatch.setattr(ctx, "thread", ctx.thread)
+    monkeypatch.setattr(
+        metadata_command.progress_utils, "setup_live", lambda *_a, **_k: FakeLive()
+    )
+    monkeypatch.setattr(
+        metadata_command.progress_updater.metadata,
+        "add_overall_task",
+        lambda *_a, **_k: 1,
+    )
+    monkeypatch.setattr(
+        metadata_command.progress_updater.metadata,
+        "remove_overall_task",
+        lambda *_a, **_k: None,
+    )
+    monkeypatch.setattr(metadata_command, "get_max_workers", lambda: 2)
+    monkeypatch.setattr(metadata_command, "setDirectoriesDate", lambda: None)
+    monkeypatch.setattr(metadata_command.cache, "close", lambda: None)
+    monkeypatch.setattr(
+        metadata_command.manager,
+        "Manager",
+        SimpleNamespace(
+            session=SimpleNamespace(get_metadata_session=lambda: FakeSession())
+        ),
+    )
+
+    def fake_init():
+        ctx.thread = ThreadPoolExecutor(max_workers=1)
+
+    monkeypatch.setattr(common_globals, "mainProcessVariableInit", fake_init)
+
+    started = 0
+
+    async def fake_consumer(aws, task1, medialist, lock):
+        nonlocal started
+        started += 1
+        if started == 1:
+            await asyncio.sleep(0.01)
+            raise RuntimeError("boom")
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            events.append("sibling_cancelled")
+            raise
+
+    monkeypatch.setattr(metadata_command, "consumer", fake_consumer)
+
+    async def invoke():
+        await metadata_command.process_dicts("a_creator", 1, [SimpleNamespace(id=1)])
+
+    with pytest.raises(RuntimeError, match="boom"):
+        asyncio.run(invoke())
+
+    assert events == ["sibling_cancelled", "session_closed"]

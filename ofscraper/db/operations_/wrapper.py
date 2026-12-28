@@ -27,8 +27,40 @@ class _DatabasePool(ThreadPoolExecutor):
         return super().submit(fn, *args, **kwargs)
 
 
+_DB_POOL_LOCK = threading.Lock()
+_db_pool = None
+
+
+def _get_db_pool():
+    """Return the shared single-worker database pool, creating it lazily."""
+    global _db_pool
+    with _DB_POOL_LOCK:
+        if _db_pool is None:
+            _db_pool = _DatabasePool(max_workers=1)
+        return _db_pool
+
+
+def close_db_pool(wait=True):
+    """Shut down the shared database pool if running; later work recreates it."""
+    global _db_pool
+    with _DB_POOL_LOCK:
+        pool, _db_pool = _db_pool, None
+    if pool is not None:
+        pool.shutdown(wait=wait)
+
+
+class _LazyDatabasePool:
+    """Proxy for direct _DB_POOL callers so close_db_pool() stays safe."""
+
+    def submit(self, fn, /, *args, **kwargs):
+        return _get_db_pool().submit(fn, *args, **kwargs)
+
+    def shutdown(self, wait=True, *, cancel_futures=False):
+        close_db_pool(wait=wait)
+
+
 # Shared pool with 1 worker to serialize DB writes and prevent "database is locked" errors
-_DB_POOL = _DatabasePool(max_workers=1)
+_DB_POOL = _LazyDatabasePool()
 
 
 class DatabaseMissing(FileNotFoundError):
@@ -432,7 +464,7 @@ def operation_wrapper_async(func: abc.Callable):
             )
 
         # Submit the safe retry block to the single-worker pool
-        return await loop.run_in_executor(_DB_POOL, _db_work)
+        return await loop.run_in_executor(_get_db_pool(), _db_work)
 
     return inner
 

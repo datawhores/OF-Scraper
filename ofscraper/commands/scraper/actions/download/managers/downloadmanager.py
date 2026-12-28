@@ -107,27 +107,29 @@ class DownloadManager:
         so a reply with no data doesn't cost it (#271). on_first_chunk runs
         once the first chunk is written, on_chunk after every chunk. task is
         the progress task, removed when the writing ends."""
-        fileobject = None
         written = 0
         try:
             chunk_iter = res.iter_chunked(get_chunk_size())
+            try:
+                first_chunk = await chunk_iter.__anext__()
+            except StopAsyncIteration:
+                return 0
 
-            while True:
-                try:
-                    chunk = await chunk_iter.__anext__()
-                    first = fileobject is None
-                    if first:
-                        fileobject = await aiofiles.open(
-                            path, "ab" if resume_size else "wb"
-                        ).__aenter__()
+            async with aiofiles.open(
+                path, "ab" if resume_size else "wb"
+            ) as fileobject:
+                await fileobject.write(first_chunk)
+                written += len(first_chunk)
+                if on_first_chunk:
+                    await on_first_chunk()
+                if on_chunk:
+                    on_chunk()
+
+                async for chunk in chunk_iter:
                     await fileobject.write(chunk)
                     written += len(chunk)
-                    if first and on_first_chunk:
-                        await on_first_chunk()
                     if on_chunk:
                         on_chunk()
-                except StopAsyncIteration:
-                    break
 
         # Catch native aiohttp socket read timeouts
         except (asyncio.TimeoutError, aiohttp.ServerTimeoutError):
@@ -139,12 +141,6 @@ class DownloadManager:
             self.ctx.log.info(f"An error occurred during download for {ele}: {E}")
             raise E
         finally:
-            if fileobject:
-                try:
-                    await fileobject.close()
-                except Exception as E:
-                    self.ctx.log.debug(f"Error closing file for {ele}: {E}")
-                    raise E
             try:
                 await self._remove_download_job_task(task, ele)
             except Exception as E:

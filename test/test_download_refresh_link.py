@@ -77,8 +77,10 @@ def _forbidden(url=OLD, status=403):
 
 @pytest.fixture(autouse=True)
 def _fresh_story_cache(monkeypatch):
+    import weakref
+
     monkeypatch.setattr(refresh, "_story_cache", {})
-    monkeypatch.setattr(refresh, "_story_locks", {})
+    monkeypatch.setattr(refresh, "_story_locks", weakref.WeakKeyDictionary())
 
 
 @pytest.fixture
@@ -586,3 +588,17 @@ def test_drm_other_errors_do_not_refresh(refresher, error):
     with pytest.raises(type(error)):
         _alt(downloader, _media(raw=_raw_drm("old")))
     assert refresher == []
+
+
+def test_story_locks_drop_closed_event_loops():
+    import gc
+    import weakref
+
+    assert isinstance(refresh._story_locks, weakref.WeakKeyDictionary)
+    loop = asyncio.new_event_loop()
+    refresh._story_locks[loop] = {("1", "stories"): asyncio.Lock()}
+    assert loop in refresh._story_locks
+    loop.close()
+    del loop
+    gc.collect()
+    assert len(refresh._story_locks) == 0

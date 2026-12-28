@@ -21,6 +21,7 @@ import asyncio
 import copy
 import logging
 import time
+import weakref
 from urllib.parse import urlsplit
 
 import ofscraper.classes.of.posts as posts_
@@ -47,7 +48,7 @@ FANSLY_ASK_WAIT = 5
 # same IP change
 STORY_CACHE_SECONDS = 300
 _story_cache = {}
-_story_locks = {}
+_story_locks = weakref.WeakKeyDictionary()
 
 
 def _endpoint(ele):
@@ -105,7 +106,9 @@ async def _highlight_stories(c, model_id):
 async def _stories_by_id(model_id, area):
     key = (model_id, area)
     # an asyncio.Lock belongs to one event loop, and each run has its own
-    lock = _story_locks.setdefault((id(asyncio.get_running_loop()), key), asyncio.Lock())
+    loop = asyncio.get_running_loop()
+    loop_locks = _story_locks.setdefault(loop, {})
+    lock = loop_locks.setdefault(key, asyncio.Lock())
     async with lock:
         cached = _story_cache.get(key)
         if cached and time.monotonic() - cached[0] < STORY_CACHE_SECONDS:

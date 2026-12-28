@@ -15,6 +15,7 @@ def shutdown():
 def forcedShutDown():
     restoreConsole()
     time.sleep(3)
+    close_log.gracefulClose()
     closeThreadExecutor()
     closeCache()
 
@@ -42,6 +43,12 @@ def closeThreadExecutor():
         if hasattr(common_globals, "thread") and common_globals.thread:
             common_globals.thread.shutdown(wait=True)
             common_globals.thread = None
+    except ImportError:
+        pass
+    try:
+        import ofscraper.db.operations_.wrapper as db_wrapper
+
+        db_wrapper.close_db_pool()
     except ImportError:
         pass
 

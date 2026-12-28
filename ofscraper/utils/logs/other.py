@@ -146,6 +146,9 @@ def _next_log_file():
 
 def add_other_handler(log, clear=True):
     if clear:
+        for handler in list(log.handlers):
+            if handler is not discord_handler:
+                handler.close()
         log.handlers.clear()
 
     # "\[" as the line is read as Rich markup once: that would leave out the brackets and what's in them

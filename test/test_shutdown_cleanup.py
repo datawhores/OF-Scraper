@@ -163,3 +163,38 @@ def test_run_async_returns_the_result_and_passes_ctrl_c_on(monkeypatch):
         for loop in created:
             loop.close()
     assert len(created) == 1
+
+
+def test_forced_shutdown_flushes_logs(monkeypatch):
+    import ofscraper.main.close.exit as exit_mod
+
+    called = []
+    monkeypatch.setattr(exit_mod, "restoreConsole", lambda: called.append("console"))
+    monkeypatch.setattr(exit_mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(
+        exit_mod.close_log, "gracefulClose", lambda: called.append("logs")
+    )
+    monkeypatch.setattr(
+        exit_mod, "closeThreadExecutor", lambda: called.append("thread")
+    )
+    monkeypatch.setattr(exit_mod, "closeCache", lambda: called.append("cache"))
+    exit_mod.forcedShutDown()
+    assert called == ["console", "logs", "thread", "cache"]
+
+
+def test_close_thread_executor_shuts_down_and_lazily_recreates_db_pool():
+    import ofscraper.db.operations_.wrapper as db_wrapper
+    import ofscraper.main.close.exit as exit_mod
+
+    first_pool = db_wrapper._get_db_pool()
+    assert db_wrapper._DB_POOL.submit(lambda: "ok").result() == "ok"
+
+    exit_mod.closeThreadExecutor()
+    assert db_wrapper._db_pool is None
+    assert first_pool._shutdown is True
+
+    # Subsequent DB work lazily starts a fresh pool instead of raising RuntimeError
+    assert db_wrapper._DB_POOL.submit(lambda: "recreated").result() == "recreated"
+    second_pool = db_wrapper._get_db_pool()
+    assert second_pool is not first_pool
+    db_wrapper.close_db_pool()
