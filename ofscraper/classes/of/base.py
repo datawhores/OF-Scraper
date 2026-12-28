@@ -1,14 +1,10 @@
 import html
-import importlib
 import logging
 import re
-
-from bs4 import BeautifulSoup
 
 import ofscraper.sites as sites
 import ofscraper.utils.settings as settings
 
-html_parser = "lxml" if importlib.util.find_spec("lxml") else "html.parser"
 log = logging.getLogger("shared")
 # (textlength, text_type) settings whose cut has been logged
 _cut_logged = set()
@@ -108,5 +104,5 @@ class base:
         # codes again would turn an escaped "\*sale\*", shown as "*sale*",
         # into "sale"
         string = " ".join(string.split())
-        string = BeautifulSoup(string, html_parser).get_text()
+        string = html.unescape(string)
         return string

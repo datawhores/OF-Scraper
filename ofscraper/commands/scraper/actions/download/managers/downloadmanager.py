@@ -12,14 +12,12 @@ r"""
 """
 
 import asyncio
-import os
 import pathlib
 from functools import partial
 
 import aiofiles
 import aiohttp
 import arrow
-import psutil
 from humanfriendly import format_size
 
 import ofscraper.commands.scraper.actions.utils.general as common
@@ -80,7 +78,6 @@ class DownloadManager:
         process's current one, which main_globals() sets up for each run."""
         self.ctx = ctx if ctx is not None else common_globals.current()
         self.total = None
-        self.process = psutil.Process(os.getpid())
 
     async def _add_download_job_task(
         self, ele, total=None, placeholderObj=None, tempholderObj=None

@@ -145,3 +145,11 @@ def test_onlyfans_text_is_unchanged(site):
     # the codes stay; only what can't be in a file name goes, backslashes
     # included (#739)
     assert post.file_sanitized_text == "[cblue] hi ~~y~~"
+
+
+def test_db_cleanup_strips_tags_and_unescapes_html_entities():
+    assert (
+        base().db_cleanup("<p>Hello &amp; <b>world</b> &#39;ok&#39;</p>")
+        == "Hello & world 'ok'"
+    )
+    assert base().db_cleanup(None) == ""
