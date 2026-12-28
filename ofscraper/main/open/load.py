@@ -65,6 +65,7 @@ def setLogger():
 
 def systemSet():
     system.setName()
+    system.raise_open_file_limit()
     system.set_eventloop()
     if platform.system() == "Windows":
         os.system("color")

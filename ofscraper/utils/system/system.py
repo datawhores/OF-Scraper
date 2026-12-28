@@ -4,8 +4,16 @@ import os
 import platform
 import sys
 
+try:
+    import resource
+except ImportError:  # Windows has no POSIX resource module
+    resource = None
+
 import psutil
 from setproctitle import setproctitle
+
+DEFAULT_OPEN_FILE_LIMIT = 4096
+_FALLBACK_OPEN_FILE_LIMIT = 1024
 
 
 def getcpu_count():
@@ -61,3 +69,38 @@ def setName():
         setproctitle("OF-Scraper")
     except Exception as E:
         log.debug(f"Couldn't set the process name: {E}")
+
+
+def raise_open_file_limit(target: int = DEFAULT_OPEN_FILE_LIMIT) -> int | None:
+    """Raise the process soft open-file limit (RLIMIT_NOFILE) on POSIX.
+
+    macOS defaults to a soft limit of 256 file descriptors, which concurrent
+    downloads (especially multi-segment Fansly streams) can exhaust with
+    EMFILE (Errno 24). Raises soft up to ``target`` without exceeding the hard
+    limit or lowering an already-higher soft limit. No-op on Windows.
+    """
+    if resource is None or not hasattr(resource, "RLIMIT_NOFILE"):
+        return None
+    try:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    except (OSError, ValueError):
+        return None
+    infinity = getattr(resource, "RLIM_INFINITY", -1)
+    if soft == infinity or soft >= target:
+        return soft
+    cap = target if hard == infinity else min(target, hard)
+    if cap <= soft:
+        return soft
+    candidates = [cap]
+    if cap > _FALLBACK_OPEN_FILE_LIMIT > soft:
+        candidates.append(_FALLBACK_OPEN_FILE_LIMIT)
+    log = logging.getLogger("shared")
+    for desired in candidates:
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (desired, hard))
+            return desired
+        except (OSError, ValueError) as exc:
+            log.debug(
+                f"Could not raise open-file limit from {soft} to {desired}: {exc}"
+            )
+    return soft

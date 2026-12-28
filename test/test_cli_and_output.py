@@ -802,3 +802,95 @@ def test_graceful_close_closes_log_files(tmp_path, monkeypatch):
     close_mod.gracefulClose()
     assert fh.stream is None  # FileHandler.close() drops the stream
     assert shared.handlers == []
+
+
+# ----------------------------------------------------------------------
+# Startup POSIX open-file limit (RLIMIT_NOFILE)
+# ----------------------------------------------------------------------
+
+
+def _fake_resource(soft, hard, fail_above=None):
+    calls = []
+    infinity = 2**63 - 1
+
+    def getrlimit(kind):
+        assert kind == 7
+        return (soft, hard)
+
+    def setrlimit(kind, limits):
+        assert kind == 7
+        calls.append(limits)
+        if fail_above is not None and limits[0] > fail_above:
+            raise ValueError("current limit exceeds maximum limit")
+
+    return (
+        SimpleNamespace(
+            RLIMIT_NOFILE=7,
+            RLIM_INFINITY=infinity,
+            getrlimit=getrlimit,
+            setrlimit=setrlimit,
+        ),
+        calls,
+    )
+
+
+def test_raise_open_file_limit_bumps_macos_default_to_target(monkeypatch):
+    import ofscraper.utils.system.system as system_mod
+
+    fake_res, calls = _fake_resource(256, 2**63 - 1)
+    monkeypatch.setattr(system_mod, "resource", fake_res, raising=False)
+    assert system_mod.raise_open_file_limit(4096) == 4096
+    assert calls == [(4096, fake_res.RLIM_INFINITY)]
+
+
+def test_raise_open_file_limit_clamps_to_finite_hard_limit(monkeypatch):
+    import ofscraper.utils.system.system as system_mod
+
+    fake_res, calls = _fake_resource(256, 1024)
+    monkeypatch.setattr(system_mod, "resource", fake_res, raising=False)
+    assert system_mod.raise_open_file_limit(4096) == 1024
+    assert calls == [(1024, 1024)]
+
+
+def test_raise_open_file_limit_never_lowers_existing_soft_limit(monkeypatch):
+    import ofscraper.utils.system.system as system_mod
+
+    fake_res, calls = _fake_resource(8192, 65536)
+    monkeypatch.setattr(system_mod, "resource", fake_res, raising=False)
+    assert system_mod.raise_open_file_limit(4096) == 8192
+    assert calls == []
+
+
+def test_raise_open_file_limit_falls_back_and_never_raises(monkeypatch):
+    import ofscraper.utils.system.system as system_mod
+
+    fake_res, calls = _fake_resource(256, 2**63 - 1, fail_above=1024)
+    monkeypatch.setattr(system_mod, "resource", fake_res, raising=False)
+    assert system_mod.raise_open_file_limit(4096) == 1024
+    assert calls == [(4096, fake_res.RLIM_INFINITY), (1024, fake_res.RLIM_INFINITY)]
+
+    blocked_res, blocked_calls = _fake_resource(256, 2**63 - 1, fail_above=0)
+    monkeypatch.setattr(system_mod, "resource", blocked_res, raising=False)
+    assert system_mod.raise_open_file_limit(4096) == 256
+    assert len(blocked_calls) == 2
+
+
+def test_raise_open_file_limit_noops_without_resource_module(monkeypatch):
+    import ofscraper.utils.system.system as system_mod
+
+    monkeypatch.setattr(system_mod, "resource", None, raising=False)
+    assert system_mod.raise_open_file_limit(4096) is None
+
+
+def test_system_set_raises_open_file_limit(monkeypatch):
+    import ofscraper.main.open.load as load
+
+    called = []
+    monkeypatch.setattr(load.system, "setName", lambda: None)
+    monkeypatch.setattr(load.system, "set_eventloop", lambda: None)
+    monkeypatch.setattr(
+        load.system, "raise_open_file_limit", lambda: called.append(True), raising=False
+    )
+    monkeypatch.setattr(load.platform, "system", lambda: "Darwin")
+    load.systemSet()
+    assert called == [True]
