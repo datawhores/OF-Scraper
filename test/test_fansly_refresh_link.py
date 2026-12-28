@@ -167,18 +167,28 @@ def test_a_locked_item_refreshes_its_preview(fansly):
     assert ele.url == new["preview"]["locations"][0]["location"]
 
 
-def forbidden(url, status=403):
-    info = aiohttp.RequestInfo(URL(url), "GET", CIMultiDictProxy(CIMultiDict()), URL(url))
+def forbidden(url, status=403, cookies=None):
+    headers = {}
+    if cookies:
+        headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+    info = aiohttp.RequestInfo(URL(url), "GET", CIMultiDictProxy(CIMultiDict(headers)), URL(url))
     return aiohttp.ClientResponseError(info, (), status=status)
 
 
 def test_a_rejected_signed_fansly_link_is_not_retried_as_it_is():
     link = direct(signed("old"))
     assert sm.is_signed_cdn_forbidden(forbidden(link)) is True
-    # an unsigned stream file (its cookies sign it) is still retried: a
-    # refused segment often works on the next try
     segment = "https://cdn3.fansly.com/new/1/2/media-1/segment-3.ts"
+    cf_cookies = {
+        "CloudFront-Policy": "a",
+        "CloudFront-Signature": "b",
+        "CloudFront-Key-Pair-Id": "c",
+    }
+    # A stream segment signed by CloudFront cookies is not retried on 403;
+    # the stream downloader refreshes its links or falls back instead.
+    assert sm.is_signed_cdn_forbidden(forbidden(segment, cookies=cf_cookies)) is True
     assert sm.is_signed_cdn_forbidden(forbidden(segment)) is False
     assert sm.is_signed_cdn_forbidden(forbidden(link, status=429)) is False
     api = "https://apiv3.fansly.com/api/v1/post?ids=1&Policy=a&Signature=b&Key-Pair-Id=c"
     assert sm.is_signed_cdn_forbidden(forbidden(api)) is False
+    assert sm.is_signed_cdn_forbidden(forbidden("https://apiv3.fansly.com/api/v1/post", cookies=cf_cookies)) is False

@@ -123,33 +123,70 @@ def is_provided_exception_number(exception: Exception, *numbers: int) -> bool:
     return status_code in numbers
 
 
-def is_signed_cdn_url(url) -> bool:
-    """True for a signed link to a file on OnlyFans' or Fansly's CDN."""
+_SIGNED_CDN_QUERY_KEYS = frozenset({"Policy", "Signature", "Key-Pair-Id"})
+_SIGNED_CDN_COOKIE_KEYS = frozenset(
+    {"CloudFront-Policy", "CloudFront-Signature", "CloudFront-Key-Pair-Id"}
+)
+
+
+def _is_cdn_host(url) -> bool:
     if not url:
         return False
+    try:
+        host = urlsplit(str(url)).hostname or ""
+    except ValueError:
+        return False
+    return host.endswith((".onlyfans.com", ".fansly.com")) and host.split(".")[
+        0
+    ].startswith("cdn")
+
+
+def is_signed_cdn_url(url) -> bool:
+    """True for a signed link to a file on OnlyFans' or Fansly's CDN."""
+    if not _is_cdn_host(url):
+        return False
     parsed = urlsplit(str(url))
-    host = parsed.hostname or ""
     # Fansly's CDN links are signed the same way, and Fansly sometimes
     # gives out one signed for another address (#683)
-    return (
-        host.endswith((".onlyfans.com", ".fansly.com"))
-        and host.split(".")[0].startswith("cdn")
-        and {"Policy", "Signature", "Key-Pair-Id"}.issubset(parse_qs(parsed.query))
-    )
+    return _SIGNED_CDN_QUERY_KEYS.issubset(parse_qs(parsed.query))
+
+
+def _has_signed_cdn_cookies(headers) -> bool:
+    if not headers:
+        return False
+    if hasattr(headers, "getall"):
+        values = headers.getall("Cookie", ())
+    elif hasattr(headers, "get_list"):
+        values = headers.get_list("cookie")
+    else:
+        val = headers.get("Cookie") or headers.get("cookie")
+        values = (val,) if val else ()
+    names = {
+        part.split("=", 1)[0].strip()
+        for header in values
+        for part in str(header).split(";")
+        if "=" in part
+    }
+    return _SIGNED_CDN_COOKIE_KEYS.issubset(names)
 
 
 def is_signed_cdn_forbidden(exception: Exception) -> bool:
-    """Retrying a rejected signed CDN URL cannot renew its credentials."""
+    """Retrying a rejected signed CDN request cannot renew its credentials."""
     try:
         if not is_provided_exception_number(exception, 403):
             return False
         if isinstance(exception, aiohttp.ClientResponseError):
             url = exception.request_info.real_url
+            headers = exception.request_info.headers
         else:
             url = exception.request.url
-        # Use the actual request URL, including separately supplied params. Do not
+            headers = exception.request.headers
+        # Use the actual request URL/headers, including separately supplied
+        # params or CloudFront cookies (Fansly HLS/DASH segments). Do not
         # classify API 403s or depend on CloudFront's optional error body/headers.
-        return is_signed_cdn_url(url)
+        return is_signed_cdn_url(url) or (
+            _is_cdn_host(url) and _has_signed_cdn_cookies(headers)
+        )
     except Exception:
         # Exception request metadata may be absent or raise when accessed.
         return False
@@ -168,13 +205,7 @@ def _reuses_connections(url) -> bool:
     A kept-alive connection stays on one address of its host. When an
     address of OnlyFans' file host refuses good links, the connections to
     it are closed as they come up for use (#620, ``refusing.Request``)."""
-    try:
-        host = urlsplit(str(url)).hostname or ""
-    except ValueError:
-        return False
-    return host.endswith((".fansly.com", ".onlyfans.com")) and host.split(".")[
-        0
-    ].startswith("cdn")
+    return _is_cdn_host(url)
 
 
 def _request_ssl(url, new_context):
