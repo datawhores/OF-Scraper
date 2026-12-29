@@ -133,7 +133,7 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `db`
 
-**Options:** 65 · **`--help` summary:** Print information from the database
+**Options:** 65 · **`--help` summary:** Print information from the database. 'ofscraper db' and 'ofscraper db query' are the same.
 
 `ofscraper db`, with user selection, area (`-o`) and media filters (type, size, length, downloaded, locked, preview, protected, post and media ids, dates), sorting and a hard limit. `--post-id` and `--media-id` take one id, or several separated by commas or spaces. An id is decimal digits, from any script. A value with no id in it, or with anything else (such as `²` or `-4`), is a usage error. It reads media rows from each selected creator's `user_data.db` and prints them as a table. `-ep`/`--export PATH` also writes a `.csv`. It makes no API calls for the media itself. With several creators, every selected creator's rows go into the one CSV. `--unmark-permanent-skips` narrows the rows to the permanent `skip_download_script` skips and sets them back to not downloaded after printing them. The offline database tools also run under it, as `ofscraper db verify`, `import-ofdl`, `move`, `rename`, `recover-collisions`, `creator-names`, `postgres-import`, `postgres-export` and `stash-sync` (`DB_TOOLS` in `ofscraper/commands/tools.py`). A tool name only counts as the first word after `db`, so option values such as `-u verify` still go to the query.
 
