@@ -237,6 +237,15 @@ def test_the_scan_keeps_the_users_options_but_not_those_of_the_watch(monkeypatch
     assert download_new.scan_command("wanted", ["timeline"], everything=True, raw_argv=[])[-2:] == ["--after", "2000"]
 
 
+def test_the_scan_drops_a_date_range_as_it_drops_after_and_before(monkeypatch):
+    monkeypatch.undo()
+    raw = ["--date", "2026-01-01..", "-p", "low", "--date=2025-01-01..2025-02-01"]
+    # a scan from the first post adds --after, which --date can't be used with
+    command = download_new.scan_command("wanted", ["timeline"], everything=True, raw_argv=raw)
+    assert not [arg for arg in command if arg.startswith("--date")]
+    assert command[-4:] == ["--after", "2000", "-p", "low"]
+
+
 @pytest.mark.slow
 def test_a_scan_runs_in_its_own_process_and_stops_with_the_watch(tmp_path, monkeypatch):
     monkeypatch.setattr(download_new.common_paths, "get_profile_path", lambda: tmp_path)

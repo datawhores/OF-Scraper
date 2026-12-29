@@ -68,7 +68,11 @@ def scan_command(name, areas, post_ids=(), everything=False, raw_argv=None):
     own = {
         flag
         for option in program.params
-        if option.name in _OWN or getattr(getattr(option, "group", None), "title", None) in _CREATOR_GROUPS
+        # a MIN..MAX range (--date) is the scan's when it fills an option that is
+        # (--after, --before): the two can't be given together
+        if option.name in _OWN
+        or _OWN.intersection(getattr(option, "fills", ()))
+        or getattr(getattr(option, "group", None), "title", None) in _CREATOR_GROUPS
         for flag in (*option.opts, *option.secondary_opts)
     }
     prefix = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "ofscraper"]
