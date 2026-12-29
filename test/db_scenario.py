@@ -517,3 +517,122 @@ def check(result):
     assert [1, 10] in result["media pairs one"]
     assert result["previous download, a profile picture"]["filename"] == "avatar.jpg"
     assert result["table others"] == [] and result["table products"] == []
+
+
+async def stateful_differential_scenario(seed: int = 1):
+    """Deterministic seeded state-machine trace exercising interleaved posts,
+    messages, stories, media inserts, partial downloads, permanent skips,
+    unmark-skips, and creator renames across two creators for engine parity."""
+    import random
+
+    rng = random.Random(seed)
+    creators = [
+        dict(model_id=ONE, username=NAMES[ONE]),
+        dict(model_id=TWO, username=NAMES[TWO]),
+    ]
+    clock = Clock()
+    areas = ("timeline", "archived", "pinned", "streams")
+    kinds = ("images", "videos", "audios")
+    dates = (DAY1, DAY2, DAY3_OFFSET)
+    known_media: list[tuple[dict, int, int, str, str]] = []
+
+    with mock.patch.object(profile, "_now", clock):
+        for who in creators:
+            await operations.table_init_create(**who)
+
+        for step in range(1, 25):
+            who = creators[step % 2]
+            action = rng.choice(
+                ("post_batch", "message_batch", "download", "skip", "unmark", "rename")
+            )
+            date_val = rng.choice(dates)
+            if action == "post_batch" or not known_media:
+                pid = 1000 + step * 10 + rng.randint(0, 3)
+                area = rng.choice(areas)
+                kind = rng.choice(kinds)
+                await posts.make_post_table_changes(
+                    [
+                        post(
+                            pid,
+                            date=date_val,
+                            price=rng.choice((0, 4.99, 15)),
+                            paid=rng.choice((False, True)),
+                            archived=(area == "archived"),
+                            pinned=(area == "pinned"),
+                            stream=(area == "streams"),
+                        )
+                    ],
+                    from_api=True,
+                    **who,
+                )
+                mid = 10000 + step * 10 + rng.randint(0, 5)
+                await media.batch_mediainsert(
+                    [item(mid, pid, area=area, kind=kind, date=date_val)], **who
+                )
+                known_media.append((who, mid, pid, area, kind))
+            elif action == "message_batch":
+                pid = 2000 + step * 10 + rng.randint(0, 3)
+                kind = rng.choice(kinds)
+                await messages.make_messages_table_changes(
+                    [
+                        message(
+                            pid,
+                            date=date_val,
+                            price=rng.choice((0, 9.5)),
+                            group_id=rng.choice((None, f"grp-{step % 3}")),
+                        )
+                    ],
+                    **who,
+                )
+                mid = 20000 + step * 10 + rng.randint(0, 5)
+                await media.batch_mediainsert(
+                    [item(mid, pid, area="messages", kind=kind, date=date_val)], **who
+                )
+                known_media.append((who, mid, pid, "messages", kind))
+            elif action == "download":
+                target_who, mid, pid, area, kind = rng.choice(known_media)
+                await media.mark_media_as_downloaded(
+                    item(mid, pid, area=area, kind=kind),
+                    filename=f"file_{mid}.bin",
+                    directory="/lib",
+                    downloaded=True,
+                    hashdata=f"xxh_{mid % 4}",
+                    size=100 + (mid % 500),
+                    **target_who,
+                )
+            elif action == "skip":
+                target_who, mid, pid, area, kind = rng.choice(known_media)
+                await media.mark_media_as_downloaded(
+                    item(mid, pid, area=area, kind=kind),
+                    downloaded=True,
+                    skip_permanent=True,
+                    **target_who,
+                )
+            elif action == "unmark":
+                sample_ids = [m[1] for m in rng.sample(known_media, k=min(3, len(known_media)))]
+                await media.unmark_permanent_skips(sample_ids, model_id=who["model_id"])
+            elif action == "rename":
+                clock.later(minutes=5)
+                alias = f"{who['username']}_v{step % 3}"
+                await profile.write_profile_table(
+                    model_id=who["model_id"], username=alias
+                )
+
+    snapshot = {}
+    for idx, who in enumerate(creators, start=1):
+        snapshot[f"profile_{idx}"] = await profile.get_profile_info(**who)
+        snapshot[f"downloaded_{idx}"] = await media.get_media_ids_downloaded_model(**who)
+        snapshot[f"skips_{idx}"] = await media.get_permanent_skip_media_ids(
+            model_id=who["model_id"]
+        )
+        snapshot[f"status_{idx}"] = await media.get_model_media_status(**who)
+        snapshot[f"post_info_{idx}"] = media.get_post_info(**who)
+    for table in ("medias", "posts", "messages", "profiles", "models"):
+        rows = table_rows(table, read_only=True, **creators[0])
+        if rows and "id" in rows[0]:
+            rows = [
+                {k: v for k, v in row.items() if k != "id"}
+                for row in rows
+            ]
+        snapshot[f"rows_{table}"] = rows
+    return {k: plain(v) for k, v in snapshot.items()}

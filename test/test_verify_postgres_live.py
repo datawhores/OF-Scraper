@@ -6,13 +6,12 @@ test_verify_postgres.py runs against its stand-in; here the rows are in a
 server, brought in by the real import.
 """
 
-import os
-
 import pytest
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
+from test.postgres_live_db import ensure_worker_postgres_url
 
-URL = os.environ.get("OFSC_TEST_POSTGRES_URL", "")
+URL = ensure_worker_postgres_url()
 if not URL:
     pytest.skip(
         "needs a PostgreSQL server: set OFSC_TEST_POSTGRES_URL", allow_module_level=True

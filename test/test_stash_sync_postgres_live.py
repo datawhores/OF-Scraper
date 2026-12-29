@@ -8,7 +8,6 @@ or saved by the scraper.
 """
 
 import json
-import os
 import threading
 import time
 import urllib.parse
@@ -24,8 +23,9 @@ import ofscraper.sites as sites
 from ofscraper.commands import stash_sync
 from ofscraper.commands.stash_sync import sync
 from ofscraper.db.difference import ALL_FLAGS
+from test.postgres_live_db import ensure_worker_postgres_url
 
-URL = os.environ.get("OFSC_TEST_POSTGRES_URL", "")
+URL = ensure_worker_postgres_url()
 if not URL:
     pytest.skip(
         "needs a PostgreSQL server: set OFSC_TEST_POSTGRES_URL", allow_module_level=True

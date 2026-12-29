@@ -7,7 +7,6 @@ drops them.
 """
 
 import asyncio
-import os
 import uuid
 
 import pytest
@@ -31,7 +30,9 @@ from test.test_postgres_export import (
     moments,
 )
 
-URL = os.environ.get("OFSC_TEST_POSTGRES_URL", "")
+from test.postgres_live_db import ensure_worker_postgres_url
+
+URL = ensure_worker_postgres_url()
 if not URL:
     pytest.skip(
         "needs a PostgreSQL server: set OFSC_TEST_POSTGRES_URL", allow_module_level=True

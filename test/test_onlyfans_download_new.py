@@ -237,6 +237,7 @@ def test_the_scan_keeps_the_users_options_but_not_those_of_the_watch(monkeypatch
     assert download_new.scan_command("wanted", ["timeline"], everything=True, raw_argv=[])[-2:] == ["--after", "2000"]
 
 
+@pytest.mark.slow
 def test_a_scan_runs_in_its_own_process_and_stops_with_the_watch(tmp_path, monkeypatch):
     monkeypatch.setattr(download_new.common_paths, "get_profile_path", lambda: tmp_path)
     started = tmp_path / "started"

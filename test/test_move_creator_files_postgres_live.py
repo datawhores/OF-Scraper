@@ -9,15 +9,14 @@ server can answer: what it does when another program changed a row
 meanwhile. The files are real ones, under pytest's tmp_path.
 """
 
-import os
-
 import pytest
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
 import ofscraper.commands.move_creator_files as tool
 import ofscraper.db.creator_rows as creator_rows
+from test.postgres_live_db import ensure_worker_postgres_url
 
-URL = os.environ.get("OFSC_TEST_POSTGRES_URL", "")
+URL = ensure_worker_postgres_url()
 if not URL:
     pytest.skip(
         "needs a PostgreSQL server: set OFSC_TEST_POSTGRES_URL", allow_module_level=True

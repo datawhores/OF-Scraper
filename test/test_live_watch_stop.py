@@ -35,6 +35,10 @@ except SigtermInterrupt:
 """
 
 
+import pytest
+
+
+@pytest.mark.slow
 def test_sigterm_closes_the_recording_first(tmp_path):
     env = {**os.environ, "PYTHONPATH": str(REPO), "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
     for menu in ("False", "True"):  # from the menu it ends the program too

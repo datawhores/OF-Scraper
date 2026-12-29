@@ -974,3 +974,49 @@ def test_sqlite_files_are_still_prepared_the_old_way(sqlite_file):
 
     with contextlib.closing(sqlite3.connect(sqlite_file)) as conn:
         assert conn.execute("SELECT model_id FROM models").fetchall() == [(5,)]
+
+
+
+# --- per-worker live PostgreSQL URL & seeded differential state machine ---
+
+
+def test_worker_postgres_url_isolates_xdist_workers(monkeypatch):
+    import test.postgres_live_db as live_db
+
+    monkeypatch.setattr(live_db, "_WORKER_URL", None)
+    monkeypatch.delenv("OFSC_TEST_POSTGRES_URL", raising=False)
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
+    assert live_db.ensure_worker_postgres_url() == ""
+
+    base = "postgresql://postgres:secret@localhost:5432/ofscraper_test?sslmode=disable"
+    monkeypatch.setenv("OFSC_TEST_POSTGRES_URL", base)
+    assert live_db.ensure_worker_postgres_url() == base
+
+    executed = []
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=()):
+            executed.append((sql, params))
+            return SimpleNamespace(fetchone=lambda: None)
+
+    monkeypatch.setattr(live_db.atexit, "register", lambda fn: None)
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw2")
+    isolated = live_db.ensure_worker_postgres_url(connect_fn=lambda *a, **k: _FakeConn())
+    assert isolated == "postgresql://postgres:secret@localhost:5432/ofscraper_test_gw2?sslmode=disable"
+    assert any('CREATE DATABASE "ofscraper_test_gw2"' in sql for sql, _ in executed)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_stateful_differential_scenario_on_sqlite(sqlite_file, seed):
+    from test.db_scenario import stateful_differential_scenario
+
+    result = asyncio.run(stateful_differential_scenario(seed))
+    assert result["rows_medias"]
+    assert result["rows_posts"]
+    assert result["profile_1"].startswith("creator_one")

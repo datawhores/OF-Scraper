@@ -1971,6 +1971,7 @@ sys.exit(1)
 """
 
 
+@pytest.mark.slow
 def test_the_proxy_reaches_ffmpeg_in_its_environment_not_its_arguments(tmp_path, monkeypatch, caplog):
     import sys
 
@@ -2002,6 +2003,7 @@ def test_a_password_with_an_at_sign_is_hidden_whole():
     assert out == "Error opening input: http://{hidden}@host:8080/live.m3u8"
 
 
+@pytest.mark.slow
 def test_without_a_proxy_ffmpeg_keeps_the_environment_it_had(tmp_path, monkeypatch):
     import sys
 
@@ -2071,6 +2073,7 @@ def test_a_proxy_ffmpeg_cannot_use_stops_the_recording(monkeypatch, tmp_path, fa
     assert "Pr0xyPassw0rd" not in caplog.text
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("proxy", ["https://127.0.0.1:3128", "socks5://127.0.0.1:1080", "127.0.0.1:3128"])
 def test_ffmpeg_is_never_started_with_a_proxy_it_cannot_use(tmp_path, proxy):
     import sys
