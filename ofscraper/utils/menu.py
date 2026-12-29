@@ -67,31 +67,40 @@ def main_menu_action():
                 elif result_main_prompt == "live":
                     run_livestreams()
                 elif result_main_prompt == "auth":
-                    # Edit `auth.json` file
-                    auth_result_prompt = auth_file.edit_auth()
-                    if auth_result_prompt == "quit":
-                        return True
-                elif result_main_prompt == "config":
-                    # Edit `data.json` file
-                    while True:
-                        config_result_prompt = prompts.config_prompt()
-                        if config_result_prompt == "quit":
+                    if tui.can_run_tui():
+                        run_settings_editor(initial_tab="tab_auth")
+                    else:
+                        # Edit `auth.json` file
+                        auth_result_prompt = auth_file.edit_auth()
+                        if auth_result_prompt == "quit":
                             return True
-                        elif config_result_prompt == "main":
-                            break
-                        else:
-                            config_menu_helper(config_result_prompt)
+                elif result_main_prompt == "config":
+                    if tui.can_run_tui():
+                        run_settings_editor(initial_tab="tab_general")
+                    else:
+                        # Edit `data.json` file
+                        while True:
+                            config_result_prompt = prompts.config_prompt()
+                            if config_result_prompt == "quit":
+                                return True
+                            elif config_result_prompt == "main":
+                                break
+                            else:
+                                config_menu_helper(config_result_prompt)
 
                 elif result_main_prompt == "profile":
-                    # Display  `Profiles` menu
-                    while True:
-                        result_profiles_prompt = prompts.profiles_prompt()
-                        if result_profiles_prompt == "quit":
-                            return True
-                        elif result_profiles_prompt == "main":
-                            break
-                        else:
-                            profile_menu_helper(result_profiles_prompt)
+                    if tui.can_run_tui():
+                        run_settings_editor(initial_tab="tab_auth")
+                    else:
+                        # Display  `Profiles` menu
+                        while True:
+                            result_profiles_prompt = prompts.profiles_prompt()
+                            if result_profiles_prompt == "quit":
+                                return True
+                            elif result_profiles_prompt == "main":
+                                break
+                            else:
+                                profile_menu_helper(result_profiles_prompt)
                 elif result_main_prompt == "merge":
                     merge.merge_runner()
                 elif result_main_prompt == "site":
@@ -199,6 +208,13 @@ def run_action_builder(scraping_manager):
     if result is None:
         return
     _execute_run_builder_result(scraping_manager, result)
+
+
+def run_settings_editor(initial_tab: str = "tab_general") -> bool:
+    """Launch the Tabbed Settings & Auth Editor TUI."""
+    from ofscraper.tui.settings_editor import launch_settings_editor
+
+    return launch_settings_editor(initial_tab=initial_tab)
 
 
 def run_check_table():
