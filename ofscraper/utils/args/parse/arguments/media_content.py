@@ -1,3 +1,5 @@
+import re
+
 import cloup as click
 
 import ofscraper.utils.args.parse.arguments.utils.date as date_helper
@@ -171,12 +173,23 @@ after_option = click.option(
     callback=range_end("date"),
 )
 
+# a calendar date with no time: YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD, YYYYMMDD or MM/DD/YYYY
+_BARE_DATE = re.compile(r"\d{4}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}/\d{1,2}/\d{4}|\d{8}", re.ASCII)
+
+
+def whole_last_day(text, value):
+    """--date's last end: a bare date takes in the whole of that day, so
+    2024-01-31 keeps a post from that evening (--before 2024-01-31 means its
+    first moment, and still does). A time or a relative date is used as is."""
+    return value.ceil("day") if _BARE_DATE.fullmatch(text) else value
+
 date_range_option = range_option(
     "date",
     "after",
     "before",
-    text="Process media from posts in this date range, e.g. 2024-01-01..2024-06-30; either end can be left out (sets --after and --before)",
+    text="Process media from posts in this date range, e.g. 2024-01-01..2024-06-30, the last day included; either end can be left out (sets --after and --before)",
     bigger="is later than",
+    last_end=whole_last_day,
 )
 
 redownload_option = click.option(

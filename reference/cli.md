@@ -629,9 +629,9 @@ Only download found files with media ids not present for the current model in th
 
 **Type:** text · **Default:** none · **Commands:** main program, `manual`, `metadata`
 
-Process media from posts in this date range, e.g. 2024-01-01..2024-06-30; either end can be left out (sets --after and --before)
+Process media from posts in this date range, e.g. 2024-01-01..2024-06-30, the last day included; either end can be left out (sets --after and --before)
 
-Each end is read as `--after` and `--before` read it, and either end can be left out (`2024-01-01..`, `..2024-06-30`). A left-out end is the same as leaving out its option. Using it with `--after` or `--before` is an error. So is a first date later than the last; the same date twice is fine.
+Each end is read as `--after` and `--before` read it, and either end can be left out (`2024-01-01..`, `..2024-06-30`). A left-out end is the same as leaving out its option. A last end given as a date with no time (`YYYY-MM-DD` or `MM/DD/YYYY`) takes in that whole day, so `2024-01-01..2024-01-31` keeps posts from the evening of the 31st; `--before 2024-01-31` still ends at the start of that day. A time or a relative date is used as it is. Using it with `--after` or `--before` is an error. So is a first date later than the last; the same date twice is that one day.
 
 **Dest:** `date`
 

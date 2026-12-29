@@ -43,12 +43,14 @@ class RangeOption(click.Option):
         self.fills = tuple(fills)
 
 
-def range_option(name, low, high, text, bigger="is bigger than", no_limit=None):
+def range_option(name, low, high, text, bigger="is bigger than", no_limit=None, last_end=None):
     """A ``--name MIN..MAX`` option setting the ``low`` and ``high`` params.
 
     ``bigger`` words the error for a range whose ends are the wrong way round.
     ``no_limit`` is a high end that means no maximum (0 for sizes and
     lengths), so ``MIN..0`` sets a minimum and clears the config's maximum.
+    ``last_end(text, value)`` gives the value the high end stands for, from
+    what was typed and what the high option made of it.
     """
 
     def callback(ctx, param, value):
@@ -67,6 +69,8 @@ def range_option(name, low, high, text, bigger="is bigger than", no_limit=None):
             part = part.strip()
             end_param, _ = _flag(ctx, end)
             bounds[end] = end_param.type.convert(part, param, ctx) if part else None
+        if last_end and bounds[high] is not None:
+            bounds[high] = last_end(parts[1].strip(), bounds[high])
         if None not in bounds.values() and bounds[high] != no_limit and bounds[low] > bounds[high]:
             first, last = (p.strip() for p in parts)
             raise click.BadParameter(f"{first} {bigger} {last}", ctx, param)
