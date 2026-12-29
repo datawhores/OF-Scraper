@@ -215,39 +215,38 @@ def format_telemetry(
     total_speed: float,
     now_mono: float,
 ) -> tuple[str, str, str]:
-    mode_str = f"Watch ({interval}s)" if watch else "One-Shot (--live)"
-    chat_str = "ON" if chat_enabled else "OFF"
+    mode_str = f"Watch ({interval}s)" if watch else "One-Shot"
 
     if stopping:
-        poll_badge = "[bold bright_yellow]Stopping recordings cleanly...[/bold bright_yellow]"
+        poll_badge = "[bold bright_yellow]Stopping...[/bold bright_yellow]"
     elif poll_state == "finished":
-        poll_badge = "[bold bright_green]Session Finished (press q to close)[/bold bright_green]"
+        poll_badge = "[bold bright_green]Finished (q to close)[/bold bright_green]"
     elif poll_state == "polling":
-        poll_badge = "[bold bright_cyan]Checking live creators now...[/bold bright_cyan]"
+        poll_badge = "[bold bright_cyan]Polling...[/bold bright_cyan]"
     elif paused or poll_state == "paused":
-        poll_badge = "[bold bright_yellow]Paused (Space to resume)[/bold bright_yellow]"
+        poll_badge = "[bold bright_yellow]Paused (Space: resume)[/bold bright_yellow]"
     elif next_poll_deadline is not None:
         rem = max(0, int(round(next_poll_deadline - now_mono)))
-        poll_badge = f"Next check in [bold bright_cyan]{rem}s[/bold bright_cyan]"
+        poll_badge = f"Next in [bold bright_cyan]{rem}s[/bold bright_cyan]"
     else:
         poll_badge = f"[dim]{poll_state}[/dim]"
 
-    err_line = (
-        f"\n[bold red]Last Error:[/bold red] {rich_escape(last_error[:45])}"
-        if last_error
-        else ""
-    )
+    if last_error:
+        clean_err = " ".join(last_error.splitlines()).strip()
+        err_text = f"{clean_err[:44]}…" if len(clean_err) > 45 else clean_err
+        err_line = f"\n[bold red]Last Error:[/bold red] {rich_escape(err_text)}"
+    else:
+        err_line = ""
 
     left = (
         f"[bold ansi_blue]Site:[/bold ansi_blue] {site_label}   "
         f"[bold ansi_blue]Mode:[/bold ansi_blue] {mode_str}\n"
-        f"[bold ansi_blue]Chat:[/bold ansi_blue] {chat_str}   "
         f"[bold ansi_blue]Checks:[/bold ansi_blue] {poll_count}"
     )
     mid = (
-        f"[bold ansi_blue]Slots:[/bold ansi_blue] [bold bright_green]{recording}[/bold bright_green] / {max_concurrent} active  "
+        f"[bold ansi_blue]Slots:[/bold ansi_blue] [bold bright_green]{recording}[/bold bright_green]/{max_concurrent}  "
         f"| Online: [bold medium_spring_green]{online_cnt}[/bold medium_spring_green]  | Queued: {queued}  | Monitored: {monitored}\n"
-        f"[bold ansi_blue]Poll:[/bold ansi_blue]  {poll_badge}{err_line}"
+        f"[bold ansi_blue]Poll:[/bold ansi_blue] {poll_badge}{err_line}"
     )
     right = (
         f"[bold ansi_blue]Saved:[/bold ansi_blue] [bold bright_green]{_fmt_bytes(total_bytes)}[/bold bright_green]\n"

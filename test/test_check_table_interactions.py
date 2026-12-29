@@ -490,7 +490,7 @@ def test_unavailable_or_disabled_cache_defaults_to_hidden(monkeypatch, disabled)
 
 
 def test_media_page_buttons_update_the_view_bar(fake_cache):
-    # cloakedkeys/OF-Scraper-Community#941: the media table's View bar kept showing the old [Page: N]
+    # cloakedkeys/OF-Scraper-Community#941: paging updates the page label on the pagination bar
     async def drive():
         app = _app()
         async with app.run_test(size=(240, 60)) as pilot:
@@ -498,7 +498,7 @@ def test_media_page_buttons_update_the_view_bar(fake_cache):
             app.query_one("#main_per_page_input").value = "1"
             app.handle_pagination("main", "main_next")
             await pilot.pause()
-            assert "[Page: 2]" in str(app.query_one("#view_info_bar").render())
+            assert "Page 2 of " in str(app.query_one("#main_page_label").render())
 
     asyncio.run(drive())
 

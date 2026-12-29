@@ -1,5 +1,3 @@
-import re
-
 from textual.containers import Container, Horizontal, Vertical
 from textual.widgets import (
     Button,
@@ -32,6 +30,7 @@ from ofscraper.classes.table.utils.names import (
     PINNED_COLUMNS,
     POST_EXTRA_COLUMNS,
     col_names,
+    column_label,
     post_col_names,
 )
 
@@ -65,8 +64,8 @@ def pagination_bar(prefix: str):
 
 def composer():
     with Horizontal(id="tabs_row"):
-        yield Button("MediaTable", id="table")
-        yield Button("PostTable", id="post_tab")
+        yield Button("Media", id="table")
+        yield Button("Posts", id="post_tab")
         yield Button("Cart", id="cart")
         yield Button("Console", id="console")
         yield Button("Columns (v)", id="columns_tab")
@@ -94,27 +93,27 @@ def composer():
 
                 # Column 3: Toggles
                 with Vertical(classes="toggles_column"):
-                    yield Static("[bold ansi_blue]Sidebar Controls:[/bold ansi_blue]", markup=True)
-                    yield Static("Options Menu:  [bold ansi_cyan]Ctrl+S[/bold ansi_cyan]", id="label_opt_sidebar", markup=True)
-                    yield Static("Download Menu: [bold ansi_cyan]Ctrl+D[/bold ansi_cyan]", id="label_dl_sidebar", markup=True)
+                    yield Static("[bold ansi_blue]Sidebars:[/bold ansi_blue]", markup=True)
+                    yield Static("Filters: [bold ansi_cyan]Ctrl+S[/bold ansi_cyan]", id="label_opt_sidebar", markup=True)
+                    yield Static("Size Limits: [bold ansi_cyan]Ctrl+D[/bold ansi_cyan]", id="label_dl_sidebar", markup=True)
                 yield Rule(orientation="vertical", classes="header_divider")
 
                 # Column 4: Instructions
                 with Vertical(classes="instructions_column"):
                     yield Static(
-                        "[bold ansi_blue]Cart_Add:[/bold ansi_blue] Page (a) | All Filtered ([bold ansi_cyan]Shift+A[/bold ansi_cyan])\n"
-                        "[bold ansi_blue]Cart_Unique:[/bold ansi_blue] Page (u) | All Unique ([bold ansi_cyan]Shift+U[/bold ansi_cyan])\n"
-                        "[bold ansi_green]Cart_New Only:[/bold ansi_green] Page (e) | All New ([bold ansi_cyan]Shift+E[/bold ansi_cyan])\n"
-                        "[bold ansi_red]Clear Cart:[/bold ansi_red] Page (c) | All Filtered ([bold ansi_cyan]Shift+C[/bold ansi_cyan]) | Nuke (x)\n"
-                        "[bold ansi_blue]Open Folder:[/bold ansi_blue] Highlighted Row (o) | Extra Cols (h) | Columns (v)",
+                        "[bold ansi_blue]Add:[/bold ansi_blue] Page (a) | Filtered ([bold ansi_cyan]Shift+A[/bold ansi_cyan])\n"
+                        "[bold ansi_blue]Add Unique:[/bold ansi_blue] Page (u) | All ([bold ansi_cyan]Shift+U[/bold ansi_cyan])\n"
+                        "[bold ansi_green]Add New:[/bold ansi_green] Page (e) | All ([bold ansi_cyan]Shift+E[/bold ansi_cyan])\n"
+                        "[bold ansi_red]Clear Cart:[/bold ansi_red] Page (c) | Filtered ([bold ansi_cyan]Shift+C[/bold ansi_cyan]) | All (x)\n"
+                        "[bold ansi_blue]Folder:[/bold ansi_blue] Row (o) | Extra Cols (h)",
                         id="table_instructions",
                         markup=True,
                     )
             with Horizontal(id="main_action_row"):
-                yield Button(">> Send Downloads to OF-Scraper", id="send_downloads_main")
+                yield Button("Send Downloads", id="send_downloads_main")
                 yield Button("Open Download Folder", id="open_download_folder")
                 yield Button("Reset Filters", id="reset")
-                yield Button("Columns (v)", id="open_columns_main")
+                yield Button("Columns", id="open_columns_main")
 
             # Inline Pagination
             yield from pagination_bar("main")
@@ -124,7 +123,11 @@ def composer():
 
             # Sidebars (Only visible on Main Table)
             with Sidebar(id="download_option_sidebar", classes="-hidden"):
-                yield Static("Values change right away", shrink=True, markup=True)
+                yield Static(
+                    "Changes apply immediately. Whole numbers only; empty or 0 = no limit.",
+                    shrink=True,
+                    markup=False,
+                )
                 yield SizeMinField("Download_Size_Min")
                 yield SizeMaxField("Download_Size_Max")
                 # no markup: "[skipped]" would be read as a style tag
@@ -179,24 +182,24 @@ def composer():
                 yield Rule(orientation="vertical", classes="header_divider")
 
                 with Vertical(classes="toggles_column"):
-                    yield Static("[bold ansi_blue]Sidebar Controls:[/bold ansi_blue]", markup=True)
-                    yield Static("Post Filters: [bold ansi_cyan]Ctrl+S[/bold ansi_cyan]", id="label_post_opt_sidebar", markup=True)
+                    yield Static("[bold ansi_blue]Sidebars:[/bold ansi_blue]", markup=True)
+                    yield Static("Filters: [bold ansi_cyan]Ctrl+S[/bold ansi_cyan]", id="label_post_opt_sidebar", markup=True)
                 yield Rule(orientation="vertical", classes="header_divider")
 
                 with Vertical(classes="instructions_column"):
                     yield Static(
-                        "[bold ansi_blue]Post_Cart_Add:[/bold ansi_blue] Page (a) | All Filtered ([bold ansi_cyan]Shift+A[/bold ansi_cyan])\n"
-                        "[bold ansi_green]Post_Cart_New:[/bold ansi_green] Page (e) | All New ([bold ansi_cyan]Shift+E[/bold ansi_cyan])\n"
-                        "[bold ansi_red]Clear Cart:[/bold ansi_red] Page (c) | All Filtered ([bold ansi_cyan]Shift+C[/bold ansi_cyan]) | Nuke (x)\n"
-                        "[bold ansi_blue]Inspect Media:[/bold ansi_blue] Filter MediaTable by Post (f)",
+                        "[bold ansi_blue]Add:[/bold ansi_blue] Page (a) | Filtered ([bold ansi_cyan]Shift+A[/bold ansi_cyan])\n"
+                        "[bold ansi_green]Add New:[/bold ansi_green] Page (e) | All ([bold ansi_cyan]Shift+E[/bold ansi_cyan])\n"
+                        "[bold ansi_red]Clear Cart:[/bold ansi_red] Page (c) | Filtered ([bold ansi_cyan]Shift+C[/bold ansi_cyan]) | All (x)\n"
+                        "[bold ansi_blue]Inspect:[/bold ansi_blue] Filter Media by Post (f)",
                         id="post_table_instructions",
                         markup=True,
                     )
             with Horizontal(id="post_action_row"):
-                yield Button(">> Send Downloads to OF-Scraper", id="send_downloads_post")
+                yield Button("Send Downloads", id="send_downloads_post")
                 yield Button("Open Download Folder", id="open_download_folder_post")
                 yield Button("Reset Filters", id="reset_post")
-                yield Button("Columns (v)", id="open_columns_post")
+                yield Button("Columns", id="open_columns_post")
 
             yield from pagination_bar("post")
 
@@ -233,7 +236,7 @@ def composer():
         with Vertical(id="cart_page"):
             with Horizontal(classes="header_top_row"):
                 with Vertical(classes="info_column"):
-                    yield Button(">> Send Downloads to OF-Scraper", id="send_downloads")
+                    yield Button("Send Downloads", id="send_downloads")
                     yield Static("", classes="global_cart_info", markup=True)
 
                 yield Checkbox("Download Text", id="cart_text_toggle")
@@ -241,12 +244,12 @@ def composer():
                 yield Rule(orientation="vertical", classes="header_divider")
                 with Vertical(classes="instructions_column"):
                     yield Static(
-                        "[bold ansi_yellow]Cart Management:[/bold ansi_yellow]\n"
-                        "• [bold]Click '\\[added]'[/bold] to instantly remove that item from the cart.\n"
-                        "• [bold]Click 'Download Cart'[/bold] (the column header) to clear this entire page.\n"
-                        "• Press [bold ansi_cyan](c)[/bold ansi_cyan] to remove all items currently visible on this page.\n"
-                        "• Press [bold ansi_cyan](x)[/bold ansi_cyan] or [bold ansi_cyan]Shift+C[/bold ansi_cyan] to NUKE the entire cart.\n"
-                        "• Show/Hide Columns [bold ansi_cyan](h)[/bold ansi_cyan].",
+                        "[bold ansi_yellow]Cart:[/bold ansi_yellow] "
+                        "Click [bold]'\\[added]'[/bold] to remove an item · "
+                        "Click [bold]'Download Cart'[/bold] header to clear page\n"
+                        "Clear page: [bold ansi_cyan]c[/bold ansi_cyan] | "
+                        "Clear all: [bold ansi_cyan]x[/bold ansi_cyan] / [bold ansi_cyan]Shift+C[/bold ansi_cyan] | "
+                        "Extra cols: [bold ansi_cyan]h[/bold ansi_cyan]",
                         markup=True,
                     )
 
@@ -269,7 +272,7 @@ def composer():
         with Vertical(id="columns_page"):
             with Horizontal(classes="header_top_row"):
                 yield Static(
-                    "[bold ansi_blue]Column Visibility:[/bold ansi_blue] Choose which columns appear in MediaTable/Cart and PostTable.\n"
+                    "[bold ansi_blue]Column Visibility:[/bold ansi_blue] Choose which columns appear in Media/Cart and Posts.\n"
                     "[dim]Number & Download Cart stay pinned. Apply & Return (v) updates this session only; Save as Default persists across runs.[/dim]",
                     markup=True,
                 )
@@ -281,11 +284,11 @@ def composer():
                 yield Button("Reset Defaults", id="reset_columns")
             with Horizontal(id="columns_grid"):
                 with Vertical(classes="columns_panel"):
-                    yield Static("[bold ansi_cyan]MediaTable & Cart Columns[/bold ansi_cyan]", classes="columns_panel_title", markup=True)
+                    yield Static("[bold ansi_cyan]Media & Cart Columns[/bold ansi_cyan]", classes="columns_panel_title", markup=True)
                     yield SelectionList(
                         *[
                             Selection(
-                                re.sub("_", " ", c).title(),
+                                column_label(c),
                                 value=c.lower(),
                                 id=f"col_opt_media_{c.lower()}",
                                 initial_state=(c.lower() not in EXTRA_COLUMNS),
@@ -296,11 +299,11 @@ def composer():
                         id="media_columns_list",
                     )
                 with Vertical(classes="columns_panel"):
-                    yield Static("[bold ansi_cyan]PostTable Columns[/bold ansi_cyan]", classes="columns_panel_title", markup=True)
+                    yield Static("[bold ansi_cyan]Post Columns[/bold ansi_cyan]", classes="columns_panel_title", markup=True)
                     yield SelectionList(
                         *[
                             Selection(
-                                re.sub("_", " ", c).title(),
+                                column_label(c),
                                 value=c.lower(),
                                 id=f"col_opt_post_{c.lower()}",
                                 initial_state=(c.lower() not in POST_EXTRA_COLUMNS),

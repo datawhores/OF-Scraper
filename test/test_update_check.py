@@ -35,9 +35,12 @@ def test_update_check(monkeypatch, caplog, pypi, current, newer):
         "get_bare_session",
         lambda **kwargs: contextlib.nullcontext(_Response(pypi)),
     )
-    with caplog.at_level(logging.WARNING, logger="shared"):
+    with caplog.at_level(logging.INFO, logger="shared"):
         logs.print_latest_version()
     assert ("new version of OF-Scraper available" in caplog.text) is newer
+    if not newer:
+        assert any(r.levelname == "INFO" and "OF-Scraper up to date" in r.getMessage() for r in caplog.records)
+        assert not any(r.levelname == "WARNING" and "up to date" in r.getMessage() for r in caplog.records)
 
 
 @pytest.mark.parametrize("dist_name", ["ofscraper-community", "ofscraper"])

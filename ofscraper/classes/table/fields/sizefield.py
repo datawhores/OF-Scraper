@@ -4,7 +4,7 @@ from textual.widgets import Button, Input, Label, Static
 import ofscraper.utils.settings as settings
 from ofscraper.utils.sizes import TB, UNITS, format_size, parse_whole_number, split_size
 
-HINT = "Whole numbers only. Empty or 0 = no limit."
+HINT = ""
 # a single file can't sensibly be larger than this
 MAX_SIZE = TB
 
@@ -79,7 +79,7 @@ class SizeField(Vertical):
             yield Label(self.LABEL)
             yield Input(
                 value=str(self.default_number) if self.default_number else "",
-                placeholder="0 = no limit",
+                placeholder="No limit",
                 id=f"{self.filter_name}_input",
                 restrict=r"[0-9]*",
                 max_length=13,
@@ -154,10 +154,10 @@ class SizeField(Vertical):
             setattr(settings.get_settings(), self.SETTING, size)
             self.applied = size
         self.show_range()
-        # the warning on the other box may have changed too
+        # keep the range warning on the box just edited, not duplicated on both
         other = self._other()
         if other is not None and other.applied == other.requested_size():
-            other.show_range()
+            other._show(HINT)
 
     def set_unit(self, unit):
         self.unit = unit

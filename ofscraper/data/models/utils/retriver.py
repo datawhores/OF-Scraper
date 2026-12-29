@@ -7,7 +7,6 @@ import ofscraper.data.api.subscriptions.lists as lists
 import ofscraper.data.api.subscriptions.subscriptions as subscriptions
 import ofscraper.prompts.prompts as prompts
 import ofscraper.sites as sites
-import ofscraper.utils.console as console
 import ofscraper.utils.me as me_util
 import ofscraper.utils.settings as settings
 import ofscraper.utils.username_match as username_match
@@ -81,9 +80,23 @@ async def get_via_list(count):
     expired_subscriptions = await subscriptions.get_subscriptions(
         count[1], account="expired"
     )
-    console.get_shared_console().print(
-        "[yellow]Warning: Numbering on OF site can be iffy\nExample Including deactived accounts in expired\nSee: https://cloakedkeys.gitbook.io/ofsc/reference-and-help/faq[/yellow]"
-    )
+    if count and len(count) >= 2:
+        mismatches = []
+        if (
+            subscriptions.is_subscription_list_enabled("active")
+            and len(active_subscriptions) != count[0]
+        ):
+            mismatches.append(f"{len(active_subscriptions)}/{count[0]} active")
+        if (
+            subscriptions.is_subscription_list_enabled("expired")
+            and len(expired_subscriptions) != count[1]
+        ):
+            mismatches.append(f"{len(expired_subscriptions)}/{count[1]} expired")
+        if mismatches:
+            logging.getLogger("shared").info(
+                "OF subscription counts may include deactivated accounts "
+                f"(listed vs reported: {', '.join(mismatches)})"
+            )
 
     other_subscriptions = await lists.get_otherlist()
     out.extend(active_subscriptions)
@@ -107,9 +120,6 @@ async def get_via_list(count):
 
 async def get_via_individual():
     out = await individual.get_subscription()
-    console.get_shared_console().print(
-        "[yellow]Warning: Numbering on OF site can be iffy\nExample Including deactived accounts in expired\nSee: https://cloakedkeys.gitbook.io/ofsc/reference-and-help/faq[/yellow]"
-    )
     models_objects = list(map(lambda x: models.Model(x), out))
 
     if len(models_objects) == 0:

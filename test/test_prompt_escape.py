@@ -119,8 +119,13 @@ def test_escape_is_in_instructions(terminal, monkeypatch):
 
     monkeypatch.setattr(convert.inquirer, "text", text)
     terminal.send_text("\r")
-    convert.input_prompt(message="A prompt")
-    assert "ESC: GO BACK" in instructions[0]
+    convert.input_prompt(message="Top level prompt")
+    assert "Esc: go back" not in instructions[0]
+
+    terminal.send_text("\r")
+    with convert.cancel_scope():
+        convert.input_prompt(message="Submenu prompt")
+    assert "Esc: go back" in instructions[1]
 
 
 @pytest.mark.parametrize("step", ["pick", "rename"])

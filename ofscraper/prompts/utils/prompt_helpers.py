@@ -14,47 +14,34 @@ import ofscraper.utils.context.stdout as stdout
 import ofscraper.utils.settings as settings
 from ofscraper.prompts.promptConvert import prompt
 
+_SEP = "=" * 60
+_RULE = "-" * 60
+_PRICE_DOCS_URL = "https://cloakedkeys.gitbook.io/ofsc/guides/using-the-scraper/batch-scraping-and-bot-actions/model-selection-sorting/price-filtering-sort"
+
 
 def model_details(prompt_):
     selected = prompt_.content_control.selection["value"]
     console.get_other_console().print(
         inspect.cleandoc(
             f"""
-        ========================================================================================================================================
-
-        Name: [bold deep_sky_blue2]{selected.name}[/bold deep_sky_blue2]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        ID: [bold deep_sky_blue2]{selected.id}[/bold deep_sky_blue2]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Renewed Date: [bold deep_sky_blue2]{selected.renewed_string}[/bold deep_sky_blue2]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Subscribed Date: [bold deep_sky_blue2]{selected.subscribed_string}[/bold deep_sky_blue2]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Expired Date: [bold deep_sky_blue2]{selected.expired_string}[/bold deep_sky_blue2]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Last Seen: [bold deep_sky_blue2] {selected.last_seen_formatted}[/bold deep_sky_blue2]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Original Sub Price: [bold deep_sky_blue2]{selected.sub_price}[/bold deep_sky_blue2]   [Current Subscription Price]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Original Regular Price: [bold deep_sky_blue2]{selected.regular_price}[/bold deep_sky_blue2]   [Regular Subscription Price Set By Model]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Original Claimable Promo Price: [bold deep_sky_blue2]{selected.lowest_promo_claim}[/bold deep_sky_blue2]   [Lowest Promotional Price Marked as Claimable]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Original Any Promo Price: [bold deep_sky_blue2]{selected.lowest_promo_all}[/bold deep_sky_blue2]   [Lowest of Any Promotional Price]
-        =======================================================================================================================================
-
-        [italic yellow]Final Prices Detail =>[ https://cloakedkeys.gitbook.io/ofsc/guides/using-the-scraper/batch-scraping-and-bot-actions/model-selection-sorting/price-filtering-sort][/italic yellow]
-        ---------------------------------------------------------------------------------------------------------------------------------------
-        Final Current Price: [bold deep_sky_blue2]{selected.final_current_price}[/bold deep_sky_blue2]   [Sub Price or Lowest Claimable Promo Price or Regular Price| See Final Price Details]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Final Promo Price: [bold deep_sky_blue2]{selected.final_promo_price}[/bold deep_sky_blue2]   [Lowest Any Promo Price or Regular Price | See Final Price Details]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Final Renewal Price: [bold deep_sky_blue2]{selected.final_renewal_price}[/bold deep_sky_blue2]   [Lowest Claimable Promo or Regular Price | See Final Price Details]
-        ----------------------------------------------------------------------------------------------------------------------------------------
-        Final Regular Price: [bold deep_sky_blue2]{selected.final_regular_price}[/bold deep_sky_blue2]   [Regular Price | See Final Price Details]
-        =======================================================================================================================================
-
-        PRESS ENTER TO RETURN
+        {_SEP}
+        Name: [bold deep_sky_blue2]{selected.name}[/bold deep_sky_blue2]  |  ID: [bold deep_sky_blue2]{selected.id}[/bold deep_sky_blue2]
+        Subscribed: [bold deep_sky_blue2]{selected.subscribed_string}[/bold deep_sky_blue2]  |  Renewed: [bold deep_sky_blue2]{selected.renewed_string}[/bold deep_sky_blue2]
+        Expired: [bold deep_sky_blue2]{selected.expired_string}[/bold deep_sky_blue2]  |  Last seen: [bold deep_sky_blue2]{selected.last_seen_formatted}[/bold deep_sky_blue2]
+        {_RULE}
+        Original prices:
+          Sub price:             [bold deep_sky_blue2]{selected.sub_price}[/bold deep_sky_blue2]  (current subscription)
+          Regular price:         [bold deep_sky_blue2]{selected.regular_price}[/bold deep_sky_blue2]  (set by model)
+          Claimable promo price: [bold deep_sky_blue2]{selected.lowest_promo_claim}[/bold deep_sky_blue2]  (lowest claimable promo)
+          Any promo price:       [bold deep_sky_blue2]{selected.lowest_promo_all}[/bold deep_sky_blue2]  (lowest any promo)
+        {_RULE}
+        Final prices ([italic yellow]{_PRICE_DOCS_URL}[/italic yellow]):
+          Current: [bold deep_sky_blue2]{selected.final_current_price}[/bold deep_sky_blue2]  (sub, lowest claimable promo, or regular)
+          Promo:   [bold deep_sky_blue2]{selected.final_promo_price}[/bold deep_sky_blue2]  (lowest any promo or regular)
+          Renewal: [bold deep_sky_blue2]{selected.final_renewal_price}[/bold deep_sky_blue2]  (lowest claimable promo or regular)
+          Regular: [bold deep_sky_blue2]{selected.final_regular_price}[/bold deep_sky_blue2]  (regular price)
+        {_SEP}
+        Press Enter to return
         """
         )
     )
@@ -62,31 +49,25 @@ def model_details(prompt_):
     return prompt_
 
 
+def _price_summary_lines(s):
+    return (
+        f"Final prices ([italic yellow]{_PRICE_DOCS_URL}[/italic yellow]):\n"
+        f"  current_price: [bold deep_sky_blue2]{s.current_price or 'paid and free'}[/bold deep_sky_blue2]  (sub, lowest claimable promo, or regular)\n"
+        f"  promo_price:   [bold deep_sky_blue2]{s.promo_price or 'paid and free'}[/bold deep_sky_blue2]  (lowest any promo or regular)\n"
+        f"  regular_price: [bold deep_sky_blue2]{s.regular_price or 'paid and free'}[/bold deep_sky_blue2]  (regular price)\n"
+        f"  renewal_price: [bold deep_sky_blue2]{s.renewal_price or 'paid and free'}[/bold deep_sky_blue2]  (lowest claimable promo or regular)"
+    )
+
+
 def price_info(prompt_):
     console.get_other_console().print(
-        inspect.cleandoc(
-            f"""
-========================================================================================================================================
-
-[italic yellow]Final Prices Detail =>[ https://cloakedkeys.gitbook.io/ofsc/guides/using-the-scraper/batch-scraping-and-bot-actions/model-selection-sorting/price-filtering-sort][/italic yellow]
-
----------------------------------------------------------------------------------------
-current_price => [bold deep_sky_blue2]{settings.get_settings().current_price if settings.get_settings().current_price else 'paid and free'}[/bold deep_sky_blue2]
-[Sub Price or Lowest Claimable Promo Price or Regular Price| See Final Price Details]
----------------------------------------------------------------------------------------
-promo_price => [bold deep_sky_blue2]{settings.get_settings().promo_price if settings.get_settings().promo_price else 'paid and free'}[/bold deep_sky_blue2]
-[Lowest Any Promo Price or Regular Price | See Final Price Details]
----------------------------------------------------------------------------------------
-regular_price => [bold deep_sky_blue2]{settings.get_settings().regular_price if settings.get_settings().regular_price else 'paid and free'}[/bold deep_sky_blue2]
-[Lowest Claimable Promo or Regular Price | See Final Price Details]
----------------------------------------------------------------------------------------
-renewal_price => [bold deep_sky_blue2]{settings.get_settings().renewal_price if settings.get_settings().renewal_price else 'paid and free'}[/bold deep_sky_blue2]
-[Regular Price | See Final Price Details]
-==========================================================================================================================================
-
-PRESS ENTER TO RETURN
-
-    """
+        "\n".join(
+            [
+                _SEP,
+                _price_summary_lines(settings.get_settings()),
+                _SEP,
+                "Press Enter to return",
+            ]
         )
     )
     prompt("")
@@ -94,18 +75,16 @@ PRESS ENTER TO RETURN
 
 
 def sort_info(prompt_):
+    s = settings.get_settings()
     console.get_other_console().print(
         inspect.cleandoc(
             f"""
-========================================================================================================================================
-
-sorting by =>  [bold deep_sky_blue2]{settings.get_settings().sort}[/bold deep_sky_blue2]
----------------------------------------------------------------------------------------
-sorting direction => [bold deep_sky_blue2]{'desc' if settings.get_settings().desc else 'asc'}[/bold deep_sky_blue2]
-========================================================================================================================================
-PRESS ENTER TO RETURN
-
-    """
+        {_SEP}
+        Sort by:   [bold deep_sky_blue2]{s.sort}[/bold deep_sky_blue2]
+        Direction: [bold deep_sky_blue2]{'desc' if s.desc else 'asc'}[/bold deep_sky_blue2]
+        {_SEP}
+        Press Enter to return
+        """
         )
     )
     prompt("")
@@ -172,7 +151,7 @@ def _select_helper(prompt, toggle=True):
             pynumparser.NumberSequence().parse(
                 promptConvert.multiline_input_prompt(
                     message="Enter Num Sequences: ",
-                    more_instruction="Example Input: '1-2,20-50 => [1,2,20...50] inclusive' ",
+                    more_instruction="Example: 1-2,20-50 (inclusive)",
                 )
             )
         )
@@ -219,59 +198,27 @@ Default Black Lists : {config_data.get_default_blacklist() or 'No Default List S
 
 
 def get_current_filters(prompt_):
+    s = settings.get_settings()
+    sub = "active" if s.sub_status else "expired" if s.sub_status is False else "expired and active"
+    renew = "renew on" if s.renewal else "renew off" if s.renewal is False else "renew on/off"
+    restricted = "restricted only" if s.restricted else "not restricted" if s.restricted is False else "restricted or not"
+    promo = "promo on" if s.promo else "promo off" if s.promo is False else "promo off/on"
+    all_promo = "all promo on" if s.all_promo else "all promo off" if s.all_promo is False else "all promo off/on"
     console.get_other_console().print(
-        inspect.cleandoc(
-            f"""
-========================================================================================================================================
-
-subscription => [bold deep_sky_blue2]{'active' if settings.get_settings().sub_status else 'expired' if settings.get_settings().sub_status is False else 'expired and active'}[/bold deep_sky_blue2]
----------------------------------------------------------------------------------------
-renew => [bold deep_sky_blue2]{'renew on' if settings.get_settings().renewal else 'renew off' if settings.get_settings().renewal is False else 'renew on/off'}[/bold deep_sky_blue2]
----------------------------------------------------------------------------------------
-restricted => [bold deep_sky_blue2]{'restricted only' if settings.get_settings().restricted else 'not restricted' if settings.get_settings().restricted is False else 'restricted or not'}[/bold deep_sky_blue2]
-==========================================================================================================================================
-
-user-list in use=> [bold deep_sky_blue2]{settings.get_settings().userlist or 'no userlist'}[/bold deep_sky_blue2]
----------------------------------------------------------------------------------------
-black-list in use=> [bold deep_sky_blue2]{settings.get_settings().blacklist or 'no blacklist'}[/bold deep_sky_blue2]
-==========================================================================================================================================
-
-promo status => [bold deep_sky_blue2]{'promo on' if settings.get_settings().promo else 'promo off' if settings.get_settings().promo is False else 'promo off/on'}[/bold deep_sky_blue2]
----------------------------------------------------------------------------------------
-all promo status => [bold deep_sky_blue2]{'all promo on' if settings.get_settings().all_promo else 'all promo off' if settings.get_settings().all_promo is False else 'all promo off/on'}[/bold deep_sky_blue2]
-==========================================================================================================================================
-
-last-seen => [bold deep_sky_blue2]{settings.get_settings().last_seen}[/bold deep_sky_blue2]
----------------------------------------------------------------------------------------
-last-seen-before => [bold deep_sky_blue2]{settings.get_settings().last_seen_before}[/bold deep_sky_blue2]
----------------------------------------------------------------------------------------
-last-seen-after => [bold deep_sky_blue2]{settings.get_settings().last_seen_after}[/bold deep_sky_blue2]
-==========================================================================================================================================
-
-[italic yellow]Final Prices Detail =>[ https://cloakedkeys.gitbook.io/ofsc/guides/using-the-scraper/batch-scraping-and-bot-actions/model-selection-sorting/price-filtering-sort][/italic yellow]
-
----------------------------------------------------------------------------------------
-current_price => [bold deep_sky_blue2]{settings.get_settings().current_price if settings.get_settings().current_price else 'paid and free'}[/bold deep_sky_blue2]
-[Sub Price or Lowest Claimable Promo Price or Regular Price| See Final Price Details]
----------------------------------------------------------------------------------------
-promo_price => [bold deep_sky_blue2]{settings.get_settings().promo_price if settings.get_settings().promo_price else 'paid and free'}[/bold deep_sky_blue2]
-[Lowest Any Promo Price or Regular Price | See Final Price Details]
----------------------------------------------------------------------------------------
-regular_price => [bold deep_sky_blue2]{settings.get_settings().regular_price if settings.get_settings().regular_price else 'paid and free'}[/bold deep_sky_blue2]
-[Lowest Claimable Promo or Regular Price | See Final Price Details]
----------------------------------------------------------------------------------------
-renewal_price => [bold deep_sky_blue2]{settings.get_settings().renewal_price if settings.get_settings().renewal_price else 'paid and free'}[/bold deep_sky_blue2]
-[Regular Price | See Final Price Details]
-=======================================================================================================================================
-
-sorting by =>  [bold deep_sky_blue2]{settings.get_settings().sort}[/bold deep_sky_blue2]
----------------------------------------------------------------------------------------
-sorting direction => [bold deep_sky_blue2]{'desc' if settings.get_settings().desc else 'asc'}[/bold deep_sky_blue2]
-=======================================================================================================================================
-
-PRESS ENTER TO RETURN
-
-    """
+        "\n".join(
+            [
+                _SEP,
+                f"Subscription: [bold deep_sky_blue2]{sub}[/bold deep_sky_blue2]  |  Renew: [bold deep_sky_blue2]{renew}[/bold deep_sky_blue2]  |  Restricted: [bold deep_sky_blue2]{restricted}[/bold deep_sky_blue2]",
+                f"User list:    [bold deep_sky_blue2]{s.userlist or 'none'}[/bold deep_sky_blue2]  |  Black list: [bold deep_sky_blue2]{s.blacklist or 'none'}[/bold deep_sky_blue2]",
+                f"Promo:        [bold deep_sky_blue2]{promo}[/bold deep_sky_blue2]  |  All promo: [bold deep_sky_blue2]{all_promo}[/bold deep_sky_blue2]",
+                f"Last seen:    [bold deep_sky_blue2]{s.last_seen}[/bold deep_sky_blue2]  |  Before: [bold deep_sky_blue2]{s.last_seen_before}[/bold deep_sky_blue2]  |  After: [bold deep_sky_blue2]{s.last_seen_after}[/bold deep_sky_blue2]",
+                _RULE,
+                _price_summary_lines(s),
+                _RULE,
+                f"Sort by: [bold deep_sky_blue2]{s.sort}[/bold deep_sky_blue2]  |  Direction: [bold deep_sky_blue2]{'desc' if s.desc else 'asc'}[/bold deep_sky_blue2]",
+                _SEP,
+                "Press Enter to return",
+            ]
         )
     )
     prompt("")

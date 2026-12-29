@@ -29,7 +29,7 @@ activity_desc = Progress(
 )
 activity_counter = Progress(
     TextColumn("[white]{task.description}[/white]"),
-    BarColumn(table_column=Column(ratio=3), bar_width=100),
+    BarColumn(table_column=Column(ratio=3), bar_width=None),
     MofNCompleteColumn(),
     refresh_per_second=2,
     transient=True,
@@ -38,7 +38,7 @@ activity_counter = Progress(
 # download progress
 download_job_progress = FileProgress(
     TextColumn("[white]{task.description}[/white]"),
-    BarColumn(),
+    BarColumn(bar_width=None),
     TaskProgressColumn(),
     TransferFileSpeedColumn(),
     DownloadColumn(),
@@ -49,7 +49,7 @@ download_job_progress = FileProgress(
 )
 download_overall_progress = OverallFileProgress(
     TextColumn("[white]{task.description}[/white]"),
-    BarColumn(),
+    BarColumn(bar_width=None),
     TaskProgressColumn(),
     OverallTransferSpeedColumn(),
     TimeElapsedColumn(),
@@ -61,7 +61,7 @@ download_overall_progress = OverallFileProgress(
 
 metadata_overall_progress = OverallFileProgress(
     TextColumn("[white]{task.description}[/white]"),
-    BarColumn(),
+    BarColumn(bar_width=None),
     TaskProgressColumn(),
     TimeElapsedColumn(),
     refresh_per_second=3,
@@ -85,7 +85,7 @@ userlist_job_progress = Progress("[white]{task.description}[/white]")
 like_overall_progress = Progress(
     SpinnerColumn(style=Style(color="blue")),
     TextColumn("[white]{task.description}[/white]"),
-    BarColumn(table_column=Column(ratio=2)),
+    BarColumn(table_column=Column(ratio=2), bar_width=None),
     MofNCompleteColumn(),
     refresh_per_second=5,
     transient=True,

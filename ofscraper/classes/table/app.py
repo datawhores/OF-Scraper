@@ -34,6 +34,7 @@ from ofscraper.classes.table.utils.lock import mutex
 from ofscraper.classes.table.utils.names import (
     PINNED_COLUMNS,
     POST_AUDIO_COLUMNS,
+    column_label,
     get_input_names,
 )
 from ofscraper.commands.scraper.actions.download import stop
@@ -69,8 +70,20 @@ class InputApp(App):
     MEDIA_COL_WIDTHS: ClassVar[dict[str, int]] = {
         "text": 50,
         "other_posts_with_media": 30,
+        "post_date": 21,
+        "post_id": 18,
+        "media_id": 18,
+        "download_cart": 15,
+        "username": 16,
+        "length": 16,
     }
-    POST_COL_WIDTHS: ClassVar[dict[str, int]] = {"text": 45}
+    POST_COL_WIDTHS: ClassVar[dict[str, int]] = {
+        "text": 45,
+        "post_date": 21,
+        "post_id": 18,
+        "download_cart": 18,
+        "username": 16,
+    }
 
     BINDINGS: ClassVar[list] = [
         # priority, so a focused Input (which binds ctrl+d) doesn't take them
@@ -84,7 +97,7 @@ class InputApp(App):
         ("E", "select_all_undownloaded", "Add All New"),
         ("c", "clear_current_page", "Clear Page"),
         ("C", "clear_all_filtered", "Clear All Filtered"),
-        ("x", "clear_entire_cart", "Nuke Cart"),
+        ("x", "clear_entire_cart", "Clear All Cart"),
         Binding("ctrl+x", "stop_downloads", "Stop Downloads", priority=True),
         ("o", "open_download_folder", "Open Folder"),
         ("h", "toggle_extra_columns", "Show/Hide Columns"),
@@ -150,8 +163,10 @@ class InputApp(App):
 
     # --- UI Events ---
     def on_data_table_header_selected(self, event):
-        clean_label = event.label.plain.replace(" ▼", "").replace(" ▲", "")
-        key = re.sub(r"\s+", "_", clean_label.strip()).lower()
+        key = getattr(getattr(event, "column_key", None), "value", None)
+        if not key:
+            clean_label = event.label.plain.replace(" ▼", "").replace(" ▲", "")
+            key = re.sub(r"\s+", "_", clean_label.strip()).lower()
         table_id = event.control.id
         if key == "download_cart":
             if table_id in {"media_table", "post_table"}:
@@ -493,14 +508,14 @@ class InputApp(App):
             dl_open = self.query_one("#download_option_sidebar").has_class("-show")
 
             self.query_one("#label_opt_sidebar").update(
-                f"Options Menu:  [bold ansi_cyan]Ctrl+S[/bold ansi_cyan] [bold]({'Open' if opt_open else 'Closed'})[/bold]"
+                f"Filters: [bold ansi_cyan]Ctrl+S[/bold ansi_cyan] [bold]({'Open' if opt_open else 'Closed'})[/bold]"
             )
             self.query_one("#label_dl_sidebar").update(
-                f"Download Menu: [bold ansi_cyan]Ctrl+D[/bold ansi_cyan] [bold]({'Open' if dl_open else 'Closed'})[/bold]"
+                f"Size Limits: [bold ansi_cyan]Ctrl+D[/bold ansi_cyan] [bold]({'Open' if dl_open else 'Closed'})[/bold]"
             )
             post_opt_open = self.query_one("#post_options_sidebar").has_class("-show")
             self.query_one("#label_post_opt_sidebar").update(
-                f"Post Filters: [bold ansi_cyan]Ctrl+S[/bold ansi_cyan] [bold]({'Open' if post_opt_open else 'Closed'})[/bold]"
+                f"Filters: [bold ansi_cyan]Ctrl+S[/bold ansi_cyan] [bold]({'Open' if post_opt_open else 'Closed'})[/bold]"
             )
         except NoMatches:
             pass
@@ -999,7 +1014,7 @@ class InputApp(App):
         table.zebra_stripes = True
         table.header_height = 2
         for ele in cols:
-            label = self._two_line_header(re.sub("_", " ", ele).title())
+            label = self._two_line_header(column_label(ele))
             header_width = max(len(line) for line in label.splitlines()) + 4
             width = fixed_widths.get(ele, max(min_width, header_width))
             if str(ele) == sortkey:
@@ -1012,7 +1027,7 @@ class InputApp(App):
             self.column_prefs.media,
             self.media_sort.key,
             self.media_sort.reverse,
-            min_width=18,
+            min_width=10,
             fixed_widths=self.MEDIA_COL_WIDTHS,
         )
 
@@ -1178,7 +1193,7 @@ class InputApp(App):
             self.column_prefs.post,
             self.post_sort.key,
             self.post_sort.reverse,
-            min_width=16,
+            min_width=10,
             fixed_widths=self.POST_COL_WIDTHS,
         )
 

@@ -577,7 +577,7 @@ def test_each_box_names_its_unit(table_env):
     async def steps(app, pilot, field):
         for row in (MIN, MAX):
             assert [app.query_one(f"#{b}", Input).placeholder for b in row] == [
-                "Hours (0-23)", "Min (0-59)", "Sec (0-59)",
+                "HH", "MM", "SS",
             ]
 
     _drive_lenunits(steps)
@@ -640,7 +640,7 @@ def test_saved_lengths_leave_zero_parts_empty(table_env):
         assert _values(app, *MIN) == ["", "1", "30"]
         assert _values(app, *MAX) == ["1", "", ""]
         # an empty part is the placeholder, still telling you which box it is
-        assert app.query_one("#max_minute", Input).placeholder == "Min (0-59)"
+        assert app.query_one("#max_minute", Input).placeholder == "MM"
 
     _drive_lenunits(steps)
 

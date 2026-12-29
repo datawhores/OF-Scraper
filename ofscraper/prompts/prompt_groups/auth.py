@@ -135,20 +135,25 @@ def prompt_for_browser_auth(include_main_menu: bool = True) -> str:
     # --- Function Logic ---
     name = "browser"
     windows = [f"{browser_login.CHOICE}{found}" for found in browser_login.installed()]
-    choices = [Separator("Open a browser window and log in there (easiest)"), *windows] if windows else []
+    cookie_browser_choice = Choice(
+        name="Read cookies from a browser (default profile)",
+        value="__cookie_browser__",
+    )
+    choices = [Separator("── Open a browser window (easiest) ──"), *windows] if windows else []
     others = ["Paste From M-rcus' OnlyFans-Cookie-Helper", "Enter Each Field Manually"]
     choices.extend([
-        Separator("-----------\nCopy the login over, or edit the saved one"),
+        Separator("── Extension / Manual ──"),
         *others,
-        Separator("-----------\nRead the login from a browser you use (its default profile only)"),
-        *supported_browsers,
+        Separator("── Read cookies from browser ──"),
+        cookie_browser_choice,
     ])
 
-    choices.append(Separator("-----------"))
+    choices.append(Separator("──"))
     if include_main_menu:
         choices.append(main_menu_choice)
     choices.append(quit_choice)
-    answer = promptClasses.batchConverter(
+    while True:
+        answer = promptClasses.batchConverter(
             *[
                 {
                     "type": "list",
@@ -160,10 +165,33 @@ def prompt_for_browser_auth(include_main_menu: bool = True) -> str:
             ]
         )
 
-    if not answer:
-        return "quit"
+        selected = answer.get(name) if answer else None
+        if not selected:
+            return "quit"
 
-    return answer[name]
+        if selected == "__cookie_browser__":
+            sub = None
+            with promptClasses.cancel_scope():
+                sub = promptClasses.batchConverter(
+                    *[
+                        {
+                            "type": "list",
+                            "message": "Which browser's default profile should cookies be read from?",
+                            "name": name,
+                            "choices": [
+                                *supported_browsers,
+                                Separator("──"),
+                                Choice(name="Back", value="__back__"),
+                            ],
+                        }
+                    ]
+                )
+            chosen = sub.get(name) if sub else None
+            if not chosen or chosen == "__back__":
+                continue
+            return chosen
+
+        return selected
 
 
 def user_agent_prompt(current):
@@ -212,9 +240,7 @@ def auth_full_paste():
                 "validate": prompt_validators.jsonValidator(),
                 "filter": prompt_validators.jsonloader,
                 "multiline": True,
-                "instruction": """
-Cookie Helper Repo:https://github.com/M-rcus/OnlyFans-Cookie-Helper
-""",
+                "instruction": "Cookie Helper repo: https://github.com/M-rcus/OnlyFans-Cookie-Helper",
             }
         ]
     )
@@ -238,7 +264,7 @@ def reset_auth_prompt(include_main_menu=False) -> bool:
             {
                 "type": "list",
                 "name": name,
-                "message": "How do you want to fix this issue",
+                "message": "How do you want to fix this issue?",
                 "choices": choices,
             }
         ]
@@ -254,7 +280,7 @@ def check_auth_prompt(auth) -> bool:
             {
                 "type": "list",
                 "name": name,
-                "message": "Is the auth information correct",
+                "message": "Is the auth information correct?",
                 "call": partial(print_auth_warning, auth),
                 "choices": [
                     Choice(True, "Yes"),

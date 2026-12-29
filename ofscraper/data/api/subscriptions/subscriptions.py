@@ -64,19 +64,30 @@ async def get_all_expired_subscriptions(subscribe_count):
         return await process_task([scrape_subscriptions_disabled(c, strict=True)], "expired")
 
 
-async def _subscription_helper(c, list_keys, scrape_fn, account, *, strict=False):
+def _list_keys_for_account(account: str) -> tuple[str, ...]:
+    if account == "expired":
+        return ("OFSCRAPER_EXPIRED_LIST", "OFSCRAPER_EXPIRED_LIST_ALT")
+    return ("OFSCRAPER_ACTIVE_LIST", "OFSCRAPER_ACTIVE_LIST_ALT")
+
+
+def is_subscription_list_enabled(account: str = "active") -> bool:
     reserved = [
         of_env.getattr("OFSCRAPER_RESERVED_LIST"),
         of_env.getattr("OFSCRAPER_RESERVED_LIST_ALT"),
     ]
-    scoped = [of_env.getattr(key) for key in list_keys]
-    black_list = common.get_black_list_helper()
+    scoped = [of_env.getattr(key) for key in _list_keys_for_account(account)]
+    try:
+        black_list = common.get_black_list_helper() or ()
+        user_list = common.get_user_list_helper() or ()
+    except AttributeError:
+        return False
     if any(x in black_list for x in reserved) or any(x in black_list for x in scoped):
-        return []
-    user_list = common.get_user_list_helper()
-    if all(x not in user_list for x in reserved) and all(
-        x not in user_list for x in scoped
-    ):
+        return False
+    return any(x in user_list for x in reserved) or any(x in user_list for x in scoped)
+
+
+async def _subscription_helper(c, list_keys, scrape_fn, account, *, strict=False):
+    if not is_subscription_list_enabled(account):
         return []
     return await process_task([scrape_fn(c, strict=True)], account, strict=strict)
 

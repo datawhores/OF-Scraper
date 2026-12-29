@@ -79,12 +79,20 @@ class DownloadManager:
         self.ctx = ctx if ctx is not None else common_globals.current()
         self.total = None
 
+    @staticmethod
+    def _format_job_path(pathstr: str) -> str:
+        max_len = of_env.getattr("PATH_STR_MAX")
+        if max_len and max_len > 0 and len(pathstr) > max_len:
+            keep = max(max_len - 3, 1)
+            return f"...{pathstr[-keep:]}"
+        return pathstr
+
     async def _add_download_job_task(
         self, ele, total=None, placeholderObj=None, tempholderObj=None
     ):
-        pathstr = str(placeholderObj.trunicated_filepath)
+        display = self._format_job_path(str(placeholderObj.trunicated_filepath))
         task1 = progress_updater.download.add_job_task(
-            f"{(pathstr[:of_env.getattr('PATH_STR_MAX')] + '....') if len(pathstr) > of_env.getattr('PATH_STR_MAX') else pathstr}\n",
+            display,
             total=total,
             file=tempholderObj.tempfilepath,
         )

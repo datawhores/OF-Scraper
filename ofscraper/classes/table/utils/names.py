@@ -1,3 +1,5 @@
+import re
+
 col_names = (
     "Number",
     "Download_Cart",
@@ -86,3 +88,37 @@ def get_post_col_names(show_extra=True):
     for ele in post_col_names:
         if show_extra or ele.lower() not in POST_EXTRA_COLUMNS:
             yield ele.lower()
+
+
+COLUMN_LABELS = {
+    "download_cart": "Download Cart",
+    "username": "Username",
+    "download_type": "Download Type",
+    "other_posts_with_media": "Other Posts",
+    "mediatype": "Media Type",
+    "post_date": "Post Date",
+    "post_media_count": "Post Media",
+    "responsetype": "Response",
+    "post_id": "Post ID",
+    "media_id": "Media ID",
+    "video_length": "Video Len",
+    "new_video_length": "New Vid Len",
+    "audio_length": "Audio Len",
+    "new_audio_length": "New Aud Len",
+    "cost_per_vid_sec": "$/Vid Sec",
+    "new_cost_per_vid_sec": "New $/Vid Sec",
+    "cost_per_photo": "$/Photo",
+    "new_cost_per_photo": "New $/Photo",
+    "cost_per_audio": "$/Audio",
+    "new_cost_per_audio": "New $/Audio",
+    "cost_per_audio_sec": "$/Aud Sec",
+    "new_cost_per_audio_sec": "New $/Aud Sec",
+    "cost_per_media": "$/Media",
+    "new_cost_per_media": "New $/Media",
+    "shared_bundles": "Shared",
+}
+
+
+def column_label(key: str) -> str:
+    """Human-readable label for a table column key."""
+    return COLUMN_LABELS.get(key.lower(), re.sub("_", " ", key).title())

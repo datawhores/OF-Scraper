@@ -275,7 +275,6 @@ def _subscription_list(monkeypatch, usernames, black_list=()):
     monkeypatch.setattr(retriver.subscriptions, "get_subscriptions", subs)
     monkeypatch.setattr(retriver.lists, "get_otherlist", none)
     monkeypatch.setattr(retriver.lists, "get_blacklist", blacklist)
-    monkeypatch.setattr(retriver.console, "get_shared_console", MagicMock)
     monkeypatch.setattr(
         retriver.settings,
         "get_settings",

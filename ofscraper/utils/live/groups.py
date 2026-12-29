@@ -44,8 +44,10 @@ like_progress_group = Group(
 # activity
 api_progress_group = Group(
     activity_desc_counter_group,
-    Blue_Panel(api_overall_progress, title="API Progress"),
-    Blue_Panel(api_job_progress, title="API Messages"),
+    Blue_Panel(
+        Group(api_overall_progress, api_job_progress, fit=True),
+        title="API Progress",
+    ),
 )
 
 
@@ -61,15 +63,15 @@ download_progress_group = None
 def get_download_group():
     global download_progress_group
     if not download_progress_group:
-        download_progress_group = (
-            Group(
-                activity_desc_counter_group,
-                download_overall_panel,
-                single_panel,
-                fit=True,
-            )
+        dl_content = (
+            Group(download_overall_progress, download_job_progress, fit=True)
             if settings.get_settings().download_bars
-            else Group(activity_desc_counter_group, download_overall_panel, fit=True)
+            else download_overall_progress
+        )
+        download_progress_group = Group(
+            activity_desc_counter_group,
+            Blue_Panel(dl_content, style="bold deep_sky_blue2"),
+            fit=True,
         )
     return download_progress_group
 

@@ -234,14 +234,13 @@ class LiveStore:
         misses = int(info["misses"])
         poll = int(info.get("poll", 0))
         next_poll = int(info["next_poll"])
-        period = int(info.get("period", 10))
         backed_off = bool(info.get("backed_off", misses >= 3))
         if backed_off:
             status = "backoff"
-            reason = f"Lookup backoff ({misses} misses; retry every {period} polls, next #{next_poll})"
+            reason = f"Backoff ({misses} misses; retry #{next_poll})"
         else:
             status = "missing"
-            reason = f"Lookup miss ({misses}/3; backoff at 3 misses, next poll #{poll + 1})"
+            reason = f"Miss {misses}/3 (next #{poll + 1})"
         return StreamRowState(
             key=info["key"],
             site=_site_display(info["site"]),
@@ -391,7 +390,7 @@ class LiveStore:
                     entry.title = str(s["title"])
                 if entry.user_stopped:
                     entry.status = "stopped"
-                    entry.reason = "Stopped by user (click [Resume] or press r)"
+                    entry.reason = "Stopped by user"
                 elif entry.status in {"offline", "ended", "failed"}:
                     entry.status = "online"
                     entry.reason = "Live now"
@@ -532,7 +531,7 @@ class LiveStore:
         self,
         entry: StreamRowState,
         *,
-        stopped_reason: str = "Stopped by user (click [Resume] or press r)",
+        stopped_reason: str = "Stopped by user",
     ) -> bool:
         if entry.status not in STOPPABLE_STATUSES:
             return False
@@ -563,7 +562,7 @@ class LiveStore:
         for entry in active_entries:
             self.mark_stopped(
                 entry,
-                stopped_reason="Stopped all by user (press a to start all)",
+                stopped_reason="Stopped all by user",
             )
         return active_entries
 

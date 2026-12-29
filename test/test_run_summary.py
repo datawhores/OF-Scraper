@@ -103,6 +103,35 @@ def test_a_run_without_failed_downloads_doesnt(caplog):
     with caplog.at_level(logging.WARNING, logger="shared"):
         stats.print_global_summary()
     assert "ofscraper doctor" not in caplog.text
+    assert "AUDIOS:" not in caplog.text
+    assert "IMAGES:" not in caplog.text
+    assert "SKIPPED:" not in caplog.text
+    assert "FAILED:" not in caplog.text
+
+
+def test_summary_by_activity_collapses_unchanged_creators_and_zero_subcounters(caplog):
+    stats = StatsManager()
+    stats.update_stats("alice", DOWNLOAD, [media("Videos", 1000)])
+    stats.update_stats("bob", DOWNLOAD, [])
+    stats.update_stats("carol", DOWNLOAD, [])
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        stats.print_summary_by_activity()
+    text = caplog.text
+    assert "alice" in text
+    assert "1 videos" in text
+    assert "0 audios" not in text
+    assert "0 photos" not in text
+    assert "bob" not in text and "carol" not in text
+    assert "2 unchanged creators" in text
+
+
+def test_empty_stats_global_summary_logs_single_info_line(caplog):
+    stats = StatsManager()
+    stats.update_stats("carol", DOWNLOAD, [])
+    with caplog.at_level(logging.INFO, logger="shared"):
+        stats.print_global_summary()
+    assert "no new items" in caplog.text
+    assert "GLOBAL RUN TOTALS" not in caplog.text
 
 
 # --- the run record ---------------------------------------------------------
@@ -306,3 +335,33 @@ def test_error_in_the_record_is_redacted_and_bounded(run):
     assert "abc123secret" not in record["error"] and "xyz" not in record["error"]
     assert len(record["error"]) <= run_record.ERROR_LIMIT
     assert record["error"].startswith("request failed: sess={sess}")
+
+
+def test_global_summary_includes_like_stats_and_collapses_saved_text(monkeypatch):
+    import ofscraper.managers.stats as stats_mod
+
+    warnings = []
+    infos = []
+    monkeypatch.setattr(
+        stats_mod,
+        "log",
+        SimpleNamespace(warning=warnings.append, info=infos.append, debug=lambda *a, **k: None),
+    )
+
+    sm = stats_mod.StatsManager()
+    like_posts = [SimpleNamespace(favorited=True, like_success=True) for _ in range(5)] + [
+        SimpleNamespace(favorited=True, like_success=False)
+    ]
+    sm.update_stats("alice", stats_mod.EActivity.ScrapeActivity.LIKE, like_posts)
+    sm.print_global_summary()
+    assert warnings and "LIKES / UNLIKES" in warnings[-1] and "LIKED:         5" in warnings[-1]
+    assert not any("no new items" in m for m in infos)
+
+    warnings.clear()
+    infos.clear()
+    sm2 = stats_mod.StatsManager()
+    text_posts = [SimpleNamespace(text_status="exists") for _ in range(3)]
+    sm2.update_stats("bob", stats_mod.EActivity.ScrapeActivity.TEXT, text_posts)
+    sm2.print_summary_by_activity()
+    assert not warnings
+    assert infos and "1 unchanged creator" in infos[-1]

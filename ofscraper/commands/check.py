@@ -133,7 +133,7 @@ def _process_queued_rows():
             for key, _row in data["rows"]:
                 app.app.update_cell_state(key, "[added]", "bold light_goldenrod2")
             continue
-        log.info(f"Processing download batch for user: {username}")
+        log.info(f"Downloading {len(data['rows'])} item(s) for {username}")
         # A completed row can be sent again while its batch is retrying other rows.
         sends = {key: row.get("_send_id") for key, row in data["rows"]}
         try:
@@ -169,7 +169,7 @@ def _process_queued_rows():
         final_action()
         manager.Manager.current_model_manager.clear_scrape_queues()
         manager.Manager.stats_manager.clear_scraper_activity_stats()
-        log.info("Download processing complete. Waiting for new items...")
+        log.debug("Download processing complete. Waiting for new items...")
     except Exception as e:
         log.warning(
             f"An error occurred during the final cleanup phase. The cart state or stats may not have reset properly. {e}"
@@ -222,12 +222,11 @@ def process_user_batch(
         ("videos", "audios", "photos", "forced", "failed", "bytes"), 0
     )
     if process_user_batch.counter == 0:
-        log.info("Performing first-run CDM check...")
         if not network.check_cdm():
             # e.g. key mode cdrm, which is deprecated: the reason is shown above
-            log.info("CDM check failed; DRM videos may not download. This check will not be repeated.")
+            log.warning("CDM check failed; DRM videos may not download.")
         else:
-            log.info("CDM check passed. This check will not be repeated.")
+            log.debug("CDM check passed.")
     process_user_batch.counter += 1
 
     operations.table_init_create(model_id=model_id, username=username)
@@ -235,8 +234,7 @@ def process_user_batch(
         model_obj = manager.Manager.current_model_manager.get_model(username)
         status_text = "Active" if model_obj.active else "Expired"
         expire_date = model_obj.expired_string or "Unknown Date"
-        log.warning(f"[{username}] Subscription: {status_text}")
-        log.warning(f"[{username}] Expiration Date: {expire_date}")
+        log.info(f"[{username}] Subscription: {status_text} (expires: {expire_date})")
     except Exception as e:
         log.debug(f"Could not print subscription status for {username}: {e}")
 
@@ -264,7 +262,7 @@ def process_user_batch(
         rows_by_media = defaultdict(list)
         for i in indices:
             rows_by_media[id(target_media[i])].append(i)
-            log.info(f"Attempting to download: {target_media[i].filename} for {username}")
+            log.debug(f"Attempting to download: {target_media[i].filename} for {username}")
 
         def on_result(media, result):
             for i in rows_by_media[id(media)]:
@@ -286,10 +284,10 @@ def process_user_batch(
                 if result == "stopped":
                     app.app.update_cell_state(key, "[stopped]", "bold cyan")
                 elif result == "skipped":
-                    log.info(f"Download skipped: {media.filename}")
+                    log.debug(f"Download skipped: {media.filename}")
                     app.app.update_cell_state(key, "[skipped]", "bold bright_yellow")
                 else:
-                    log.info(f"Download finished: {media.filename}")
+                    log.debug(f"Download finished: {media.filename}")
                     _record_row_file(row, model_id, username, media)
                     app.app.update_cell_state(key, "[downloaded]", "bold green")
                 reported.add(i)
@@ -857,7 +855,6 @@ def reset_data():
 def start_helper():
     global ROWS
     reset_data()
-    network.check_cdm()
     thread_starters(ROWS)
 
 
@@ -1148,6 +1145,7 @@ def reset_table_data():
     ROWS = []
     POST_ROWS = []
     check_user_dict.clear()
+    process_user_batch.counter = 0
 
 
 def texthelper(text):
@@ -1232,10 +1230,12 @@ async def row_gather(username, model_id):
     # "index" is the row's key in the table, so it must be unique across all
     # the creators in one table; "number" counts within this creator
     first_index = len(ROWS or []) + 1
+    undated_count = 0
     for count, ele in enumerate(sorted_media):
         # the date column shows the post's date
         if not ele.postdate:
-            log.warning(
+            undated_count += 1
+            log.debug(
                 f"Check table: media {ele.id} in post {ele.post_id} has no date"
             )
         is_unlocked = unlocked_helper(ele)
@@ -1271,7 +1271,7 @@ async def row_gather(username, model_id):
                 "media": post_media_len,
                 "length": ele.numeric_duration,
                 "responsetype": ele.responsetype.capitalize(),
-                "price": "Free" if ele._post.price == 0 else f"{ele._post.price:.2f}",
+                "price": "Free" if ele._post.price == 0 else f"${ele._post.price:.2f}",
                 "post_id": ele.post_id,
                 "media_id": ele.id,
                 "text": ele.post.db_sanitized_text,
@@ -1283,6 +1283,11 @@ async def row_gather(username, model_id):
                 "type_keys": media_type_keys(ele),
                 "creator_keys": creator_keys(ele),
             }
+        )
+
+    if undated_count:
+        log.warning(
+            f"Check table: {undated_count} media item(s) for {username} have no post date"
         )
 
     ROWS = ROWS or []

@@ -35,12 +35,9 @@ class SelectField(Widget):
     def choices(self):
         # A saved True or False shows only that value. Anything else shows both.
         value = getattr(settings.get_settings(), self.filter_name, None)
-        name = self.filter_name.capitalize()
         return [
-            self.choice(f"{name} True", "True", "true", value is True or value is None),
-            self.choice(
-                f"{name} False", "False", "false", value is False or value is None
-            ),
+            self.choice("True", "True", "true", value is True or value is None),
+            self.choice("False", "False", "false", value is False or value is None),
         ]
 
     def choice(self, label, value, suffix, selected):

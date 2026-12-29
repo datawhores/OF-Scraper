@@ -70,18 +70,26 @@ def _site_and_profile():
     return getattr(s, "site", None), profile
 
 
+_recovery = threading.local()
+
+
 def _send(kind, message, profile=None):
+    is_recovery = getattr(_recovery, "active", False)
     s = settings.get_settings()
     site, active = _site_and_profile()
     profile = profile or active
     # the alert reaches Discord once, as the message below, not also as this line
-    log.warning(f"Alert: {message}", extra={"skip_discord": True})
+    if is_recovery:
+        log.info(f"Alert: {message}", extra={"skip_discord": True})
+    else:
+        log.warning(f"Alert: {message}", extra={"skip_discord": True})
     if (getattr(s, "discord_level", None) or "OFF") != "OFF":
         try:
             from ofscraper.main.close.final.run_record import SITE_LABELS, send_discord
 
             label = SITE_LABELS.get(site, site or "OF-Scraper")
-            send_discord(f"⚠️ {label}, {profile or 'profile'}: {message}")
+            icon = "✅" if is_recovery else "⚠️"
+            send_discord(f"{icon} {label}, {profile or 'profile'}: {message}")
         except Exception as e:
             log.debug(f"alert not sent to Discord: {e}")
     import ofscraper.scripts.runner as runner
@@ -98,11 +106,16 @@ def _send(kind, message, profile=None):
         )
 
 
-def _announce(kind, message, profile):
-    if profile is None:
-        _send(kind, message)
-    else:
-        _send(kind, message, profile=profile)
+def _announce(kind, message, profile, recovery=False):
+    prev = getattr(_recovery, "active", False)
+    _recovery.active = recovery
+    try:
+        if profile is None:
+            _send(kind, message)
+        else:
+            _send(kind, message, profile=profile)
+    finally:
+        _recovery.active = prev
 
 
 def failing(kind, message, profile=None):
@@ -132,7 +145,7 @@ def recovered(kind, message, profile=None):
         kinds.discard(kind)
         snapshot = _snapshot_locked()
     _save_state(snapshot)
-    _announce(kind, message, profile)
+    _announce(kind, message, profile, recovery=True)
     return True
 
 

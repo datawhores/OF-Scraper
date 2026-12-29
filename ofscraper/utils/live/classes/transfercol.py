@@ -18,7 +18,7 @@ class OverallTransferSpeedColumn(TransferSpeedColumn):
         """Show data transfer speed."""
         speed = self._get_curr_speed_helper(task)
         if not speed:
-            return Text("?", style="progress.data.speed")
+            return Text("—", style="progress.data.speed")
         data_speed = decimal(int(speed))
         return Text(f"{data_speed}/s", style="progress.data.speed")
 
@@ -37,6 +37,6 @@ class TransferFileSpeedColumn(TransferSpeedColumn):
         """Show data transfer speed."""
         speed = task.speed_via_file
         if not speed:
-            return Text("?", style="progress.data.speed")
+            return Text("—", style="progress.data.speed")
         data_speed = decimal(int(speed))
         return Text(f"{data_speed}/s", style="progress.data.speed")

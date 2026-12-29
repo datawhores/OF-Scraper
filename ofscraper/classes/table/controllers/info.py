@@ -1,10 +1,10 @@
 """Text of the check table's info bars, as Rich markup."""
 
-import re
+from ofscraper.classes.table.utils.names import column_label
 
 
 def _sort_label(key, reverse) -> tuple[str, str]:
-    return re.sub("_", " ", key or "number").title(), "Desc" if reverse else "Asc"
+    return column_label(key or "number"), "Desc" if reverse else "Asc"
 
 
 def media_info(table_data, filtered, page, per_page, sortkey, reverse) -> tuple[str, str]:
@@ -26,15 +26,17 @@ def media_info(table_data, filtered, page, per_page, sortkey, reverse) -> tuple[
     def count(mediatype):
         return sum(1 for r in filtered if str(r.get("mediatype")).lower() == mediatype)
 
-    db_line_1 = f"[bold ansi_blue]Database:[/bold ansi_blue]  \\[Total: {total_items}] \\[Unlocked: {unlocked_items}]"
-    db_line_2 = f"[bold ansi_blue]DL Status:[/bold ansi_blue] \\[DL'd: {db_dl}] \\[Missing: {db_miss}] \\[Unique Missing: {unique_to_download}]"
+    db_line_1 = f"[bold ansi_blue]Database:[/bold ansi_blue] {total_items} total | {unlocked_items} unlocked"
+    db_line_2 = f"[bold ansi_blue]Status:[/bold ansi_blue] {db_dl} dl'd | {db_miss} missing ({unique_to_download} unique)"
 
-    view_str = f"[bold ansi_blue]View:[/bold ansi_blue]   \\[Page: {page}] \\[Per Page: {per_page}] \\[Sort: {sort_name} ({sort_dir})]"
-    filt_str = f"[bold ansi_blue]Filter:[/bold ansi_blue] \\[Total: {filtered_items}] \\[Unique: {unique_items}]"
-    type_str = f"[bold ansi_blue]Media:[/bold ansi_blue]  \\[Vids: {count('videos')}] \\[Pics: {count('images')}] \\[Aud: {count('audios')}]"
+    view_str = f"[bold ansi_blue]Sort:[/bold ansi_blue] {sort_name} ({sort_dir})"
+    filt_str = f"[bold ansi_blue]Showing:[/bold ansi_blue] {filtered_items} / {total_items} ({unique_items} unique)"
+    type_str = f"[bold ansi_blue]Media:[/bold ansi_blue] {count('videos')} vids | {count('images')} pics | {count('audios')} aud"
     view = f"{view_str}\n{filt_str}\n{type_str}"
-    if filtered_items == 0:
-        view += "\n[bold ansi_red]All Items Filtered Out[/bold ansi_red]"
+    if total_items == 0:
+        view += "\n[bold ansi_red]No items loaded[/bold ansi_red]"
+    elif filtered_items == 0:
+        view += "\n[bold ansi_red]All items filtered out[/bold ansi_red]"
     return f"{db_line_1}\n{db_line_2}", view
 
 
@@ -47,16 +49,18 @@ def post_info(post_data, filtered, page, per_page, sortkey, reverse) -> tuple[st
     filtered_posts = len(filtered)
     new_media_total = sum(int(r.get("new_media", 0)) for r in filtered)
     posts = (
-        f"[bold ansi_blue]Posts:[/bold ansi_blue]    \\[Total: {total_posts}] \\[Unlocked: {unlocked_posts}] \\[Locked: {locked_posts}]\n"
-        f"[bold ansi_blue]Net New:[/bold ansi_blue]  \\[New Media Across Filtered Posts: {new_media_total}]"
+        f"[bold ansi_blue]Posts:[/bold ansi_blue] {total_posts} total | {unlocked_posts} unlocked | {locked_posts} locked\n"
+        f"[bold ansi_blue]Net New:[/bold ansi_blue] {new_media_total} media"
     )
-    view_str = f"[bold ansi_blue]View:[/bold ansi_blue]   \\[Page: {page}] \\[Per Page: {per_page}] \\[Sort: {sort_name} ({sort_dir})]"
-    filt_str = f"[bold ansi_blue]Filter:[/bold ansi_blue] \\[Showing: {filtered_posts} / {total_posts}]"
+    view_str = f"[bold ansi_blue]Sort:[/bold ansi_blue] {sort_name} ({sort_dir})"
+    filt_str = f"[bold ansi_blue]Showing:[/bold ansi_blue] {filtered_posts} / {total_posts}"
     view = f"{view_str}\n{filt_str}"
-    if filtered_posts == 0:
-        view += "\n[bold ansi_red]All Posts Filtered Out[/bold ansi_red]"
+    if total_posts == 0:
+        view += "\n[bold ansi_red]No posts loaded[/bold ansi_red]"
+    elif filtered_posts == 0:
+        view += "\n[bold ansi_red]All posts filtered out[/bold ansi_red]"
     return posts, view
 
 
 def cart_info(queued: int, downloading: int) -> str:
-    return f"[bold ansi_blue]Cart:[/bold ansi_blue]      \\[Queued: {queued}] \\[Active: {downloading}]"
+    return f"[bold ansi_blue]Cart:[/bold ansi_blue] {queued} queued | {downloading} active"

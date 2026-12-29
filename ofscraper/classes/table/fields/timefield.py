@@ -37,21 +37,21 @@ class TimeField(Container):
         name = name.lower()
         super().__init__(id=name)
         self.filter_name = name
-        self.label_text = label or "Media Length (Hours 0-23, Min 0-59, Sec 0-59)"
+        self.label_text = label or "Media Length (HH / MM / SS)"
         self.timeconversions = [60 * 60, 60, 1]
 
     def compose(self):
         yield Label(self.label_text)
         with Horizontal(id="minContainer"):
             yield Label("Min length", classes="length_label")
-            yield IntegerInput(placeholder="Hours (0-23)", classes="min_length", id="min_hour")
-            yield IntegerInput(placeholder="Min (0-59)", classes="min_length", id="min_minute")
-            yield IntegerInput(placeholder="Sec (0-59)", classes="min_length", id="min_second")
+            yield IntegerInput(placeholder="HH", classes="min_length", id="min_hour")
+            yield IntegerInput(placeholder="MM", classes="min_length", id="min_minute")
+            yield IntegerInput(placeholder="SS", classes="min_length", id="min_second")
         with Horizontal(id="maxContainer"):
             yield Label("Max length", classes="length_label")
-            yield IntegerInput(placeholder="Hours (0-23)", classes="max_length", id="max_hour")
-            yield IntegerInput(placeholder="Min (0-59)", classes="max_length", id="max_minute")
-            yield IntegerInput(placeholder="Sec (0-59)", classes="max_length", id="max_second")
+            yield IntegerInput(placeholder="HH", classes="max_length", id="max_hour")
+            yield IntegerInput(placeholder="MM", classes="max_length", id="max_minute")
+            yield IntegerInput(placeholder="SS", classes="max_length", id="max_second")
 
     def on_mount(self):
         min_val = getattr(settings.get_settings(), f"{self.filter_name}_min", None)

@@ -473,15 +473,18 @@ def test_media_info_counts_and_flags_an_empty_filter():
         {"unlocked": True, "downloaded": False, "media_id": 2, "mediatype": "videos"},
         {"unlocked": True, "downloaded": False, "media_id": 2, "mediatype": "videos"},
     ]
-    db, view = info.media_info(rows, rows, 1, 50, "post_date", True)
-    assert "[DL'd: 1]" in db and "[Missing: 2]" in db and "[Unique Missing: 1]" in db
-    assert "[Sort: Post Date (Desc)]" in view and "[Vids: 2]" in view
+    db, view = info.media_info(rows, rows, 1, 50, "mediatype", True)
+    assert "1 dl'd" in db and "2 missing" in db and "1 unique" in db
+    assert "Media Type (Desc)" in view and "2 vids" in view
     _, empty = info.media_info(rows, [], 1, 50, None, False)
-    assert "[Sort: Number (Asc)]" in empty and "All Items Filtered Out" in empty
+    assert "Number (Asc)" in empty and "All items filtered out" in empty
+    _, unloaded = info.media_info([], [], 1, 50, None, False)
+    assert "No items loaded" in unloaded
 
 
 def test_cart_info_line():
-    assert "[Queued: 2]" in info.cart_info(2, 1) and "[Active: 1]" in info.cart_info(2, 1)
+    text = info.cart_info(2, 1)
+    assert "2 queued" in text and "1 active" in text
 
 
 @pytest.mark.parametrize("failure", ["false", "error"])
@@ -505,3 +508,28 @@ def test_toggle_reports_a_save_that_worked(store):
     prefs = columns.ColumnPrefs()
     prefs.load()
     assert prefs.toggle_extra() is True
+
+
+def test_header_selected_uses_column_key_for_renamed_labels():
+    from rich.text import Text
+    import ofscraper.classes.table.app as table_app
+
+    app = table_app.InputApp()
+    sorted_keys = []
+    app.update_table_sort = lambda key: sorted_keys.append(("media", key))
+    app.update_search_info = lambda: None
+    app.update_post_table_sort = lambda key: sorted_keys.append(("post", key))
+
+    media_ev = SimpleNamespace(
+        column_key=SimpleNamespace(value="mediatype"),
+        label=Text("Media Type"),
+        control=SimpleNamespace(id="media_table"),
+    )
+    post_ev = SimpleNamespace(
+        column_key=SimpleNamespace(value="cost_per_vid_sec"),
+        label=Text("$/Vid Sec ▼"),
+        control=SimpleNamespace(id="post_table"),
+    )
+    app.on_data_table_header_selected(media_ev)
+    app.on_data_table_header_selected(post_ev)
+    assert sorted_keys == [("media", "mediatype"), ("post", "cost_per_vid_sec")]

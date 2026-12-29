@@ -137,8 +137,7 @@ def datevalidator():
 
     return validatorCallableHelper(
         callable,
-        """
-        Date is invalid -> Supported Formats: YYYY-MM-DD, YYYY-M-DD, YYYY-M-D, YYYY/MM/DD, YYYY/M/DD, YYYY/M/D, YYYY.MM.DD, YYYY.M.DD, YYYY.M.D, YYYYMMDD, YYYY-DDDD, YYYYDDDD, YYYY-MM, YYYY/MM, YYYY.MM, YYYY, W.""",
+        "Invalid date (e.g. YYYY-MM-DD, YYYY/MM/DD, YYYY-MM, or YYYY)",
     )
 
 
@@ -163,10 +162,7 @@ def like_area_validator_posts():
 
     return validatorCallableHelper(
         callable,
-        inspect.cleandoc("""
-You must select at least one of the following Timeline,Pinned, Archived
-When like/unlike is action is on
-""").strip(),
+        "Select at least one of Timeline, Pinned, Archived, Labels, or Streams when like/unlike is enabled.",
         move_cursor_to_end=True,
     )
 

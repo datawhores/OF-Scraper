@@ -167,7 +167,7 @@ def _config_options(monkeypatch):
 
     monkeypatch.setattr(config, "prompt", lambda *a, **k: None)
     config.funct(None)
-    return "[General Options]"
+    return "[General]"
 
 
 @pytest.mark.parametrize(
@@ -180,10 +180,10 @@ def _config_options(monkeypatch):
         _profile_list,
         _free_trial_note,
         _promo_note,
-        _info_panel("model_details", "Original Sub Price"),
-        _info_panel("price_info", "current_price =>"),
-        _info_panel("sort_info", "sorting by =>"),
-        _info_panel("get_current_filters", "subscription =>"),
+        _info_panel("model_details", "Sub price:"),
+        _info_panel("price_info", "current_price:"),
+        _info_panel("sort_info", "Sort by:"),
+        _info_panel("get_current_filters", "Subscription:"),
         _zero_models,
         _size_refused,
         _config_options,

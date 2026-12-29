@@ -54,12 +54,13 @@ class Client:
 class Log:
     def __init__(self):
         self.warnings = []
+        self.debugs = []
 
     def warning(self, msg, *a, **k):
         self.warnings.append(str(msg))
 
-    def debug(self, *a, **k):
-        pass
+    def debug(self, msg, *a, **k):
+        self.debugs.append(str(msg))
 
     info = traceback_ = debug
 
@@ -329,7 +330,8 @@ def test_check_table_with_undated_media(monkeypatch):
     # newest first, undated last as the oldest
     assert [row["post_id"] for row in rows] == [1, 3, 2]
     assert rows[2]["post_date"] == "Probably Deleted"
-    assert any("media 20 in post 2 has no date" in w for w in log.warnings)
+    assert any("1 media item(s) for u have no post date" in w for w in log.warnings)
+    assert any("media 20 in post 2 has no date" in d for d in log.debugs)
 
 
 def test_check_table_warns_for_undated_post_with_dated_media(monkeypatch):
@@ -341,7 +343,8 @@ def test_check_table_warns_for_undated_post_with_dated_media(monkeypatch):
     )
     rows, log = check_rows(monkeypatch, [media])
     assert rows[0]["post_date"] == "Probably Deleted"
-    assert any("media 70 in post 7 has no date" in w for w in log.warnings)
+    assert any("1 media item(s) for u have no post date" in w for w in log.warnings)
+    assert any("media 70 in post 7 has no date" in d for d in log.debugs)
 
 
 def test_check_table_dated_order_unchanged(monkeypatch):

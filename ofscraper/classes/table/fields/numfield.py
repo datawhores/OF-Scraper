@@ -1,3 +1,5 @@
+import re
+
 from textual.containers import Vertical
 from textual.widgets import Label
 
@@ -18,8 +20,7 @@ class NumField(Vertical):
         name = name.lower()
         super().__init__(id=name)
         self.filter_name = name
-        clean_title = name.replace("post_post_", "post_").replace("post_", "").replace("_", " ").title()
-        self.label_text = label or f"{clean_title} (exact)"
+        self.label_text = label or f"{self._human_title(name)} (exact)"
         setting_val = getattr(settings.get_settings(), self.filter_name, None)
         if setting_val:
             if isinstance(setting_val, list):
@@ -28,14 +29,19 @@ class NumField(Vertical):
         else:
             self._set_default(default)
 
+    @staticmethod
+    def _human_title(name: str) -> str:
+        clean = name.replace("post_post_", "post_").replace("_", " ").title()
+        return re.sub(r"\bId\b", "ID", clean)
+
     def _set_default(self, default):
         self.default = str(default if str(default).isnumeric() else "")
 
     def compose(self):
         yield Label(self.label_text)
-        clean_placeholder = self.filter_name.replace("post_post_", "post_").replace("post_", "").replace("_", " ").title()
+        placeholder = "e.g. 5" if "count" in self.filter_name else "e.g. 12345"
         yield self.Field(
-            placeholder=f"{clean_placeholder} (e.g. 12345)",
+            placeholder=placeholder,
             id=f"{self.filter_name}_input",
             value=self.default,
         )
@@ -74,7 +80,7 @@ class PostiveNumField(NumField):
     def compose(self):
         yield Label(self.label_text)
         yield self.Field(
-            placeholder="Min New Media (e.g. 1)",
+            placeholder="e.g. 1",
             id=f"{self.filter_name}_input",
             value=self.default,
         )

@@ -1529,13 +1529,13 @@ def test_watch_shows_the_highlighted_stream_with_the_chat_if_its_on(tui_env, mon
     asyncio.run(run())
 
 
-def test_the_help_line_names_what_can_be_clicked(tui_env):
+def test_the_help_line_names_row_shortcuts(tui_env):
     async def run():
         app = LiveStreamApp(watch=True, runner=_idle_runner)
         async with app.run_test():
             line = str(app.query_one("#keybind_footer", Static).render())
             app._live_thread.stop(timeout=5)
-        assert "[Stop/Resume] / [Watch] / [Remove] / [Folder]" in line
+        assert line == "[s] Stop  [r] Resume  [v] Watch  [d] Remove  [o] Folder  [+/-] Slots"
 
     asyncio.run(run())
 

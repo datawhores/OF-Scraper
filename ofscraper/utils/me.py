@@ -20,4 +20,7 @@ def get_id():
 
 
 def print_user(name, username):
-    console.get_shared_console().print(f"Welcome, {escape_text(name)} | {escape_text(username)}")
+    if name == username:
+        console.get_shared_console().print(f"Welcome, {escape_text(name)}")
+    else:
+        console.get_shared_console().print(f"Welcome, {escape_text(name)} | {escape_text(username)}")
