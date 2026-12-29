@@ -842,6 +842,21 @@ def get_creator_options(config=None):
     return _name_options(config, "creator_options")
 
 
+@wrapper.config_reader
+def get_presets(config=None):
+    """{name: {option: value}} for `ofscraper run NAME`; an entry that isn't
+    an object is left out. The options are checked when a preset is run."""
+    if not config:
+        return {}
+    raw = config.get("presets")
+    if not isinstance(raw, dict):
+        return {}
+    presets = {str(name): dict(entry) for name, entry in raw.items() if isinstance(entry, dict)}
+    if _reads is not None:
+        _reads.update(f"presets.{name}" for name in presets)
+    return presets
+
+
 def _name_options(config, key):
     """{entry: {field: value}} with only the fields an entry takes; an entry
     that isn't an object is left out. What it reads is recorded, as

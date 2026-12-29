@@ -39,7 +39,11 @@ def get_config_home():
 
 
 def get_config_path():
-    configPath = settings.get_args().config
+    return config_path_for(settings.get_args().config)
+
+
+def config_path_for(configPath):
+    """The config.json a run given --config configPath (or none) reads"""
     defaultPath = (
         pathlib.Path.home()
         / of_env.getattr("configPath")

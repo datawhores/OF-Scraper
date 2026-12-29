@@ -57,6 +57,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | [`rename_to_format`](#rename_to_format-separate-entry-point) (argparse) | Rename a creator's downloaded files to the current file_format and dir_format, offline. |
 | [`stash_sync`](#stash_sync-separate-entry-point) (argparse) | Sync downloaded media metadata from OF-Scraper databases into Stash. |
 | [`verify`](#verify-separate-entry-point) (argparse) | Check downloaded files against the database, offline. |
+| [`run`](#main-program-no-command) (main program options) | Run the main program with a preset's options from `config.json` (`presets`) |
 
 ## Commands
 
@@ -74,6 +75,8 @@ Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Th
 - Otherwise it opens the interactive menu: Action, Livestreams (the `live_tui` dashboard), Auth (edit `auth.json`), Config (edit `config.json`), Profile, Merge databases and Quit.
 
 The run reads `auth.json` and `config.json` from the profile. It writes media under `save_location` and rows to each creator's `user_data.db`.
+
+`ofscraper run NAME [OPTIONS]` runs the main program with the options of a preset in `config.json` (`presets`), then `OPTIONS`, which replace the preset's value for each option they give. `ofscraper run --list [--config PATH]` prints the presets. `--config` may also come before `run` (`ofscraper --config PATH run NAME`). An unknown preset or key stops before the start, naming it (`ofscraper/commands/run.py`).
 
 ### `manual`
 

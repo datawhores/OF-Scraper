@@ -1,13 +1,16 @@
 """Tests for running offline tools as ``ofscraper <tool>``."""
 
+import json
 import os
 import pathlib
 import subprocess
 import sys
 
+import click
 import pytest
 
 import ofscraper.__main__ as entrypoint
+import ofscraper.commands.run as run_cmd
 import ofscraper.commands.tools as tools
 import ofscraper.utils.args.parse.commands.main as main_cmd
 
@@ -47,7 +50,10 @@ def test_tool_name_routes_to_module_main_with_remaining_args(monkeypatch, tool_n
     assert sys.argv == saved_argv
 
 
-@pytest.mark.parametrize("argv", [[], ["--help"], ["db", "--help"], ["--profile", "x", "stash_sync"]])
+@pytest.mark.parametrize(
+    "argv",
+    [[], ["--help"], ["db", "--help"], ["--profile", "x", "stash_sync"], ["--config", "x"], ["--config", "x", "-u", "run"]],
+)
 def test_non_tool_first_arg_reaches_load_main(monkeypatch, argv):
     called = []
     monkeypatch.setattr(entrypoint.load, "main", lambda: called.append(True))
@@ -87,3 +93,232 @@ def test_main_help_lists_offline_tools():
     assert "Offline tools" in main_cmd.program.epilog
     for name in tools.TOOLS:
         assert name in main_cmd.program.epilog
+
+
+# --- ofscraper run <preset> -------------------------------------------------
+
+DAILY = {
+    "actions": ["download"],
+    "posts": ["timeline", "messages"],
+    "mediatype": ["videos", "images"],
+    "block_ads": True,
+    "nfo": True,
+    "mass_msg": True,
+}
+
+
+def write_presets(tmp_path, presets):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"presets": presets}), encoding="utf-8")
+    return path
+
+
+def run_preset(monkeypatch, argv, before=()):
+    """ofscraper run ARGV; the normal start is replaced by a parse of the
+    command line it is given, as the start makes it"""
+    seen = {}
+
+    def fake_load():
+        seen["argv"] = list(sys.argv[1:])
+        params, _name = main_cmd.program(
+            standalone_mode=False, prog_name="OF-Scraper", args=sys.argv[1:]
+        )
+        seen["params"] = params
+
+    monkeypatch.setattr(entrypoint.load, "main", fake_load)
+    saved_argv = list(sys.argv)
+    code = entrypoint.main([*before, "run", *argv])
+    assert sys.argv == saved_argv
+    return code, seen
+
+
+def test_run_preset_gives_the_run_its_options(monkeypatch, tmp_path):
+    config = write_presets(tmp_path, {"daily": DAILY})
+
+    code, seen = run_preset(monkeypatch, ["daily", "--config", str(config), "-u", "a_creator"])
+
+    assert code is None
+    params = seen["params"]
+    assert params["actions"] == ["download"]
+    assert sorted(params["posts"]) == ["Messages", "Timeline"]
+    assert sorted(params["mediatypes"]) == ["Images", "Videos"]
+    assert params["block_ads"] is True
+    assert params["nfo"] is True
+    assert params["mass_msg"] is True
+    assert params["usernames"] == ["a_creator"]
+    assert params["config"] == str(config)
+
+
+def test_run_options_after_the_preset_win(monkeypatch, tmp_path):
+    config = write_presets(tmp_path, {"daily": DAILY})
+
+    _code, seen = run_preset(
+        monkeypatch,
+        ["daily", "--config", str(config), "-o", "archived", "--mass-skip", "--dry-run"],
+    )
+
+    params = seen["params"]
+    assert params["posts"] == ["Archived"]
+    assert params["mass_msg"] is False
+    assert params["dry_run"] is True
+    assert sorted(params["mediatypes"]) == ["Images", "Videos"]
+
+
+def test_run_unknown_preset_names_the_ones_there_are(monkeypatch, tmp_path, capsys):
+    config = write_presets(tmp_path, {"daily": DAILY, "weekly": {"nfo": True}})
+
+    code, seen = run_preset(monkeypatch, ["dialy", "--config", str(config)])
+
+    assert code == 2
+    assert seen == {}
+    err = capsys.readouterr().err
+    assert "dialy" in err and "daily" in err and "weekly" in err
+
+
+def test_run_unknown_key_in_a_preset_is_named(monkeypatch, tmp_path, capsys):
+    config = write_presets(tmp_path, {"daily": {"posts": ["timeline"], "post_areas": ["x"]}})
+
+    code, seen = run_preset(monkeypatch, ["daily", "--config", str(config)])
+
+    assert code == 2
+    assert seen == {}
+    err = capsys.readouterr().err
+    assert "post_areas" in err and "daily" in err
+
+
+def test_run_list_prints_the_presets(monkeypatch, tmp_path, capsys):
+    config = write_presets(tmp_path, {"daily": DAILY, "weekly": {"nfo": True}})
+
+    code, seen = run_preset(monkeypatch, ["--list", "--config", str(config)])
+
+    assert code == 0
+    assert seen == {}
+    out = capsys.readouterr().out
+    assert "daily" in out and "weekly" in out and "--block-ads" in out
+
+
+def test_run_config_in_a_preset_is_refused_and_profile_is_not(monkeypatch, tmp_path, capsys):
+    other = tmp_path / "other.json"
+    config = write_presets(
+        tmp_path, {"elsewhere": {"config": str(other)}, "second": {"profile": "second_profile"}}
+    )
+
+    code, seen = run_preset(monkeypatch, ["elsewhere", "--config", str(config)])
+
+    assert code == 2
+    assert seen == {}
+    err = capsys.readouterr().err
+    assert '"config" can\'t be set in a preset' in err and "--config on the command line" in err
+
+    code, seen = run_preset(monkeypatch, ["second", "--config", str(config)])
+    assert code is None
+    assert seen["params"]["profile"] == "second_profile"
+
+
+@pytest.mark.parametrize("presets", [{}, None], ids=["empty", "missing"])
+def test_run_empty_presets_act_as_missing_ones(monkeypatch, tmp_path, capsys, presets):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({} if presets is None else {"presets": presets}), encoding="utf-8")
+    monkeypatch.setenv("OFSC_PRESETS", '{"daily": {"nfo": true}}')
+
+    assert run_preset(monkeypatch, ["--list", "--config", str(path)]) == (0, {})
+    assert capsys.readouterr().out.startswith("No presets.")
+
+    assert run_preset(monkeypatch, ["daily", "--config", str(path)]) == (2, {})
+    assert 'no preset named "daily" in config.json (presets: none)' in capsys.readouterr().err
+
+
+class RangeOption(click.Option):
+    """a range option such as --size, which fills a pair of options"""
+
+    def __init__(self, *args, fills=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fills = fills
+
+
+def range_program():
+    return click.Command(
+        "OF-Scraper",
+        params=[
+            click.Option(["--size-min", "size_min"]),
+            click.Option(["--size-max", "size_max"]),
+            RangeOption(["--size", "size"], fills=("size_min", "size_max")),
+            click.Option(["--nfo", "nfo"], is_flag=True),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("preset", "extra", "expected"),
+    [
+        ({"size_min": "10MB", "nfo": True}, ["--size", "50MB..1GB"], ["--nfo", "--size", "50MB..1GB"]),
+        ({"size": "50MB..1GB", "nfo": True}, ["--size-min", "10MB"], ["--nfo", "--size-min", "10MB"]),
+        ({"size_max": "1GB"}, ["--size-min", "10MB"], ["--size-min", "10MB"]),
+    ],
+    ids=["preset pair, range given", "preset range, pair given", "one of the pair given"],
+)
+def test_run_a_range_and_the_pair_it_fills_replace_each_other(monkeypatch, preset, extra, expected):
+    monkeypatch.setattr(run_cmd, "_program", range_program)
+
+    assert run_cmd.resolve("daily", {"daily": preset}, extra) == expected
+
+
+@pytest.mark.parametrize(
+    ("preset", "extra", "expected"),
+    [
+        ({"size_min": "10MB"}, ["--size", "50MB..1GB"], (50_000_000, 1_000_000_000)),
+        ({"size": "1MB..2MB"}, ["--size-min", "5MB"], (5_000_000, None)),
+    ],
+    ids=["preset pair, range given", "preset range, pair given"],
+)
+def test_run_a_range_replaces_the_preset_on_the_real_program(preset, extra, expected):
+    # the real --size range and the preset's size_min don't clash: the
+    # options after the preset's name win
+    from ofscraper.utils.args.parse.commands.main import program
+
+    argv = run_cmd.resolve("daily", {"daily": {"actions": ["download"], **preset}}, extra)
+    ctx = program.make_context("OF-Scraper", argv)
+    assert (ctx.params["size_min"], ctx.params["size_max"]) == expected
+    assert ctx.params["actions"] == ["download"]
+
+
+def test_run_preset_keys_may_use_dashes(monkeypatch, tmp_path):
+    config = write_presets(tmp_path, {"daily": {"block-ads": True, "mass-msg": False}})
+
+    code, seen = run_preset(monkeypatch, ["daily", "--config", str(config)])
+
+    assert code is None
+    assert seen["params"]["block_ads"] is True
+    assert seen["params"]["mass_msg"] is False
+
+
+def test_run_warns_about_a_flag_a_preset_cant_turn_off(monkeypatch, tmp_path, capsys):
+    config = write_presets(tmp_path, {"daily": {"nfo": False, "mass_msg": False}})
+
+    code, seen = run_preset(monkeypatch, ["daily", "--config", str(config)])
+
+    assert code is None
+    assert seen["params"]["nfo"] is False
+    err = capsys.readouterr().err
+    assert '"nfo": false can\'t turn this flag off' in err
+    assert "mass_msg" not in err  # --mass-skip turns it off
+
+    assert run_preset(monkeypatch, ["--list", "--config", str(config)])[0] == 0
+    assert 'warning: preset "daily": "nfo": false can\'t turn this flag off' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [["--config", "{path}"], ["--config={path}"], ["-cg", "{path}"]],
+    ids=["--config X", "--config=X", "-cg X"],
+)
+def test_run_reads_a_config_given_before_run(monkeypatch, tmp_path, lead):
+    config = write_presets(tmp_path, {"daily": DAILY})
+    lead = [word.replace("{path}", str(config)) for word in lead]
+
+    code, seen = run_preset(monkeypatch, ["daily", "-u", "a_creator"], before=lead)
+
+    assert code is None
+    assert seen["params"]["config"] == str(config)
+    assert seen["params"]["nfo"] is True
+    assert seen["params"]["usernames"] == ["a_creator"]

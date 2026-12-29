@@ -42,6 +42,7 @@ GETTER_PATHS = {
     "get_live_mark_read": ["live_options.mark_read"],
     "get_type_options": ["type_options"],
     "get_creator_options": ["creator_options"],
+    "get_presets": ["presets"],
     "get_filesize_max": [
         "file_size_max",
         "download_options.file_size_max",
@@ -347,6 +348,8 @@ EXPECTED_GETTERS = {
     "get_live_mark_read": (31, "7321797d05a90daf"),
     "get_type_options": (25, "fd67cb0746bdf8e6"),
     "get_creator_options": (25, "88e7a07b3eb1df81"),
+    # ofscraper run NAME
+    "get_presets": (25, "af690640a7dc27b8"),
     "get_filesize_max": (712, "b813936078f849ae"),
     "get_filesize_min": (403, "fba4568c65171252"),
     "get_min_length": (403, "b6017c91205f6c89"),
@@ -586,18 +589,18 @@ def _schema_results(path):
 # every file gains script_options.alert_script (null) and empty live_options
 # and type_options sections (#850), file_options.forbidden_characters:
 # remove, creator_options, empty live_options.download_new and mark_read lists,
-# download_options.photo_preview_fallback (true) and
-# download_options.nfo (false)
+# download_options.photo_preview_fallback (true),
+# download_options.nfo (false) and an empty presets section
 EXPECTED_SCHEMA = {
-    "false": "17f1f0f2dd1d3bee",
-    "empty": "17f1f0f2dd1d3bee",
-    "empty:written": "17f1f0f2dd1d3bee",
-    "flat_legacy": "1dc2b69600904e58",
-    "flat_legacy:written": "1dc2b69600904e58",
-    "nested_legacy": "b64a1f0381e3c498",
-    "nested_legacy:written": "b64a1f0381e3c498",
-    "explicit_falsy": "5e61debdffef634c",
-    "explicit_falsy:written": "5e61debdffef634c",
+    "false": "2235bcf22c793d35",
+    "empty": "2235bcf22c793d35",
+    "empty:written": "2235bcf22c793d35",
+    "flat_legacy": "badaaa28f5a5916a",
+    "flat_legacy:written": "badaaa28f5a5916a",
+    "nested_legacy": "ae493ea799b568e6",
+    "nested_legacy:written": "ae493ea799b568e6",
+    "explicit_falsy": "648880ed089c61b7",
+    "explicit_falsy:written": "648880ed089c61b7",
 }
 
 

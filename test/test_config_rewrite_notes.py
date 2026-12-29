@@ -314,3 +314,37 @@ def test_a_type_options_value_that_isnt_text_is_named(config_path, logged):
         'config.json: "type_options.videos.dir_format" should be text but holds a number, so it was removed'
     ]
     assert saved["type_options"] == {"videos": {"file_format": "{media_id}.{ext}"}}
+
+
+def test_presets_survive_the_rewrite_without_environment_values(config_path, logged, monkeypatch):
+    monkeypatch.setenv("OFSC_NFO", "true")
+    monkeypatch.setenv("OFSC_BLOCK_ADS", "true")
+    presets = {
+        "daily": {"actions": ["download"], "posts": ["timeline", "messages"], "dry_run": False},
+        "quick": {"mediatype": "videos"},
+    }
+    config = defaults()
+    config["presets"] = presets
+    config["filesize_mx"] = "1GB"  # a key nothing reads, so the file is rewritten
+
+    saved = start_with(config_path, config)
+
+    assert "filesize_mx" not in saved
+    assert saved["presets"] == presets
+    assert not [line for line in notes(logged) if "presets" in line]
+    assert defaults()["presets"] == {}
+
+
+@pytest.mark.parametrize("presets", [{}, None], ids=["empty", "missing"])
+def test_empty_or_missing_presets_are_written_empty(config_path, logged, monkeypatch, presets):
+    monkeypatch.setenv("OFSC_PRESETS", '{"daily": {"nfo": true}}')
+    monkeypatch.setenv("OFSC_NFO", "true")
+    config = defaults()
+    if presets is None:
+        del config["presets"]  # an older file
+    config["filesize_mx"] = "1GB"  # a key nothing reads, so the file is rewritten
+
+    saved = start_with(config_path, config)
+
+    assert saved["presets"] == {}
+    assert not [line for line in notes(logged) if "presets" in line]
