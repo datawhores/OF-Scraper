@@ -67,6 +67,7 @@ test = [
   "random-unicode-emoji~=3.0",
   "random-emoji~=1.0.15",
   "pytest-mock~=3.17.0",
+  "hypothesis>=6.179,<7",
   # exact pin: a new ruff release can add findings to the same rules
   "ruff==0.17.8",
 ]
@@ -116,8 +117,8 @@ addopts = "-ra -q --dist=worksteal"
 filterwarnings = ["error"]
 pythonpath = [".", "test"]
 testpaths = ["test"]
-# test/legacy targets the pre-3.12 module layout and no longer imports
-norecursedirs = ["legacy"]
+# extend pytest's default ignores (notably '.*' for .venv/.git/.hypothesis)
+norecursedirs = [".*", "*.egg", "build", "dist", "node_modules", "venv", "legacy"]
 markers = [
   "slow: subprocess, ffmpeg, real-timeout, or bulk-DB integration tests (skip locally with -m 'not slow')",
 ]
