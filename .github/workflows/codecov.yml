@@ -33,7 +33,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Set up uv and Python 3.11
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.11"
       # ruff is pinned in the test extra, so uv.lock decides its version.
@@ -70,7 +70,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - name: Set up uv and Python ${{ matrix.python-version }}
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
       # --frozen installs exactly what uv.lock pins, so a new upstream release
@@ -131,7 +131,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - name: Set up uv and Python ${{ matrix.python-version }}
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
