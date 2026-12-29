@@ -111,6 +111,65 @@ def test_check_command_keeps_its_constraints(command, name, args):
             _parse(command, [*args, "--text", "--text-only"])
 
 
+def _parse_cli(monkeypatch, argv):
+    """Parse ``ofscraper <argv>`` the way a run does: (args, command)."""
+    import ofscraper.utils.args.globals as global_args
+    import ofscraper.utils.args.main as args_main
+
+    monkeypatch.setattr(global_args, "args", global_args.args)
+    monkeypatch.setattr(sys, "argv", ["ofscraper", *argv])
+    args = dict(args_main.parse_args())
+    # set from the clock as each command is parsed
+    before = args.pop("before")
+    return args, before
+
+
+CHECK_AREAS = [
+    ("posts", "post_check", ["--url", "a_creator", "--check-area", "Timeline", "--force"]),
+    ("messages", "msg_check", ["--url", "a_creator", "--text", "-mt", "videos"]),
+    ("paid", "paid_check", ["-u", "a_creator", "--force", "--posted-after", "2024-01-01"]),
+    ("stories", "story_check", ["-u", "a_creator", "--force"]),
+]
+
+
+@pytest.mark.parametrize("area, old_name, args", CHECK_AREAS)
+def test_check_area_parses_like_its_old_command(monkeypatch, area, old_name, args):
+    new, new_before = _parse_cli(monkeypatch, ["check", area, *args])
+    old, old_before = _parse_cli(monkeypatch, [old_name, *args])
+    # the run picks the check by this name, so both run the same check
+    assert new["command"] == old_name
+    assert new == old
+    assert abs(new_before - old_before).total_seconds() < 60
+
+
+@pytest.mark.parametrize("area, old_name, args", CHECK_AREAS)
+def test_check_area_keeps_the_old_commands_rules(monkeypatch, area, old_name, args):
+    # neither a creator nor a file: refused the same way
+    for argv in (["check", area], [old_name]):
+        with pytest.raises(SystemExit) as exc:
+            _parse_cli(monkeypatch, argv)
+        assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("area, old_name, args", CHECK_AREAS)
+def test_check_area_help_does_not_name_the_old_commands(monkeypatch, capsys, area, old_name, args):
+    for argv in (["check", area, "--help"], [old_name, "--help"]):
+        with pytest.raises(SystemExit):
+            _parse_cli(monkeypatch, argv)
+        out = capsys.readouterr().out
+        usage, body = out.split("\n", 1)
+        assert usage.startswith(f"Usage: OF-Scraper {' '.join(argv[:-1])} ")
+        # the text reads right under either name
+        for name in ("post_check", "msg_check", "story_check", "paid_check"):
+            assert name not in body
+
+
+def test_check_unknown_area_is_a_usage_error(monkeypatch):
+    with pytest.raises(SystemExit) as exc:
+        _parse_cli(monkeypatch, ["check", "timeline", "-u", "a_creator"])
+    assert exc.value.code == 2
+
+
 def test_paid_check_reads_usernames_from_a_file(tmp_path):
     f = tmp_path / "users.txt"
     f.write_text("creator_one\ncreator_two\n", encoding="utf-8")

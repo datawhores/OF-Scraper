@@ -3,6 +3,7 @@ import sys
 import click
 
 import ofscraper.utils.args.mutators.write as write_args
+import ofscraper.utils.args.parse.commands.check as check
 import ofscraper.utils.args.parse.commands.db as db
 import ofscraper.utils.args.parse.commands.live_tui as live_tui
 import ofscraper.utils.args.parse.commands.main as main
@@ -14,6 +15,7 @@ import ofscraper.utils.args.parse.commands.post as post
 import ofscraper.utils.args.parse.commands.story as story
 
 main.program.add_command(manual.manual, "manual")
+main.program.add_command(check.check, "check")
 main.program.add_command(message.message_check, "msg_check")
 main.program.add_command(story.story_check, "story_check")
 main.program.add_command(paid.paid_check, "paid_check")
