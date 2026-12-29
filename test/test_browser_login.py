@@ -451,6 +451,48 @@ def test_safari_is_offered_on_a_mac(monkeypatch, safari):
     assert browser_login.installed() == {"Safari": safari}
 
 
+def test_safari_window_script_hardening():
+    script = browser_login.safari_window.SCRIPT
+    # test_the_real_safari_window hooks into these exact markers
+    assert script.count("  app.run;\n") == 1
+    assert script.count("if (open) return look();") == 1
+    # expired-cookie filtering, case-insensitive host match, popup lifecycle,
+    # final cookie flush on close, and 64-bit NSApplicationTerminateReply type
+    assert "cookie.expiresDate" in script
+    assert ".toLowerCase()" in script
+    assert '"webViewDidClose:"' in script
+    assert 'types: ["unsigned long", ["id"]]' in script
+    assert "readCookies(finish)" in script
+
+
+def test_safari_prompt_notes_and_full_disk_access_hint(monkeypatch):
+    said = []
+    monkeypatch.setattr(
+        prompt.console,
+        "get_other_console",
+        lambda: SimpleNamespace(print=lambda text, **k: said.append(text)),
+    )
+    monkeypatch.setattr(browser_login, "installed", lambda: {"Safari": "/Applications/Safari.app", "Chrome": "chrome"})
+    monkeypatch.setattr(prompt.browser_login, "log_in", lambda name, path: dict(LOGIN))
+
+    assert prompt.browser_window_login("Safari") == LOGIN
+    assert "upload a file or use your camera" in said[-1]
+
+    said.clear()
+    assert prompt.browser_window_login("Chrome") == LOGIN
+    assert "upload a file or use your camera" not in said[-1]
+
+    said.clear()
+    monkeypatch.setattr(
+        prompt.browser_cookie3,
+        "safari",
+        lambda **kw: (_ for _ in ()).throw(PermissionError("Operation not permitted")),
+    )
+    assert prompt.browser_cookie_helper({}, "Safari") is None
+    assert "Full Disk Access" in said[-1]
+    assert "Log In With Safari" in said[-1]
+
+
 # ------------------------------------------------------------------ the menu
 
 def test_the_menu_offers_only_the_browsers_that_are_installed(monkeypatch):
