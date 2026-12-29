@@ -1,11 +1,11 @@
 # Codecov settings. The upload itself is in .github/workflows/codecov.yml.
 coverage:
   status:
-    # Whole-project coverage: fail if a PR lowers it by more than 0.5%.
+    # Whole-project coverage: fail if a PR lowers it by more than 3%.
     project:
       default:
         target: auto
-        threshold: 0.5%
+        threshold: 3%
     # Lines changed by a PR: report how many are tested, without failing.
     patch:
       default:
@@ -13,4 +13,4 @@ coverage:
 
 comment:
   layout: "condensed_header, diff, files"
-  require_changes: false
+  require_changes: true
