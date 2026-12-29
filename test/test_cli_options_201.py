@@ -58,7 +58,7 @@ def test_length_filters_take_plain_seconds():
     assert params["length_min"] == 5
 
 
-@pytest.mark.parametrize("value", ["1m", "1.5", "nan", "inf", "-1"])
+@pytest.mark.parametrize("value", ["1.5", "1.2s", "nan", "inf", "-1"])
 def test_length_filters_reject_anything_but_whole_seconds(value):
     with pytest.raises(click.BadParameter):
         _parse(["--length-max", value])

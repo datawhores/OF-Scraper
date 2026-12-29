@@ -555,25 +555,25 @@ Filter out files smaller than the given size (bytes or human-readable, e.g., 10m
 
 **Type:** text · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`
 
-Keep videos in this duration range in seconds, e.g. 30..600; either end can be left out, and a maximum of 0 is no limit (sets --length-min and --length-max)
+Keep videos in this duration range, in seconds or as durations, e.g. 30s..10m; either end can be left out, and a maximum of 0 is no limit (sets --length-min and --length-max)
 
-Each end is read as `--length-min` and `--length-max` read it, and either end can be left out (`30..`, `..600`). A left-out end is unset, so `content_filter_options.length_min` or `length_max` still applies; `0` means no limit. Using it with `--length-min` or `--length-max` is an error. So is a first end bigger than the last, unless the last is `0`: `30..0` sets a minimum and turns off `length_max`. Equal ends are fine.
+Each end is read as `--length-min` and `--length-max` read it: whole seconds (`90`) or a duration in hours, minutes and seconds (`30s`, `10m`, `1h30m`, `2 minutes`). Either end can be left out (`30s..`, `..10m`). A left-out end is unset, so `content_filter_options.length_min` or `length_max` still applies; `0` means no limit. Using it with `--length-min` or `--length-max` is an error. So is a first end bigger than the last, unless the last is `0`: `30..0` sets a minimum and turns off `length_max`. Equal ends are fine.
 
 **Dest:** `length`
 
 #### `--length-max`
 
-**Also:** `-lx` · **Type:** integer range · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.length_max`
+**Also:** `-lx` · **Type:** duration · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.length_max`
 
-Max duration in seconds (whole number, e.g. 90); only applies to videos
+Max duration of videos: seconds (90) or a duration such as 1m30s
 
 **Dest:** `length_max` · **Defined in:** `ofscraper/utils/args/parse/arguments/media_content.py`
 
 #### `--length-min`
 
-**Also:** `-lm` · **Type:** integer range · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.length_min`
+**Also:** `-lm` · **Type:** duration · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.length_min`
 
-Min duration in seconds (whole number, e.g. 90); only applies to videos
+Min duration of videos: seconds (90) or a duration such as 1m30s
 
 **Dest:** `length_min` · **Defined in:** `ofscraper/utils/args/parse/arguments/media_content.py`
 
