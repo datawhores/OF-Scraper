@@ -13,6 +13,7 @@ r"""
 
 import logging
 
+import ofscraper.classes.of.fields as fields
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
 import ofscraper.utils.of_env.of_env as of_env
@@ -61,6 +62,7 @@ def scrape_pinned_posts(c, model_id, offset=0):
 
     def on_page(data, batch):
         if batch:
+            fields.warn_missing(batch, fields.POST)
             trace_progress_log(f"{API} request", batch)
 
     def on_end(end):

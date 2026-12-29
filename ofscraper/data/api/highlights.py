@@ -14,6 +14,7 @@ r"""
 import logging
 import traceback
 
+import ofscraper.classes.of.fields as fields
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
 import ofscraper.data.api.common.unchanged as unchanged
@@ -57,6 +58,7 @@ async def scrape_stories(c, user_id):
             stories = await r.json_()
             stories = stories if isinstance(stories, list) else []
             if stories:
+                fields.warn_missing_media(stories)
                 yield stories
     except Exception as E:
         log.traceback_(traceback.format_exc())
@@ -184,6 +186,7 @@ async def scrape_highlights_from_list(c, id):
                 dict(story, highlightId=id) for story in stories if isinstance(story, dict)
             ]
             if stories:
+                fields.warn_missing_media(stories)
                 yield stories
     except Exception as E:
         log.traceback_(E)

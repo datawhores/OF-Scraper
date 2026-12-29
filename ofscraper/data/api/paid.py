@@ -12,6 +12,7 @@ r"""
 import difflib
 import logging
 
+import ofscraper.classes.of.fields as fields
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
 import ofscraper.main.close.exit_status as exit_status
@@ -65,15 +66,18 @@ def scrape_paid(c, username, offset=0, model_id=None):
         if not end.finished and model_id is not None:
             incomplete.mark_stopped(model_id, API)
 
+    def on_page(data, batch):
+        if batch:
+            fields.warn_missing_mixed(batch)
+        trace_progress_log(f"{API} individual requests", data)
+
     return offset_paginate(
         c,
         PageEnd(),
         lambda offset: of_env.getattr("purchased_contentEP").format(offset, username),
         lambda offset: f"scrape paid offset -> {offset} username -> {username}",
         offset,
-        on_page=lambda data, batch: trace_progress_log(
-            f"{API} individual requests", data
-        ),
+        on_page=on_page,
         on_end=on_end,
     )
 
@@ -364,15 +368,18 @@ def scrape_all_paid(c, offset=0, required=None):
         retrieved += len(batch)
         return required is not None and retrieved >= required
 
+    def on_page(data, batch):
+        if batch:
+            fields.warn_missing_mixed(batch)
+        trace_progress_log(f"{API} all users requests", data)
+
     return offset_paginate(
         c,
         PageEnd(),
         lambda offset: of_env.getattr("purchased_contentALL").format(offset),
         lambda offset: f"scrape entire paid page offset={offset}",
         offset,
-        on_page=lambda data, batch: trace_progress_log(
-            f"{API} all users requests", data
-        ),
+        on_page=on_page,
         should_stop=enough,
         on_end=lambda end: warn_if_stopped(end, "Purchased scan (all models)"),
     )

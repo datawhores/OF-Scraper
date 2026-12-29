@@ -14,6 +14,7 @@ import logging
 import traceback
 from urllib.parse import parse_qs, urlsplit
 
+import ofscraper.classes.of.fields as fields
 import ofscraper.data.api.subscriptions.common as common
 import ofscraper.managers.manager as manager
 import ofscraper.utils.of_env.of_env as of_env
@@ -172,6 +173,7 @@ async def _scrape_subscriptions(c, endpoint_key, label, offset=0, *, strict=Fals
 
                 if subscriptions:
                     empty_pages = 0
+                    fields.warn_missing(subscriptions, fields.MODEL)
                     log.debug(
                         f"{label} subscriptions offset {current_offset}: usernames found -> {list(map(lambda x: x.get('username'), subscriptions))}"
                     )
