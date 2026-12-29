@@ -26,6 +26,7 @@ from tenacity import (
 
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.sessionmanager.addresses as addresses
+import ofscraper.managers.sessionmanager.browser as browser
 import ofscraper.managers.sessionmanager.refusing as refusing
 import ofscraper.sites as sites
 import ofscraper.sites.fansly.address as fansly_address
@@ -817,14 +818,20 @@ class sessionManager:
                 self._session = None
         _sleep(1)
 
-    def _create_headers(self, headers, url, sign, forced):
+    def _create_headers(self, headers, url, sign, forced, method="get"):
         headers = headers or {}
         if sites.is_fansly():
             # Fansly: token and signed bundle on API calls only, never on CDN
             # files; no OnlyFans headers or signing at all
             headers.update(fansly_headers.make_headers(url))
             return headers
-        headers.update(auth_requests.make_headers())
+        login = auth_requests.make_headers()
+        if browser.is_file_host(url):
+            # as in a browser, the API's headers don't go with a file (#945)
+            login = {k: v for k, v in login.items() if k.lower() not in browser.API_HEADERS}
+            sign = False
+        headers.update(login)
+        headers.update(browser.headers_for(url, login.get("user-agent"), method))
         if sign:
             auth_requests.create_sign(url, headers)
         return headers
@@ -934,7 +941,7 @@ class sessionManager:
                             or HEADERS in actions
                         ):
                             headers = self._create_headers(
-                                headers, url, SIGN in actions, FORCED_NEW in actions
+                                headers, url, SIGN in actions, FORCED_NEW in actions, method
                             )
                         if COOKIES in actions:
                             cookies = self._create_cookies()
@@ -971,6 +978,7 @@ class sessionManager:
                             ),
                             **guard,
                         )
+                        browser.remember_revision(url, r.headers)
                         if not r.ok and r.status_code != 404:
                             error_text = r.text_()
                             log.debug(f"failed: {hide_link(r.url)}")
@@ -1069,7 +1077,7 @@ class sessionManager:
                     sent_at = arrow.now()
                     if SIGN in actions or FORCED_NEW in actions or HEADERS in actions:
                         headers = self._create_headers(
-                            headers, url, SIGN in actions, FORCED_NEW in actions
+                            headers, url, SIGN in actions, FORCED_NEW in actions, method
                         )
                     if COOKIES in actions:
                         cookies = self._create_cookies()
@@ -1105,6 +1113,7 @@ class sessionManager:
                         **guard,
                     )
 
+                    browser.remember_revision(url, r.headers)
                     # a 416 to a ranged request is an answer, not a failure:
                     # the caller decides what to do with the part on disk
                     range_refused = r.status_code == 416 and "Range" in (headers or {})

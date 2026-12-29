@@ -93,6 +93,14 @@ def load_api_limits_config():
     # Default: False
     config["CAREFUL"] = os.getenv("OFSC_CAREFUL", "False").lower() in ("true", "1")
 
+    # BROWSER_HEADERS: Experimental. Sends OnlyFans the extra headers Chrome, Edge or Firefox sends (`accept-language`, `sec-fetch-*`, `x-of-rev`, `sec-ch-ua*` for Chrome and Edge, and `origin` when something is changed), chosen by the user agent in `auth.json`. Does nothing with another browser's user agent. The connection itself still doesn't look like a browser's.
+    # Default: False
+    config["BROWSER_HEADERS"] = os.getenv("OFSC_BROWSER_HEADERS", "False").lower() in ("true", "1")
+
+    # BROWSER_LANGUAGE: The `accept-language` header sent with `BROWSER_HEADERS`. Set it to what your browser sends.
+    # Default: "en-US,en;q=0.9"
+    config["BROWSER_LANGUAGE"] = os.getenv("OFSC_BROWSER_LANGUAGE", "en-US,en;q=0.9")
+
     # --- API Request Parameters ---
     # API_TIMEOUT_PER_TASK: Total timeout, in seconds, for each API session request in main scraper and metadata runs.
     # Default: 500

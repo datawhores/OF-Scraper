@@ -17,6 +17,7 @@ something that would make the start ask a question.
 
 import argparse
 import contextlib
+import datetime
 import getpass
 import json
 import os
@@ -226,6 +227,12 @@ def check_onlyfans_auth(folder, report):
         report.add(FAIL, "OnlyFans auth", f"blank in {path}: {', '.join(blank)}")
     else:
         report.add(PASS, "OnlyFans auth", f"{path} (every field set; the login itself is checked with --online)")
+    import ofscraper.managers.sessionmanager.browser as browser
+
+    agent = auth.get("user_agent")
+    old = browser.outdated(agent, datetime.date.today()) if isinstance(agent, str) else None
+    if old:
+        report.add(WARN, "OnlyFans user agent", f"{old} is more than a year old: copy the user agent again from the browser you use for OnlyFans")
     findings = _auth_value_findings(auth)
     if findings:
         report.add(WARN, "OnlyFans auth values", f"a run would send these as they are, and the site may reject them: {'; '.join(findings)}")
