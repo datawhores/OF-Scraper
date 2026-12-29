@@ -70,8 +70,8 @@ def test_setting_the_clock_back_adds_no_wait(monkeypatch, is_async):
     async def async_sleep(seconds):
         waits.append(seconds)
 
-    monkeypatch.setattr(sm.time, "sleep", waits.append)
-    monkeypatch.setattr(sm.asyncio, "sleep", async_sleep)
+    monkeypatch.setattr(sm, "_sleep", waits.append)
+    monkeypatch.setattr(sm, "_async_sleep", async_sleep)
     s = sm.SessionSleep(sleep=2, min_sleep=0.5)
     # the last request went out an hour from now, by the clock as it is
     s._last_request_time = sm.arrow.now().shift(hours=1)

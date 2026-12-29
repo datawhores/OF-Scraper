@@ -100,8 +100,8 @@ def no_waiting(monkeypatch):
         wait(seconds)
 
     monkeypatch.setattr(sm.arrow, "now", lambda *a: now(*a).shift(seconds=passed[0]))
-    monkeypatch.setattr(sm.asyncio, "sleep", fake_sleep)
-    monkeypatch.setattr(sm.time, "sleep", wait)
+    monkeypatch.setattr(sm, "_async_sleep", fake_sleep)
+    monkeypatch.setattr(sm, "_sleep", wait)
     return waits
 
 

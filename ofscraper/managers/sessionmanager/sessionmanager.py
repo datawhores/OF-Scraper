@@ -40,6 +40,10 @@ from ofscraper.managers.sessionmanager.cert import (
 )
 from ofscraper.utils.logs.utils.sensitive import hide_link, hide_links
 
+# this module's waits: tests replace these, not the time and asyncio modules
+_sleep = time.sleep
+_async_sleep = asyncio.sleep
+
 # Constants for request actions
 TOO_MANY = "too_many"
 AUTH = "auth"
@@ -349,7 +353,7 @@ class SessionSleep:
                 logging.getLogger("shared").debug(
                     f"SessionSleep: Backoff [{self._sleep:.2f}s] due to {self.error_name} errors"
                 )
-                await asyncio.sleep(self._sleep)
+                await _async_sleep(self._sleep)
                 self._last_request_time = arrow.now()
                 return True
 
@@ -365,7 +369,7 @@ class SessionSleep:
                     logging.getLogger("shared").debug(
                         f"SessionSleep: Pacing [{wait_time:.2f}s] due to {self.error_name} limit"
                     )
-                    await asyncio.sleep(wait_time)
+                    await _async_sleep(wait_time)
 
                 self._last_request_time = arrow.now()
                 return True
@@ -382,7 +386,7 @@ class SessionSleep:
                 logging.getLogger("shared").debug(
                     f"SessionSleep: Backoff [{self._sleep:.2f}s] due to {self.error_name} errors"
                 )
-                time.sleep(self._sleep)
+                _sleep(self._sleep)
                 self._last_request_time = arrow.now()
                 return True
 
@@ -397,7 +401,7 @@ class SessionSleep:
                     logging.getLogger("shared").debug(
                         f"SessionSleep: Pacing [{wait_time:.2f}s] due to {self.error_name} limit"
                     )
-                    time.sleep(wait_time)
+                    _sleep(wait_time)
                 self._last_request_time = arrow.now()
                 return True
 
@@ -634,7 +638,7 @@ class sessionManager:
             self._forbidden_sleeper.toomany_req()
         elif AUTH in exceptions and is_provided_exception_number(E, 400, 401):
             self.print_auth_warning(E)
-            time.sleep(8)
+            _sleep(8)
 
     async def _async_handle_error(self, E: Exception, exceptions: list, sent_at=None):
         if is_signed_cdn_forbidden(E):
@@ -646,7 +650,7 @@ class sessionManager:
             await self._forbidden_sleeper.async_toomany_req()
         elif AUTH in exceptions and is_provided_exception_number(E, 400, 401):
             self.print_auth_warning(E)
-            await asyncio.sleep(8)
+            await _async_sleep(8)
 
     def _get_ssl_context(self):
         """
@@ -811,7 +815,7 @@ class sessionManager:
                 self._session.__exit__(exc_type, exc_val, exc_tb)
             finally:
                 self._session = None
-        time.sleep(1)
+        _sleep(1)
 
     def _create_headers(self, headers, url, sign, forced):
         headers = headers or {}
@@ -908,6 +912,7 @@ class sessionManager:
             & retry_if_exception(lambda e: not is_signed_cdn_forbidden(e)),
             stop=self._stop_after(retries, exceptions),
             wait=tenacity.wait.wait_random(min=wait_min, max=wait_max),
+            sleep=_sleep,
             before=lambda x: (
                 log.debug(f"attempt: {x.attempt_number} for {hide_link(url)}")
                 if x.attempt_number > 1
@@ -1035,6 +1040,7 @@ class sessionManager:
         async for _ in AsyncRetrying(
             stop=self._stop_after(retries, exceptions),
             wait=tenacity.wait_random(min=wait_min, max=wait_max),
+            sleep=_async_sleep,
             # a cancel (Ctrl+C, a timeout around the call) stops the request:
             # tenacity's attempt swallows it, so it must not count as a failure.
             # No dynamic rule: every rule source was already tried

@@ -33,8 +33,8 @@ def setup_request(monkeypatch):
     async def sleep(seconds):
         waits.append(seconds)
 
-    monkeypatch.setattr(sm.asyncio, "sleep", sleep)
-    monkeypatch.setattr(sm.time, "sleep", waits.append)
+    monkeypatch.setattr(sm, "_async_sleep", sleep)
+    monkeypatch.setattr(sm, "_sleep", waits.append)
     monkeypatch.setattr(sm.sessionManager, "_get_ssl_context", lambda self: False)
     monkeypatch.setattr(sm.sessionManager, "print_auth_warning", lambda *a: None)
 
