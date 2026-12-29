@@ -62,7 +62,7 @@ class DataTableExtended(DataTable):
         text = self._clicked_entry(event, coordinate, shown) or (
             shown.strip().strip("[]").strip()
         )
-        if not text:
+        if not text or text == "—":
             return False
         self.app.copy_to_clipboard(text)
         self.app.notify(f"Copied {text}", markup=False)
@@ -91,10 +91,12 @@ class DataTableExtended(DataTable):
 def get_styled(row, columns=None):
     styled_row = []
     for key in get_col_names() if columns is None else columns:
-        if key in ["length","post_date"]:
-            styled_row.append(
-                Text(str(row[key]), style="bold deep_sky_blue1")
-            )
+        if key in ["length", "post_date"]:
+            raw = str(row[key])
+            if key == "post_date" and raw == "Probably Deleted":
+                styled_row.append(Text("Deleted?", style="dim white"))
+            else:
+                styled_row.append(Text(raw, style="bold deep_sky_blue1"))
         elif key =="download_cart":
             val = str(row[key])
             if val == "[downloaded]":
@@ -117,10 +119,18 @@ def get_styled(row, columns=None):
             styled_row.append(
                 Text(str(row[key]), style="bold dark_sea_green1")
             )
-        elif key == "download_type" and row[key] == "unknown" and not row.get("unlocked"):
-            # a locked item has no link yet; only the label changes, so the
-            # filters and the cart still see "unknown"
-            styled_row.append(Text("protected", style="bold medium_spring_green"))
+        elif key == "download_type":
+            val = str(row[key])
+            if val == "unknown" and not row.get("unlocked"):
+                # a locked item has no link yet; only the label changes, so the
+                # filters and the cart still see "unknown"
+                styled_row.append(Text("protected", style="bold yellow"))
+            elif val == "protected":
+                styled_row.append(Text(val, style="bold yellow"))
+            elif val == "unknown":
+                styled_row.append(Text(val, style="dim white"))
+            else:
+                styled_row.append(Text(val, style="bold medium_spring_green"))
         elif  key=="number":
             styled_row.append(
                 Text(str(row[key]), style="bold bright_white")
@@ -135,7 +145,12 @@ def get_styled(row, columns=None):
             styled_row.append(
                 Text(str(row[key]), style="bold plum1")
             )
-        elif isinstance(row[key],(int,list)):
+        elif isinstance(row[key], list):
+            if not row[key]:
+                styled_row.append(Text("—", style="dim white"))
+            else:
+                styled_row.append(Text(str(row[key]), style="bold bright_white"))
+        elif isinstance(row[key], int):
             styled_row.append(
                 Text(str(row[key]), style="bold bright_white")
             )
@@ -155,7 +170,11 @@ def get_post_styled(row, columns=None):
     for key in get_post_col_names() if columns is None else columns:
         val = row.get(key, "")
         if key in ["video_length", "new_video_length", "audio_length", "new_audio_length", "post_date"]:
-            styled_row.append(Text(str(val), style="bold deep_sky_blue1"))
+            sval = str(val)
+            if key == "post_date" and sval == "Probably Deleted":
+                styled_row.append(Text("Deleted?", style="dim white"))
+            else:
+                styled_row.append(Text(sval, style="bold deep_sky_blue1"))
         elif key == "download_cart":
             sval = str(val)
             if sval == "[downloaded]":
@@ -183,7 +202,12 @@ def get_post_styled(row, columns=None):
             styled_row.append(Text(str(val), style="bold bright_white"))
         elif isinstance(val, bool):
             styled_row.append(Text(str(val), style="bold plum1"))
-        elif isinstance(val, (int, float, list)):
+        elif isinstance(val, list):
+            if not val:
+                styled_row.append(Text("—", style="dim white"))
+            else:
+                styled_row.append(Text(str(val), style="bold bright_white"))
+        elif isinstance(val, (int, float)):
             styled_row.append(Text(str(val), style="bold bright_white"))
         else:
             styled_row.append(Text(str(val), style="bold medium_spring_green"))

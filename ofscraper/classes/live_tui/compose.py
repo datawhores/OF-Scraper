@@ -62,14 +62,14 @@ def compose_live_tui():
             yield Button("Stop & Quit (q)", id="btn_quit", compact=True, variant="error")
         with Horizontal(id="add_user_bar", classes="-hidden"):
             yield Input(
-                placeholder="Enter username(s) separated by comma or space, then press Enter...",
+                placeholder="Usernames (comma or space separated)",
                 id="add_user_input",
             )
             yield Button("Track", id="btn_submit_add_user", compact=True, variant="success")
             yield Button("Cancel", id="btn_cancel_add_user", compact=True)
         with Horizontal(id="search_bar", classes="-hidden"):
             yield Input(
-                placeholder="Filter by creator name within current filter (Enter to focus table, Esc to clear)...",
+                placeholder="Filter creators (Enter: table, Esc: clear)",
                 id="search_input",
             )
             yield Button("Done", id="btn_done_search", compact=True, variant="primary")
@@ -83,20 +83,16 @@ def compose_live_tui():
             yield Static("Activity & Scraper Logs", classes="pane_title")
             yield LiveConsole(id="live_console", wrap=True, highlight=True, markup=False, max_lines=1000)
         with Vertical(id="chat_pane", classes="pane_box"):
-            yield Static("Live Chat (--live-chat)", id="chat_pane_title", classes="pane_title")
+            yield Static("Live Chat", id="chat_pane_title", classes="pane_title")
             yield RichLog(id="live_chat_log", wrap=True, highlight=False, markup=False, max_lines=1000)
 
     yield Static(
-        "[bold cyan]Click Cell[/bold cyan] \\[Stop/Resume] / \\[Watch] / \\[Remove] / \\[Folder]  "
-        "[bold cyan]p[/bold cyan] Poll  "
-        "[bold cyan]w[/bold cyan] Following  "
-        "[bold cyan]u[/bold cyan] Add User  "
-        "[bold cyan]/[/bold cyan] Search  "
-        "[bold cyan]a / S[/bold cyan] Start/Stop All  "
-        "[bold cyan]s / r / v / d / o[/bold cyan] Row Actions  "
-        "[bold cyan]c[/bold cyan] Chat  "
-        "[bold cyan]f[/bold cyan] Filter  "
-        "[bold cyan]q[/bold cyan] Quit",
+        "[bold cyan]\\[s][/bold cyan] Stop  "
+        "[bold cyan]\\[r][/bold cyan] Resume  "
+        "[bold cyan]\\[v][/bold cyan] Watch  "
+        "[bold cyan]\\[d][/bold cyan] Remove  "
+        "[bold cyan]\\[o][/bold cyan] Folder  "
+        "[bold cyan]\\[+/-][/bold cyan] Slots",
         id="keybind_footer",
         markup=True,
     )

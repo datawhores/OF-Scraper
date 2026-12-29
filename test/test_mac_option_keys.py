@@ -53,4 +53,4 @@ def test_each_alt_key_works_both_ways(terminal, sent, key, character):
 def test_the_help_names_the_key_as_either_keyboard_does():
     for text in (prompt_strings.MODEL_SELECT, prompt_strings.KEY_BOARD, prompt_strings.PRICE_DETAILS,
                  prompt_strings.MODEL_FUZZY, prompt_strings.CONFIG_MENU):
-        assert "ALT/OPTION+" in text
+        assert f"{prompt_strings.ALT}+" in text

@@ -296,7 +296,7 @@ class LiveWatcher:
         self,
         key_str: str,
         *,
-        stopped_reason: str = "Stopped by user (click [Resume] or press r)",
+        stopped_reason: str = "Stopped by user",
     ) -> bool:
         ev = self.creator_stops.get(key_str)
         info = self._last_online.get(key_str) or {}
@@ -370,7 +370,7 @@ class LiveWatcher:
             1
             for key_str in keys
             if self._stop_one(
-                key_str, stopped_reason="Stopped by user (click [Resume] or press a)"
+                key_str, stopped_reason="Stopped all by user"
             )
         )
         if self._wake is not None:
@@ -515,7 +515,7 @@ class LiveWatcher:
                     account_id=key_str,
                     username=stream.get("username") or key_str,
                     status="stopped",
-                    reason="Stopped by user (click [Resume] or press r)",
+                    reason="Stopped by user",
                 )
             wake.set()
 

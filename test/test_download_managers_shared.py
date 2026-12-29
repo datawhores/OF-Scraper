@@ -184,8 +184,8 @@ def test_progress_task_labels(tmp_path, monkeypatch):
     asyncio.run(ad.AltDownloadManager()._add_download_job_task(ELE, 6, temp))
     # the normal file is labelled with its final name; a DRM track with its part
     assert added == [
-        ((f"{final.trunicated_filepath}\n",), {"total": 5, "file": temp.tempfilepath}),
-        ((f"{temp.tempfilepath}\n",), {"total": 6}),
+        ((f"{final.trunicated_filepath}",), {"total": 5, "file": temp.tempfilepath}),
+        ((f"{temp.tempfilepath}",), {"total": 6}),
     ]
 
 

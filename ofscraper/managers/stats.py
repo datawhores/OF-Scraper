@@ -23,6 +23,77 @@ def _count(n: int, label: str, style: str) -> str:
     return _styled(f"{n} {label}", style, n > 0)
 
 
+def _compact_stat_str(stat_obj) -> str:
+    """Compact summary string for end-of-run per-creator output, omitting zero sub-counters."""
+    if isinstance(stat_obj, DownloadStats):
+        parts = []
+        if stat_obj.video_count:
+            parts.append(_count(stat_obj.video_count, "videos", "bold green"))
+        if stat_obj.audio_count:
+            parts.append(_count(stat_obj.audio_count, "audios", "bold green"))
+        if stat_obj.photo_count:
+            parts.append(_count(stat_obj.photo_count, "photos", "bold green"))
+        if stat_obj.skipped_count:
+            parts.append(_count(stat_obj.skipped_count, "skipped", "bold yellow"))
+        if stat_obj.failed_count:
+            parts.append(_count(stat_obj.failed_count, "failed", "bold red"))
+        if stat_obj.stopped_count:
+            parts.append(f"{stat_obj.stopped_count} stopped")
+        if stat_obj.total_bytes:
+            if stat_obj.total_bytes > 1024 * 1024 * 1024:
+                size_str = f"{stat_obj.total_bytes / (1024**3):.2f} GB"
+            else:
+                size_str = f"{stat_obj.total_bytes / (1024**2):.2f} MB"
+            return f"([bold]{size_str}[/bold]) {', '.join(parts)}" if parts else f"([bold]{size_str}[/bold])"
+        return ", ".join(parts)
+    if isinstance(stat_obj, MetadataStats):
+        parts = []
+        if stat_obj.changed_video:
+            parts.append(_count(stat_obj.changed_video, "videos", "bold green"))
+        if stat_obj.changed_audio:
+            parts.append(_count(stat_obj.changed_audio, "audios", "bold green"))
+        if stat_obj.changed_photo:
+            parts.append(_count(stat_obj.changed_photo, "photos", "bold green"))
+        if stat_obj.unchanged_count:
+            parts.append(_count(stat_obj.unchanged_count, "unchanged", "bold yellow"))
+        if stat_obj.skipped_count:
+            parts.append(_count(stat_obj.skipped_count, "skipped", "bold yellow"))
+        if stat_obj.failed_count:
+            parts.append(_count(stat_obj.failed_count, "failed", "bold red"))
+        return ", ".join(parts)
+    if isinstance(stat_obj, TextStats):
+        parts = []
+        if stat_obj.text_count:
+            parts.append(_count(stat_obj.text_count, "text", "bold green"))
+        if stat_obj.skipped_count:
+            parts.append(f"{stat_obj.skipped_count} already saved")
+        if stat_obj.failed_count:
+            parts.append(_count(stat_obj.failed_count, "failed", "bold red"))
+        return ", ".join(parts)
+    if isinstance(stat_obj, LikeStats):
+        parts = []
+        if stat_obj.posts_liked:
+            parts.append(_count(stat_obj.posts_liked, "liked", "bold green"))
+        if stat_obj.posts_unliked:
+            parts.append(_count(stat_obj.posts_unliked, "unliked", "bold green"))
+        if stat_obj.posts_unchanged:
+            parts.append(_count(stat_obj.posts_unchanged, "unchanged", "bold"))
+        if stat_obj.posts_failed:
+            parts.append(_count(stat_obj.posts_failed, "failed", "bold red"))
+        return ", ".join(parts)
+    return str(stat_obj)
+
+
+def _has_reportable_activity(stat_obj) -> bool:
+    if isinstance(stat_obj, TextStats):
+        return stat_obj.text_count > 0 or stat_obj.failed_count > 0
+    return (
+        stat_obj.has_changes
+        or getattr(stat_obj, "failed_count", 0) > 0
+        or getattr(stat_obj, "posts_failed", 0) > 0
+    )
+
+
 class MetadataStats:
     """Holds statistics for metadata update activities."""
 
@@ -227,22 +298,30 @@ class StatsManager:
         if not stats_by_activity:
             return
 
-        output_lines = ["\n\n--- Final Stats Summary  ---"]
+        output_lines = ["\n\n--- Final Stats Summary ---"]
+        any_active = False
         for activity in sorted(stats_by_activity.keys(), key=lambda x: x.name):
             user_stat_list = stats_by_activity[activity]
+            active = [
+                (username, stat_obj)
+                for username, stat_obj in sorted(user_stat_list, key=lambda x: x[0])
+                if _has_reportable_activity(stat_obj)
+            ]
+            if active:
+                any_active = True
+            unchanged_count = len(user_stat_list) - len(active)
 
             activity_header = escape(user_stat_list[0][1].name)
             output_lines.append(f"\n--- {activity_header} ---")
 
-            for username, stat_obj in sorted(user_stat_list, key=lambda x: x[0]):
+            for username, stat_obj in active:
                 prefix = escape(f"[{username}][{stat_obj.name}]")
-                # Conditionally apply bolding
-                formatted_prefix = (
-                    f"[bold]{prefix}[/bold]" if stat_obj.has_changes else prefix
-                )
-                output_lines.append(f"{formatted_prefix} {stat_obj}")
+                output_lines.append(f"[bold]{prefix}[/bold] {_compact_stat_str(stat_obj)}")
+            if unchanged_count:
+                label = "creator" if unchanged_count == 1 else "creators"
+                output_lines.append(f"{unchanged_count} unchanged {label}")
 
-        log.warning("\n".join(output_lines))
+        (log.warning if any_active else log.info)("\n".join(output_lines))
 
     def print_user_activity_summary(
         self, username: str, activity: Union[str, EActivity], ignore_missing=False
@@ -545,30 +624,7 @@ class StatsManager:
 
 
         # 4. Build the Output String
-        output_lines = [
-            "\n" + "=" * 50,
-            "📊 GLOBAL RUN TOTALS (ALL MODELS)",
-            "=" * 50
-        ]
-
-        if any([dl_vids, dl_auds, dl_pics, dl_skip, dl_fail, dl_stop]):
-            total_dl = dl_vids + dl_auds + dl_pics
-            output_lines.append("\n--- MEDIA DOWNLOADS ---")
-            output_lines.append(f" ➜ TOTAL ITEMS: {total_dl}")
-            output_lines.append(f" ➜ TOTAL DATA:  {format_size(dl_bytes)}")
-            output_lines.append(f" ➜ VIDEOS:      {dl_vids} downloaded")
-            output_lines.append(f" ➜ AUDIOS:      {dl_auds} downloaded")
-            output_lines.append(f" ➜ IMAGES:      {dl_pics} downloaded")
-            output_lines.append(f" ➜ SKIPPED:     {dl_skip} overall")
-            output_lines.append(f" ➜ FAILED:      {dl_fail} overall")
-            output_lines.append(f" ➜ STOPPED:     {dl_stop} overall")
-            output_lines.extend(self._why_not_downloaded())
-            if dl_fail:
-                output_lines.append(
-                    "\nSome downloads failed: run `ofscraper doctor --online` to check your"
-                    " setup (auth, ffmpeg, DRM key files, folders)"
-                )
-
+        has_dl = any([dl_vids, dl_auds, dl_pics, dl_skip, dl_fail, dl_stop])
         # metadata not attempted, summed apart from the totals above
         meta_skip = sum(
             stat_obj.skipped_count
@@ -576,22 +632,93 @@ class StatsManager:
             for stat_obj in activity_dict.values()
             if isinstance(stat_obj, MetadataStats)
         )
-        if any([meta_vids, meta_auds, meta_pics, meta_unchanged, meta_skip, meta_fail]):
+        has_meta = any([meta_vids, meta_auds, meta_pics, meta_unchanged, meta_skip, meta_fail])
+        has_text = any([text_count, text_skip, text_fail])
+        like_stats = [
+            stat_obj
+            for activity_dict in self._stats.values()
+            for stat_obj in activity_dict.values()
+            if isinstance(stat_obj, LikeStats)
+        ]
+        posts_liked = sum(s.posts_liked for s in like_stats)
+        posts_unliked = sum(s.posts_unliked for s in like_stats)
+        posts_like_unchanged = sum(s.posts_unchanged for s in like_stats)
+        posts_like_failed = sum(s.posts_failed for s in like_stats)
+        has_like = any([posts_liked, posts_unliked, posts_like_unchanged, posts_like_failed])
+
+        if not (has_dl or has_meta or has_text or has_like):
+            log.info("Run complete: no new items, updates, or failures.")
+            return
+
+        output_lines = [
+            "\n" + "=" * 50,
+            "📊 GLOBAL RUN TOTALS (ALL MODELS)",
+            "=" * 50
+        ]
+
+        if has_dl:
+            total_dl = dl_vids + dl_auds + dl_pics
+            output_lines.append("\n--- MEDIA DOWNLOADS ---")
+            if total_dl:
+                output_lines.append(f" ➜ TOTAL ITEMS: {total_dl}")
+            if dl_bytes:
+                output_lines.append(f" ➜ TOTAL DATA:  {format_size(dl_bytes)}")
+            if dl_vids:
+                output_lines.append(f" ➜ VIDEOS:      {dl_vids} downloaded")
+            if dl_auds:
+                output_lines.append(f" ➜ AUDIOS:      {dl_auds} downloaded")
+            if dl_pics:
+                output_lines.append(f" ➜ IMAGES:      {dl_pics} downloaded")
+            if dl_skip:
+                output_lines.append(f" ➜ SKIPPED:     {dl_skip} overall")
+            if dl_fail:
+                output_lines.append(f" ➜ FAILED:      {dl_fail} overall")
+            if dl_stop:
+                output_lines.append(f" ➜ STOPPED:     {dl_stop} overall")
+            output_lines.extend(self._why_not_downloaded())
+            if dl_fail:
+                output_lines.append(
+                    "\nSome downloads failed: run `ofscraper doctor --online` to check your"
+                    " setup (auth, ffmpeg, DRM key files, folders)"
+                )
+
+        if has_meta:
             total_meta = meta_vids + meta_auds + meta_pics
             output_lines.append("\n--- METADATA UPDATES ---")
-            output_lines.append(f" ➜ TOTAL CHANGED: {total_meta}")
-            output_lines.append(f" ➜ VIDEOS:        {meta_vids} changed")
-            output_lines.append(f" ➜ AUDIOS:        {meta_auds} changed")
-            output_lines.append(f" ➜ IMAGES:        {meta_pics} changed")
-            output_lines.append(f" ➜ UNCHANGED:     {meta_unchanged} overall")
-            output_lines.append(f" ➜ SKIPPED:       {meta_skip} overall")
-            output_lines.append(f" ➜ FAILED:        {meta_fail} overall")
+            if total_meta:
+                output_lines.append(f" ➜ TOTAL CHANGED: {total_meta}")
+            if meta_vids:
+                output_lines.append(f" ➜ VIDEOS:        {meta_vids} changed")
+            if meta_auds:
+                output_lines.append(f" ➜ AUDIOS:        {meta_auds} changed")
+            if meta_pics:
+                output_lines.append(f" ➜ IMAGES:        {meta_pics} changed")
+            if meta_unchanged:
+                output_lines.append(f" ➜ UNCHANGED:     {meta_unchanged} overall")
+            if meta_skip:
+                output_lines.append(f" ➜ SKIPPED:       {meta_skip} overall")
+            if meta_fail:
+                output_lines.append(f" ➜ FAILED:        {meta_fail} overall")
 
-        if any([text_count, text_skip, text_fail]):
+        if has_text:
             output_lines.append("\n--- TEXT / MESSAGES ---")
-            output_lines.append(f" ➜ SAVED:         {text_count}")
-            output_lines.append(f" ➜ ALREADY SAVED: {text_skip}")
-            output_lines.append(f" ➜ FAILED:        {text_fail}")
+            if text_count:
+                output_lines.append(f" ➜ SAVED:         {text_count}")
+            if text_skip:
+                output_lines.append(f" ➜ ALREADY SAVED: {text_skip}")
+            if text_fail:
+                output_lines.append(f" ➜ FAILED:        {text_fail}")
+
+        if has_like:
+            output_lines.append("\n--- LIKES / UNLIKES ---")
+            if posts_liked:
+                output_lines.append(f" ➜ LIKED:         {posts_liked}")
+            if posts_unliked:
+                output_lines.append(f" ➜ UNLIKED:       {posts_unliked}")
+            if posts_like_unchanged:
+                output_lines.append(f" ➜ UNCHANGED:     {posts_like_unchanged}")
+            if posts_like_failed:
+                output_lines.append(f" ➜ FAILED:        {posts_like_failed}")
 
         output_lines.append("\n" + "=" * 50 + "\n")
 

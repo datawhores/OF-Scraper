@@ -33,9 +33,16 @@ Widgets = """
         margin-bottom: 0;
     }
 
-    .trackers_column, .page_info_column, .toggles_column, .info_column, .instructions_column {
+    .trackers_column, .page_info_column, .info_column, .instructions_column {
         width: 1fr;
         height: auto;
+        content-align: left top;
+    }
+
+    .toggles_column {
+        width: auto;
+        height: auto;
+        padding: 0 1;
         content-align: left top;
     }
 
@@ -241,7 +248,7 @@ CSS = (
     }
 
     Screen.-compact .header_top_row {
-        max-height: 5;
+        max-height: 6;
         overflow-y: auto;
     }
 

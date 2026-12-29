@@ -57,95 +57,38 @@ def _apply_config_updates(updates, section=None):
 
 
 def funct(prompt_):
-    console.get_other_console().print("""
-    For more Details => https://cloakedkeys.gitbook.io/ofsc/setup/getting-started/config-options
+    console.get_other_console().print("""\
+Docs: https://cloakedkeys.gitbook.io/ofsc/setup/getting-started/config-options
 
-    [General Options]
-    main_profile: default profile attached to config
-    metadata: path to save db files
-    discord: discord hook for logging
-    -----------------------------------
-    [File Options]:
-    save_location: root directory for files
-    dir_format: format of directories
-    textlength: max length of text placeholder, in letters or words (see text_type_default)
-    space_replacer: space replacement for filenames
-    forbidden_characters: remove the characters a file name can't hold, or replace them with look-alikes
-    date: date format for placeholders
-    text_type_default: toggle for word count type
-    truncation_default controls whether long filenames are shortened.
-    filename_collision controls how to handle an existing name.
-    Live path overrides are saved under live_options. Blank values use the live defaults.
-    Edit per-media path overrides in type_options in config.json.
-    -----------------------------------
-    [Download Options]
-    Video duration limits are stored in content_filter_options.length_min and length_max.
-    max_post_count limits the number of media items per creator.
-    auto_resume: toggle for resuming downloads
-    verify_all_integrity: checks video integrity for all downloads, protected are always checked
-    photo_preview_fallback: saves a photo's preview when its full-size file is empty
-    nfo: writes an .nfo file next to each downloaded video, for Jellyfin, Kodi and Emby
-    system_free_min stops downloads when free space is too low.
-    -----------------------------------
-    [Binary Options]
-    ffmeg: path to ffmpeg binary
-    -----------------------------------
-    [Script Options]
-    after_action_script: A script that runs after an action for each model has completed.
+[General] main_profile, metadata (DB path), discord (webhook)
+[File] save_location, dir_format, file_format, textlength, space_replacer,
+  forbidden_characters (remove or look-alikes), date, text_type_default,
+  truncation_default, filename_collision, live_options (type_options in JSON)
+[Download] system_free_min, content_filter_options.length_min/max,
+  max_post_count, auto_resume, verify_all_integrity, photo_preview_fallback,
+  nfo (writes .nfo for Jellyfin/Kodi/Emby)
+[Binary] ffmpeg: path to ffmpeg binary
+[Scripts]
+  after_action_script: runs after each model's action finishes
+  after_download_script: runs after each individual download finishes
+  post_script: runs after all actions for all models finish
+  alert_script: runs when attention is needed (auth rejected, disk full, etc.)
+  naming_script: outputs custom filename/path before download
+  skip_download_script: stdout "False"/empty skips this run only;
+    "skip-permanent" skips permanently (undo with --retry-permanent-skips
+    or "ofscraper db --unmark-permanent-skips"); anything else downloads
+[CDM] key-mode-default, client-id, private-key (for manual CDM)
+[Performance] download_sems (per worker), thread_count, download_limit (shared)
+[Content Filter] block_ads, content_filter_options file size limits,
+  download_options.filter (media types)
+[Advanced] code-execution, dynamic-mode-default, skip_unavailable_content,
+  downloadbars, cache-mode, rotate_logs, custom_values, sanitize_text,
+  temp_dir, infinite_loop_action_mode, incremental_downloads,
+  default_user_list, default_black_list, logs_expire_time, remove_hash_match,
+  ssl_verify, env_files
+[Response Type] remaps response types to folder names
 
-    post_script: A script that runs after all actions for all models have completed.
-    alert_script: A script that runs when something needs a person (login rejected, disk full, daemon pass failing).
-    naming_script: A script that provides custom logic for generating the final filename.
-    It outputs the desired filename or path.
-
-    skip_download_script: A script that determines whether to skip or continue a download.
-    It executes before the download process begins. Printing "False" or nothing to stdout skips the file
-    in this run only: the next run asks again. Printing "skip-permanent" skips it for good: it's saved as
-    downloaded with no file and not asked about again (--retry-permanent-skips or
-    "ofscraper db --unmark-permanent-skips" undo that). Any other output lets the download proceed.
-
-    naming_script: A script to dynamically generate the final filename and path for a media item before download
-    after_download_script: A script that executes after each individual media download is complete
-
-    -----------------------------------
-    [CDM Options]
-    private-key: for manual cdm
-    client-id: for manual cdm
-    key-mode-default: which cdm
-    -----------------------------------
-    [Performance Options]
-    download_sems: number of downloads per processor/worker
-    thread_count: number of processors/workers
-    download_limit: max download speed per second, shared by all downloads
-    -----------------------------------
-    [Content Filter Options]
-    block_ads: skip posts with common ad words, and free messages (and ad accounts' free posts) that promote other creators
-    File size limits are stored in content_filter_options.
-    The media type selection is stored in download_options.filter.
-    --------------------------------------------------
-    [Advanced Options]
-    code-execution: allow eval on custom_val
-    dynamic-mode-default: source of signed header values
-    skip_unavailable_content: whether to skip content from expired subscriptions that is unavailable for download
-    downloadbars: toggle for download-bars
-    cache-mode: cache type for Disk Cache
-    rotate_logs: toggle for rotating logs
-    custom_values: custom values/functions for placeholders
-    sanitize_text: toggle for cleaning text for db
-    temp_dir: directory for storing temp files
-    infinite_loop_action_mode: toggle for infinite loop via action mode
-    incremental_downloads: whether to enable incremental downloads by dynamically set --after: default True
-    default_user_list: default user list for --action
-    default_black_list: default black list for --action
-    logs_expire_time: max age in hours for a log before it is autodelete
-    remove_hash_match: remove files if hash matches
-    ----------------------------------------------------------
-    [Response Type]
-    values that remap responsetypes for downloads
-    ======================================================
-
-    PRESS ENTER TO RETURN
-    """)
+Press Enter to return""")
     prompt("")
     return prompt_
 
@@ -391,9 +334,7 @@ def binary_config():
                 "type": "filepath",
                 "name": "ffmpeg",
                 "message": "ffmpeg path: ",
-                "option_instruction": """
-Certain content requires decryption to process please provide the full path to ffmpeg
-""",
+                "option_instruction": "Required to decrypt/process some media. Enter the full path to ffmpeg.",
                 # the saved path, or OFSC_FFMPEG_DEFAULT when config.json
                 # has no ffmpeg key (pressing enter then saves that value)
                 "default": data.get_ffmpeg(),
@@ -415,44 +356,46 @@ def script_config():
                 "name": "after_action_script",
                 "message": "Script to run after each model action completes",
                 "default": data.get_after_action_script() or "",
-                "option_instruction": "Leave empty to skip post download script",
+                "option_instruction": "Leave empty to skip",
             },
             {
                 "type": "input",
                 "name": "post_script",
                 "message": "Script to run after all model actions complete",
                 "default": data.get_post_script() or "",
-                "option_instruction": "Leave empty to skip post download script",
+                "option_instruction": "Leave empty to skip",
             },
             {
                 "type": "input",
                 "name": "alert_script",
                 "message": "Script to run when something needs a person (login rejected, disk full)",
                 "default": data.get_alert_script() or "",
-                "option_instruction": "Leave empty to skip the alert script",
+                "option_instruction": "Leave empty to skip",
             },
             {
                 "type": "input",
                 "name": "naming_script",
                 "message": "Script to determine final filename before download",
                 "default": data.get_naming_script() or "",
-                "option_instruction": "Leave empty to skip the naming script",
+                "option_instruction": "Leave empty to skip",
             },
             {
                 "type": "input",
                 "name": "after_download_script",
-                "message": "Script that runs after download complete",
+                "message": "Script that runs after each download completes",
                 "default": data.get_after_download_script() or "",
-                "option_instruction": "Leave empty to skip the download skip script",
+                "option_instruction": "Leave empty to skip",
             },
             {
                 "type": "input",
                 "name": "skip_download_script",
                 "message": "Script to decide whether to skip a file download",
                 "default": data.get_skip_download_script() or "",
-                "option_instruction": "Leave empty to skip the download skip script",
+                "option_instruction": "Leave empty to skip",
             },
         ],
+        altx=funct,
+        more_instruction=prompt_strings.CONFIG_MENU,
     )
 
     out.update(answer)
@@ -479,14 +422,14 @@ def cdm_config():
                 "type": "filepath",
                 "name": "client-id",
                 "message": "Enter path to client id file",
-                "option_instruction": "Required if your using manual for key-mode",
+                "option_instruction": "Required if you're using manual key-mode",
                 "default": data.get_client_id() or "",
             },
             {
                 "type": "filepath",
                 "name": "private-key",
                 "message": "Enter path to private-key",
-                "option_instruction": "Required if your using manual for key-mode",
+                "option_instruction": "Required if you're using manual key-mode",
                 "default": data.get_private_key() or "",
             },
         ],
@@ -582,6 +525,7 @@ def content_config():
         data.get_filesize_max(),
         maximum=FILE_SIZE_MAX,
         what="The max file size",
+        altx=funct,
         more_instruction=prompt_strings.CONFIG_MENU,
     )
     largest = out["file_size_max"]
@@ -602,6 +546,7 @@ def content_config():
         maximum=FILE_SIZE_MAX,
         what="The min file size",
         check=not_above_max,
+        altx=funct,
         more_instruction=prompt_strings.CONFIG_MENU,
     )
     answer = promptClasses.batchConverter(
@@ -610,7 +555,7 @@ def content_config():
                 "type": "list",
                 "name": "block_ads",
                 "choices": [Choice(True, "Yes"), Choice(False, "No")],
-                "message": "Do you want to auto block post with advertisment words:\n",
+                "message": "Auto-block posts with advertisement words?",
                 "default": data.get_block_ads(),
             },
             {
@@ -630,6 +575,7 @@ def content_config():
                 "validate": prompt_validators.emptyListValidator(),
             },
         ],
+        altx=funct,
         more_instruction=prompt_strings.CONFIG_MENU,
     )
     out.update(answer)
@@ -674,7 +620,7 @@ def advanced_config() -> dict:
             {
                 "type": "list",
                 "name": "cache-mode",
-                "message": "sqlite should be fine unless your using a network drive\nSee https://grantjenks.com/docs/diskcache/tutorial.html#caveats ",
+                "message": "sqlite should be fine unless you're using a network drive\nSee https://grantjenks.com/docs/diskcache/tutorial.html#caveats",
                 "default": data.cache_mode_helper(),
                 "choices": ["sqlite", "json", "disabled", "api_disabled"],
             },
@@ -722,7 +668,7 @@ def advanced_config() -> dict:
                     Choice(True, "Yes"),
                     Choice(False, "No"),
                 ],
-                "option_instruction": "Action Mode is when at least one --action is based as an arg or --scrape-paid",
+                "option_instruction": "Action mode is when at least one --action is passed as an arg, or --scrape-paid",
             },
             {
                 "type": "list",
@@ -733,7 +679,7 @@ def advanced_config() -> dict:
                     Choice(True, "Yes"),
                     Choice(False, "No"),
                 ],
-                "option_instruction": "This will disable full scan on when previous scan used --after",
+                "option_instruction": "Disables full scan when previous scan used --after",
             },
             {
                 "type": "input",
@@ -741,13 +687,10 @@ def advanced_config() -> dict:
                 "message": "Default User Lists",
                 "default": prompt_validators.format_list(data.get_default_userlist()),
                 "filter": prompt_validators.parse_list,
-                "option_instruction": """
-A comma seperated list of userlists to set as default when retriving users
-Main user list with all active+expired users can be called main or ofscraper.main
-Active user list can be called active or ofscraper.active
-Expired user list can be called expired or ofscraper.expired
-List are case insensitive\n
-""",
+                "option_instruction": (
+                    "Comma-separated list of default user lists (case-insensitive).\n"
+                    "Built-in: main/ofscraper.main, active/ofscraper.active, expired/ofscraper.expired"
+                ),
             },
             {
                 "type": "input",
@@ -755,13 +698,10 @@ List are case insensitive\n
                 "message": "Default User Black Lists",
                 "default": prompt_validators.format_list(data.get_default_blacklist()),
                 "filter": prompt_validators.parse_list,
-                "option_instruction": """
-A comma seperated list of userlists to set as black listed
-Main user list with all active+expired users can be called main or ofscraper.main
-Active user list can be called active or ofscraper.active
-Expired user list can be called expired or ofscraper.expired
-List are case insensitive\n
-""",
+                "option_instruction": (
+                    "Comma-separated list of blacklisted user lists (case-insensitive).\n"
+                    "Built-in: main/ofscraper.main, active/ofscraper.active, expired/ofscraper.expired"
+                ),
             },
             {
                 "type": "number",
@@ -789,7 +729,7 @@ If value is 'None' or '0' no logs will be touched
                 "choices": [
                     Choice("custom", "Custom (Fingerprint hardening - Recommended)"),
                     Choice("default", "Default (Standard Python SSL)"),
-                    Choice("false", "False (Disable SSL Validation"),
+                    Choice("false", "False (Disable SSL Validation)"),
                 ],
                 "option_instruction": "Custom bypasses advanced API blocks. Default uses standard SSL. False disables validation entirely",
             },
@@ -856,8 +796,8 @@ def manual_config_prompt(configText) -> str:
                 "multiline": True,
                 "name": name,
                 "default": configText,
-                "long_message": prompt_strings.MULTI_LINE,
-                "message": "Edit config text\n===========\n",
+                "long_message": prompt_strings.CONFIG_MULTI,
+                "message": "Edit config text\n",
             }
         ]
     )

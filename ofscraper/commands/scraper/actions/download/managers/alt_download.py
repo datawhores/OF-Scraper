@@ -590,9 +590,9 @@ class AltDownloadManager(DownloadManager):
                     raise E
 
     async def _add_download_job_task(self, ele, total=None, placeholderObj=None):
-        pathstr = str(placeholderObj.tempfilepath)
+        display = self._format_job_path(str(placeholderObj.tempfilepath))
         task1 = progress_updater.download.add_job_task(
-            f"{(pathstr[:of_env.getattr('PATH_STR_MAX')] + '....') if len(pathstr) > of_env.getattr('PATH_STR_MAX') else pathstr}\n",
+            display,
             total=total,
         )
         return task1

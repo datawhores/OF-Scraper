@@ -449,6 +449,9 @@ def test_folders_and_the_free_space_limit(home, tmp_path, monkeypatch):
     report = doctor.run()
     assert result(report, "save folder")[0] == "PASS"
     assert result(report, "free-space limit")[1].startswith(f"1000 bytes, measured at {doctor.redact(str(save))}")
+    write_config(home, {"file_options": {"save_location": str(save)}, "download_options": {"system_free_min": 10 * 2**30}})
+    assert result(doctor.run(), "free-space limit")[1].startswith(f"10.0 GiB, measured at {doctor.redact(str(save))}")
+    write_config(home, {"file_options": {"save_location": str(save)}, "download_options": {"system_free_min": 1000}})
     real = doctor._device
     monkeypatch.setattr(doctor, "_device", lambda p: 1 if str(p) == str(save) else real(p) and 2)
     check_path["value"] = str(tmp_path)

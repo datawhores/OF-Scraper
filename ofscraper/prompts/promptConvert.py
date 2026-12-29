@@ -17,6 +17,7 @@ import ofscraper.utils.interactive as interactive
 # top_level is re-exported: menu.py uses it as promptClasses.top_level
 from ofscraper.prompts.cancel import (  # noqa: F401
     PromptCancelled,
+    _can_cancel,
     cancel,
     cancel_scope,
     top_level,
@@ -43,14 +44,14 @@ def wrapper(prompt_funct):
                     [
                         key_hint(prompt_funct, kwargs),
                         inspect.cleandoc(
-                            f"{kwargs.pop('option_instruction', '')}".upper()
+                            f"{kwargs.pop('option_instruction', '')}"
                         ),
                         inspect.cleandoc(
-                            f"{kwargs.get('long_instruction', prompt_strings.KEY_BOARD)}".upper()
+                            f"{kwargs.get('long_instruction', prompt_strings.KEY_BOARD)}"
                         ),
-                        "ESC: GO BACK (NO EFFECT AT TOP LEVEL)",
+                        "Esc: go back" if _can_cancel.get() else "",
                         inspect.cleandoc(
-                            f"{kwargs.pop('more_instruction', '') or kwargs.pop('more_instructions', '')}".upper()
+                            f"{kwargs.pop('more_instruction', '') or kwargs.pop('more_instructions', '')}"
                         ),
                     ],
                 )

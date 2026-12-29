@@ -17,5 +17,5 @@
   "test/test_stop_downloads.py": 42,
   "test/test_subscription_paging.py": 2,
   "test/test_username_case.py": 1,
-  "test/test_username_search_684.py": 10
+  "test/test_username_search_684.py": 9
 }

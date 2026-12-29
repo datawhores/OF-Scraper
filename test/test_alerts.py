@@ -48,6 +48,19 @@ def test_alert_reaches_discord_and_the_script(sent):
     }]
 
 
+def test_recovery_alert_uses_info_and_checkmark(sent, caplog):
+    import logging
+
+    assert alerts.failing(alerts.LOGIN, "down")
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="shared"):
+        assert alerts.recovered(alerts.LOGIN, "back")
+    assert sent.discord[-1] == "✅ OnlyFans, main_profile: back"
+    assert [(r.levelname, r.getMessage()) for r in caplog.records if "Alert:" in r.getMessage()] == [
+        ("INFO", "Alert: back")
+    ]
+
+
 def test_alert_script_runs_in_a_dry_run_with_a_300s_timeout(sent, monkeypatch):
     import ofscraper.scripts.runner as runner
 

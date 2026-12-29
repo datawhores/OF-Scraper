@@ -51,15 +51,14 @@ def areas_prompt() -> list:
     args = settings.get_args()
     message = None
     if "like" in args.actions and len(args.like_area) == 0:
-        message = "Which area(s) would you do you want to download and like"
+        message = "Which area(s) do you want to download and like?"
     elif "unlike" in args.actions and len(args.like_area) == 0:
-        message = "Which area(s) would you do you want to download and unlike"
+        message = "Which area(s) do you want to download and unlike?"
     elif "download" in args.actions and settings.get_settings().command == "OF-Scraper":
-        message = "Which area(s) would you do you want to download"
+        message = "Which area(s) do you want to download?"
     more_instruction = (
-        """Hint: Since you have Like or Unlike set
-    You must select one or more of Timeline,Pinned,Archived, or Label
-"""
+        "Hint: Like/Unlike is enabled. You must select one or more of "
+        "Timeline, Pinned, Archived, Labels, or Streams."
         if ("like" in args.actions or "unlike" in args.actions)
         and len(args.like_area) == 0
         else ""
@@ -78,28 +77,28 @@ def areas_prompt() -> list:
 
 def like_areas_prompt(like=True) -> list:
     return _areas_prompt(
-        f"Which area(s) would you to perform {'like' if like else 'unlike'} actions on",
+        f"Which area(s) do you want to {'like' if like else 'unlike'}?",
         sites.like_areas(),
     )
 
 
 def download_areas_prompt() -> list:
     return _areas_prompt(
-        "Which area(s) would you to perform download actions on",
+        "Which area(s) do you want to download?",
         sites.post_areas(),
     )
 
 
 def metadata_areas_prompt() -> list:
     return _areas_prompt(
-        "Which area(s) would you to perform metadata actions on",
+        "Which area(s) do you want to fetch metadata for?",
         sites.post_areas(),
     )
 
 
 def db_areas_prompt() -> list:
     return _areas_prompt(
-        "Which area(s) would you to database  information from",
+        "Which area(s) do you want database information from?",
         sites.db_areas(),
         with_labels=False,
     )
@@ -107,7 +106,7 @@ def db_areas_prompt() -> list:
 
 def metadata_anon_areas_prompt() -> list:
     return _areas_prompt(
-        "Which area(s) would you to perform metadata actions on anonymously",
+        "Which area(s) do you want to fetch metadata for anonymously?",
         sites.anon_areas(),
     )
 
@@ -139,7 +138,7 @@ def scrape_paid_prompt():
             {
                 "type": "list",
                 "name": name,
-                "message": "Scrape entire paid page\n\n[Warning: initial Scan can be slow]\n[Caution: You should not need this unless you are looking to scrape paid content from a deleted/banned model]",
+                "message": "Scrape entire paid page?",
                 "choices": [Choice(True, "True"), Choice(False, "False", enabled=True)],
                 "long_instruction": prompt_strings.SCRAPE_PAID,
                 "default": False,
@@ -152,18 +151,16 @@ def scrape_paid_prompt():
 
 def reset_areas_prompt() -> str:
     name = "reset areas"
-    print(
-        f"\n\nDownload Area: {areas.get_download_area() if bool(areas.get_download_area()) else None}"
-    )
-    print(
-        f"Like Area: {areas.get_like_area() if bool(areas.get_like_area()) else None}\n\n"
-    )
+    dl_area = areas.get_download_area()
+    like_area = areas.get_like_area()
+    print(f"\nDownload Area: {', '.join(sorted(dl_area)) if dl_area else 'None'}")
+    print(f"Like Area: {', '.join(sorted(like_area)) if like_area else 'None'}\n")
     answer = promptClasses.batchConverter(
         *[
             {
                 "type": "list",
                 "name": name,
-                "message": "Do you want to reset selected area(s)",
+                "message": "Do you want to reset the selected area(s)?",
                 "choices": [
                     Choice("Download", "Download area only + Scrape Paid"),
                     Choice("Like", "Like area only"),
@@ -171,7 +168,7 @@ def reset_areas_prompt() -> str:
                     "No",
                 ],
                 "default": "No",
-                "long_instruction": "like area is used for like and unlike\ndownload area is used for download",
+                "long_instruction": "Like area is used for like/unlike; download area is used for download.",
             }
         ]
     )

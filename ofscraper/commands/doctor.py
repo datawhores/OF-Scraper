@@ -75,10 +75,14 @@ class Report:
 
     def text(self):
         width = max(len(r["check"]) for r in self.results)
-        return "\n".join(
-            f"{r['status']:<5} {r['check']:<{width}}  {r['detail']}".rstrip()
-            for r in self.results
-        )
+        pad = " " * (5 + 1 + width + 2)
+        lines = []
+        for r in self.results:
+            parts = r["detail"].split("\n")
+            lines.append(f"{r['status']:<5} {r['check']:<{width}}  {parts[0]}".rstrip())
+            for cont in parts[1:]:
+                lines.append(f"{pad}{cont}".rstrip())
+        return "\n".join(lines)
 
 
 def config_path(given=None):
@@ -646,14 +650,19 @@ def check_keys(config, site, report, folder=None):
             # a server of the user's own (#677): only its host is shown, as
             # the address can hold a login
             host = host or "an unreadable address"
-            report.add(WARN, "key files",
-                       f"key mode cdrm: keys are asked from the server in OFSC_CDRM_URL ({host}), which is sent"
-                       " your OnlyFans cookies, so use only a server you run (not contacted by this check)."
-                       f" The cdrm mode is deprecated: to stop using it, set key-mode-default to manual; {fix}")
+            report.add(
+                WARN,
+                "key files",
+                f"key mode cdrm: OFSC_CDRM_URL ({host}) receives your OnlyFans cookies; use only a server you run (not contacted).\n"
+                f"Fix: cdrm mode is deprecated; set key-mode-default to manual; {fix}",
+            )
             return
-        report.add(WARN, "key files",
-                   "key mode cdrm: the cdrm service doesn't work, so protected videos will fail"
-                   f" (not contacted by this check). Set key-mode-default to manual; {fix}")
+        report.add(
+            WARN,
+            "key files",
+            "key mode cdrm: the cdrm service doesn't work, so protected videos will fail (not contacted).\n"
+            f"Fix: set key-mode-default to manual; {fix}",
+        )
         return
     if mode != "manual":
         report.add(PASS, "key files", f"key mode {mode}: no key files needed")
@@ -785,15 +794,26 @@ def _check_save(report, name, save):
         report.add(FAIL, name, f"{save} isn't there, nor is its drive {save.anchor}")
 
 
+def _fmt_bytes(n):
+    if n >= 2**30:
+        return f"{n / 2**30:.1f} GiB"
+    if n >= 2**20:
+        return f"{n / 2**20:.1f} MiB"
+    if n >= 2**10:
+        return f"{n / 2**10:.1f} KiB"
+    return f"{n} bytes"
+
+
 def _check_limit(report, name, limit, save):
     measured = _check_path(save)
     if _device(measured) is None:
         report.add(FAIL, name, f"measures {measured}, which isn't there (set OFSC_DISK_SPACE_CHECK_PATH)")
     elif save.is_dir() and _device(measured) != _device(save):
         report.add(WARN, name,
-                   f"measures {measured}, but downloads go to another disk ({save}); set OFSC_DISK_SPACE_CHECK_PATH")
+                   f"measures {measured}, but downloads go to another disk ({save})\n"
+                   "Fix: set OFSC_DISK_SPACE_CHECK_PATH")
     else:
-        report.add(PASS, name, f"{limit} bytes, measured at {measured}, {_free(measured)}")
+        report.add(PASS, name, f"{_fmt_bytes(limit)}, measured at {measured}, {_free(measured)}")
 
 
 def check_database(report):
@@ -1048,10 +1068,13 @@ def check_ssl(config, report):
     elif mode in ("custom", "default"):
         report.add(PASS, "ssl_verify", mode)
     else:
-        report.add(WARN, "ssl_verify",
-                   f"{value!r} isn't custom, default or false, so it's used as custom."
-                   " Set advanced_options.ssl_verify to one of them, or choose it in"
-                   " the config menu: Advanced Options, Choose SSL Validation Mode")
+        report.add(
+            WARN,
+            "ssl_verify",
+            f"{value!r} isn't custom, default or false, so it's used as custom.\n"
+            "Fix: set advanced_options.ssl_verify to one of them, or choose it in"
+            " the config menu: Advanced Options, Choose SSL Validation Mode",
+        )
 
 
 def run(config=None, profile=None, site=None, online=False):

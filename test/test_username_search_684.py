@@ -95,7 +95,6 @@ def test_exclusions_apply_to_both_lookup_methods(monkeypatch, count, mode):
     monkeypatch.setattr(retriver.settings, "get_settings", lambda: options)
     monkeypatch.setattr(retriver.sites, "is_fansly", lambda: False)
     monkeypatch.setattr(retriver, "get_sub_count", lambda: (count, 0))
-    monkeypatch.setattr(retriver.console, "get_shared_console", Mock())
     monkeypatch.setattr(retriver.activity, "update_task", Mock())
     monkeypatch.setattr(retriver.subscriptions, "get_subscriptions", AsyncMock(return_value=[creator]))
     monkeypatch.setattr(retriver.individual, "get_subscription", AsyncMock(return_value=[creator]))

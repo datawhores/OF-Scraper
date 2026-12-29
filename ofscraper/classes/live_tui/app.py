@@ -283,7 +283,7 @@ class LiveStreamApp(App):
             except RuntimeError:
                 # The watcher may have finished between the check and dispatch.
                 pass
-        self.notify("Watcher is not active right now.", severity="warning")
+        self.notify("Watcher is not active.", severity="warning")
         return False
 
     # ------------------------------------------------------------------ event handlers
@@ -444,7 +444,7 @@ class LiveStreamApp(App):
         except NoMatches:
             return
         if entry is None:
-            title_widget.update("Live Chat (--live-chat)")
+            title_widget.update("Live Chat")
         else:
             title_widget.update(
                 f"Live Chat — @{entry.username} ({entry.chat_count} msg)"
@@ -711,9 +711,9 @@ class LiveStreamApp(App):
             extra = set(getattr(self._watcher, "extra_usernames", None) or ())
             self._store.drop_offline_except(extra)
             self._rebuild_table()
-            self.notify(f"Excluded {scope}; tracking explicit usernames only.")
+            self.notify(f"Excluded {scope}; explicit usernames only.")
         else:
-            self.notify(f"Included all {scope}; polling now...")
+            self.notify(f"Included {scope}; polling...")
         self._refresh_telemetry()
 
     def action_show_add_user(self) -> None:
@@ -791,7 +791,7 @@ class LiveStreamApp(App):
         self._store.restore_usernames(self._site_label.lower(), names)
         self._store.mark_explicit(self._site_label.lower(), names)
         self.notify(
-            f"Added {', '.join(names)} to live watchlist; checking now...", markup=False
+            f"Added {', '.join(names)}; checking...", markup=False
         )
 
     def _remove_entry(self, entry: StreamRowState) -> None:
@@ -810,7 +810,7 @@ class LiveStreamApp(App):
         self._store.remove_entry(entry)
         self._rebuild_table()
         self._refresh_telemetry()
-        self.notify(f"Removed @{entry.username} from tracking.", markup=False)
+        self.notify(f"Removed @{entry.username}.", markup=False)
 
     def action_remove_creator(self) -> None:
         entry = self._selected_entry()
@@ -821,7 +821,7 @@ class LiveStreamApp(App):
 
     def action_poll_now(self) -> None:
         if self._call_watcher("request_poll"):
-            self.notify("Checking for live streams now...")
+            self.notify("Polling now...")
 
     def _stop_entry(self, entry: StreamRowState) -> None:
         if entry.status in STOPPABLE_STATUSES:
@@ -831,7 +831,7 @@ class LiveStreamApp(App):
             self._upsert_row(entry)
             self.notify(f"Stopping {entry.username}...", markup=False)
         else:
-            self.notify(f"{entry.username} is not currently active.", markup=False)
+            self.notify(f"{entry.username} is not active.", markup=False)
 
     def _resume_entry(self, entry: StreamRowState) -> None:
         if entry.status in RESUMABLE_STATUSES:
@@ -861,7 +861,7 @@ class LiveStreamApp(App):
         import ofscraper.utils.live.view as view
 
         if entry.status != "recording" or not entry.part_paths:
-            self.notify(f"{entry.username} isn't being recorded right now, so there's nothing to show.", markup=False)
+            self.notify(f"{entry.username} isn't recording.", markup=False)
             return
         site = entry.key.split(":", 1)[0]
         try:
@@ -870,7 +870,7 @@ class LiveStreamApp(App):
             self.notify(str(e), severity="warning", markup=False)
             return
         self.notify(
-            f"Opening {entry.username} in VLC..." if opened else f"{entry.username} is open in VLC already.",
+            f"Opening {entry.username} in VLC..." if opened else f"{entry.username} already open in VLC.",
             markup=False,
         )
 
@@ -888,7 +888,7 @@ class LiveStreamApp(App):
         self._store.stop_all()
         self._rebuild_table()
         self._refresh_telemetry()
-        self.notify(f"Stopping {len(ids)} active/online stream(s)...")
+        self.notify(f"Stopping {len(ids)} stream(s)...")
 
     def action_start_all(self) -> None:
         if not self._call_watcher("resume_all"):
@@ -896,11 +896,11 @@ class LiveStreamApp(App):
         self._store.resume_all()
         self._rebuild_table()
         self._refresh_telemetry()
-        self.notify("Resumed all creators and polling now...")
+        self.notify("Resumed all; polling...")
 
     def action_toggle_pause(self) -> None:
         if not self.watch:
-            self.notify("One-shot (--live) mode does not repeat polls.")
+            self.notify("One-shot mode does not repeat polls.")
             return
         if not self._call_watcher("set_paused", not self._paused):
             return
@@ -916,7 +916,7 @@ class LiveStreamApp(App):
         if self._max_concurrent <= floor:
             if active_count > 1:
                 self.notify(
-                    f"Cannot lower slots below {active_count} active recording(s).",
+                    f"Can't go below {active_count} active recording(s).",
                     severity="warning",
                 )
             return
@@ -930,7 +930,7 @@ class LiveStreamApp(App):
             return
         self._max_concurrent = count
         self._refresh_telemetry()
-        self.notify(f"Max concurrent recordings set to {count}")
+        self.notify(f"Slots set to {count}")
 
     def _sync_chat_button(self) -> None:
         btn = self.query_one("#btn_toggle_chat", Button)
@@ -948,7 +948,7 @@ class LiveStreamApp(App):
         self._sync_chat_button()
         self._refresh_telemetry()
         msg = (
-            "enabled (applies to new stream starts)"
+            "enabled (new streams)"
             if self._chat_enabled
             else "disabled"
         )
@@ -1041,7 +1041,7 @@ class LiveStreamApp(App):
             self._user_aborted = True
         self._refresh_telemetry()
         self.notify(
-            "Finalizing active recordings cleanly... Press Ctrl+X or q again to force quit.",
+            "Stopping recordings... Press Ctrl+X or q again to force quit.",
             severity="warning",
         )
 

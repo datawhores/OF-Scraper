@@ -34,22 +34,22 @@ def printStartValues():
 
 
 def printEndValues():
-    print_system_log()
+    print_system_log(info_level=logging.DEBUG)
     print_start_message()
     print_latest_version()
 
 
-def print_system_log():
+def print_system_log(info_level=logging.INFO):
     log = logging.getLogger("shared")
     # print info
-    log.info(f"Log Level: {settings.get_settings().log_level}")
-    log.info(f"Output Level: {settings.get_settings().output_level}")
-    log.info(f"Discord Level: {settings.get_settings().discord_level}")
-    log.info(f"Version: {__version__}")
+    log.log(info_level, f"Log Level: {settings.get_settings().log_level}")
+    log.log(info_level, f"Output Level: {settings.get_settings().output_level}")
+    log.log(info_level, f"Discord Level: {settings.get_settings().discord_level}")
+    log.log(info_level, f"Version: {__version__}")
     log.debug(f"Platform: {platform.platform()}")
-    log.info(f"Config path: {str(common_paths.get_config_path())}")
-    log.info(f"Profile path: {str(common_paths.get_profile_path())}")
-    log.info(f"Log folder: {str(common_paths.get_config_home()/'logging')}")
+    log.log(info_level, f"Config path: {str(common_paths.get_config_path())}")
+    log.log(info_level, f"Profile path: {str(common_paths.get_profile_path())}")
+    log.log(info_level, f"Log folder: {str(common_paths.get_config_home()/'logging')}")
     log.debug(f"SSL paths: {ssl.get_default_verify_paths()}")
     log.debug(f"Python version: {platform.python_version()}")
     log.debug(f"Certifi: {certifi.where()}")
@@ -122,7 +122,7 @@ def print_latest_version():
             "[bold yellow]OF-Scraper can't check version (probably from zip)[/bold yellow]"
         )
     elif ".dev" in __version__ or not is_newer(new_version, __version__):
-        log.warning("[bold yellow]OF-Scraper up to date[/bold yellow]")
+        log.info("OF-Scraper up to date")
     else:
         log.warning(
             f"[bold yellow]new version of OF-Scraper available[/bold yellow]: [bold]{new_version}[/bold]"

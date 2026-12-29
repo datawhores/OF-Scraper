@@ -1,254 +1,96 @@
 # both names: the keyboard can be a Mac's when the app runs elsewhere
-ALT = "ALT/OPTION"
+ALT = "Alt/Option"
 
-CHECKLISTINSTRUCTIONS = """
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
+_WT_NOTE = "(In Windows Terminal, Ctrl+V pastes instead — use Alt+V.)"
 
-Instructions
-============================================================
-Enter one of the  'SELECT KEYS' to confirm
+CHECKLISTINSTRUCTIONS = f"""\
+Selection help (minimum: 1, maximum: 1)
+  Select:   END | HOME | PAGEUP | PAGEDOWN | SPACE | ENTER | Shift+Right
+  Move:     TAB | Shift+Tab (selects and moves cursor)
+  Back:     Esc (no effect at top level)
+  {_WT_NOTE}
+Press Enter to return"""
 
-MINUMUM CHOICE: 1
-MAX CHOICE:1
-============================================================
+_FUZZY_BODY = """\
+Selection help (minimum: 1, maximum: all; parentheses show selected count)
+  Confirm:          ENTER
+  Select:           END | HOME | PAGEUP | PAGEDOWN | Shift+Right
+  Select & move:    TAB | Shift+Tab
+  Select all/none:  CTRL+A (select all, or clear if all selected)
+  Select all:       CTRL+S
+  Clear all:        CTRL+D"""
 
-KEYS
-============================================================
+_FUZZY_FOOTER = f"""\
+  Back:             Esc (no effect at top level)
+  {_WT_NOTE}
+Press Enter to return"""
 
-   SELECT KEYS
-   ======================================================================
-   END  |  HOME   | PAGEUP | PAGEDOWN | SPACE | ENTER | shift+right
-   ========================================================================
-
-   SPECIAL SELECT
-   Will select and move cursor
-   ================
-   TAB | SHIFT+TAB
-   =================
-
-
-==============================================================
-PRESS ENTER TO RETURN
-
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
-"""
-
-_FUZZY_BODY = """
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
-
-Instructions
-=========================================================================
-Enter Confirm KEY to confirm selection
-
-Parantheses indicates number of selected user
-
-
-MINUMUM CHOICE: 1
-MAX CHOICE:ALL
-
-=========================================================================
-
-KEYS
-=========================================================================
-  CONFIRM KEY
-  ============
-  ENTER
-  ================
-
-
-   SELECT KEYS
-   ================================================
-   END  |  HOME | PAGEUP | PAGEDOWN | shift+right
-   ================================================
-
-   SPECIAL SELECT
-   Will select and move cursor
-   ================
-   TAB | SHIFT+TAB
-   =================
-
-
-  TOGGLE ALL FALSE
-   ========
-   CTRL+D
-   ========
-
-  TOGGLE ALL TRUE
-   ========
-   CTRL+S
-   ========
-
-   TOGGLE ALL
-   Selects all, or clears all when all are selected
-   ========
-   CTRL+A
-   ========
-"""
-
-_FUZZY_FOOTER = """===================================================================
-PRESS ENTER TO RETURN
-
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&"""
-
-FUZZY_INSTRUCTION = f"{_FUZZY_BODY}   \n\n{_FUZZY_FOOTER}"
+FUZZY_INSTRUCTION = f"{_FUZZY_BODY}\n{_FUZZY_FOOTER}"
 
 MODEL_FUZZY = (
-    f"{_FUZZY_BODY}\n\n"
-    "   CHANGE FILTER/SORT\n"
-    "   ========\n"
-    f"   {ALT}+X|CTRL+B\n"
-    "   ========\n"
+    f"{_FUZZY_BODY}\n"
+    f"  Filter/sort:      {ALT}+X | Ctrl+B\n"
     f"{_FUZZY_FOOTER}"
 )
 
-SCRAPE_PAID = f"""
-This is meant really for scraping content for deleted models
-This can greatly increase the time needed for a single scrape
+SCRAPE_PAID = f"""\
+Intended mainly for scraping paid content from deleted/banned models.
+This can greatly increase scrape time and isn't needed on every run.
+Help: [{ALT}+V] / [Ctrl+V] (Windows Terminal: Alt+V)"""
 
-It should not be needed to turn this on everytime, especially with  frequent scrapes
+SINGLE_LINE = f"""\
+Input help
+  Submit: END | HOME | PAGEUP | PAGEDOWN | SPACE | ENTER | Shift+Right
+  Back:   Esc (no effect at top level)
+  {_WT_NOTE}
+Press Enter to return"""
 
-SHOW KEYBINDINGS AND INSTRUCTIONS: [{ALT}+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
-"""
+TEXT_INPUT = f"""\
+Text input help
+  HIT ENTER to submit text.
+  Spaces are kept; HOME and END move the cursor.
+  Back: Esc (no effect at top level)
+  {_WT_NOTE}
+Press Enter to return"""
 
-SINGLE_LINE = """
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
+KEY_BOARD = f"Help: [{ALT}+V] / [Ctrl+V] (Windows Terminal: Alt+V)"
 
+NUMBER = f"Help: [{ALT}+V] / [Ctrl+V] (Windows Terminal: Alt+V)"
 
-Instructions for submitting text
-=========================================================================
-HIT one of the 'SUBMIT KEYs' to submit text
-===========================================================================
+MODEL_SELECT = (
+    f"Sort/filter: [{ALT}+X] or [Ctrl+B] | Details: [{ALT}+D] | Range: [{ALT}+B]"
+)
+PRICE_DETAILS = f"Price info: [{ALT}+D]"
+FILTER_DETAILS = f"Current filters/sorting: [{ALT}+D]"
+LIST_PROMPT_INFO = (
+    "Lists are case-insensitive; separate with commas or newlines.\n"
+    "Leave empty to use defaults."
+)
 
-KEYS
-==========================================================================
+SORT_DETAILS = f"Current sorting: [{ALT}+D]"
 
-   SUBMIT KEYs
-   ======================================================================
-   END  |  HOME   | PAGEUP | PAGEDOWN | SPACE | ENTER | shift+right
-   ========================================================================
-
-==============================================================================
-PRESS ENTER TO RETURN
-
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&"""
-
-TEXT_INPUT = """
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
-
-
-Instructions for submitting text
-=========================================================================
-HIT ENTER to submit text
-===========================================================================
-
-KEYS
-==========================================================================
-
-   SUBMIT KEY
-   ======================================================================
-   ENTER
-   ========================================================================
-
-   Spaces are part of the text, and HOME and END move the cursor
-
-==============================================================================
-PRESS ENTER TO RETURN
-
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&"""
-
-KEY_BOARD = f"""
-SHOW KEYBINDINGS AND INSTRUCTIONS: [{ALT}+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
-"""
-
-NUMBER = f"""
-SHOW INSTRUCTIONS: [{ALT}+V] or [CTRL+V] (in Windows Terminal, Ctrl+V pastes instead)
-"""
-
-MODEL_SELECT = f"""
-CHANGE SORT/FILTER: [{ALT}+X] or [CTRL+B]
-MODEL DETAILS: [{ALT}+D] ||| RANGE SELECT: [{ALT}+B]
-"""
-PRICE_DETAILS = f"""
-SHOW CURRENT PRICE STATUS/INFO: [{ALT}+D]
-"""
-FILTER_DETAILS = f"""
-SHOW CURRENT FILTERS/SORTING: [{ALT}+D]
-"""
-LIST_PROMPT_INFO = """
-List are case-insensitive and should be seperate via comma and/or via 'Enter Key'
-Default List are used if input is empty
-"""
-
-SORT_DETAILS = f"""
-SHOW CURRENT SORTING: [{ALT}+D]
-"""
-
-MULTI_LINE = """
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
-
-Instructions for editing
-===========================================================================
-HIT one of the 'SUBMIT' combinations when your auth syntax is corrected
-============================================================================
-
-KEYS
-===========================================================================
-   SUBMIT
-   ==============================================================================
-   END+ENTER  |  HOME+ENTER   | PAGEUP+ENTER | PAGEDOWN+ENTER | SPACE+ENTER
-   ================================================================================
-
-==============================================================================
-PRESS ENTER TO RETURN
-
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
-"""
+MULTI_LINE = f"""\
+Multiline editing help
+  Submit: END+ENTER | HOME+ENTER | PAGEUP+ENTER | PAGEDOWN+ENTER | SPACE+ENTER
+  Back:   Esc (no effect at top level)
+  {_WT_NOTE}
+Press Enter to return"""
 
 SELECT_HINT = "TAB: SELECT ||| CTRL+A: SELECT ALL ||| ENTER: CONTINUE"
 SUBMIT_HINT = "SPACE, THEN ENTER: SUBMIT ||| ENTER: NEW LINE"
 
-AUTH_MULTI = """
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
+AUTH_MULTI = f"""\
+Auth editing help
+  Submit when done: END+ENTER | HOME+ENTER | PAGEUP+ENTER | PAGEDOWN+ENTER | SPACE+ENTER
+  Back: Esc (no effect at top level)
+  {_WT_NOTE}
+Press Enter to return"""
 
+CONFIG_MULTI = f"""\
+Config editing help
+  Submit when done: END+ENTER | HOME+ENTER | PAGEUP+ENTER | PAGEDOWN+ENTER | SPACE+ENTER
+  Back: Esc (no effect at top level)
+  {_WT_NOTE}
+Press Enter to return"""
 
-Instructions for editing auth
-=========================================================================
-HIT one of the 'SUBMIT' combinations to confirm text
-=========================================================================
-
-KEYS
-=========================================================================
-
-   SUBMIT KEYs
-   =============================================================================
-   END+ENTER  |  HOME+ENTER   | PAGEUP+ENTER | PAGEDOWN+ENTER | SPACE+ENTER
-   =============================================================================
-
-==============================================================================
-PRESS ENTER TO RETURN
-
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
-"""
-
-CONFIG_MULTI = """
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
-
-Instructions for editing config
-=========================================================================
-HIT one of the 'SUBMIT' combinations when your auth syntax is corrected
-=========================================================================
-
-KEYS
-=========================================================================
-   SUBMIT KEYs
-   ================================================================================
-   END+ENTER  |  HOME+ENTER   | PAGEUP+ENTER | PAGEDOWN+ENTER | SPACE+ENTER
-   ===============================================================================
-
-==============================================================================
-PRESS ENTER TO RETURN
-
-&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
-"""
-
-CONFIG_MENU = f"CONFIG SECTIONS DETAILS: [{ALT}+X]"
+CONFIG_MENU = f"Section help: [{ALT}+X]"

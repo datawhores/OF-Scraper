@@ -39,8 +39,19 @@ def test_help_is_bound_to_alt_v_and_ctrl_v():
 def test_help_text_says_where_ctrl_v_pastes_instead():
     for name in ("KEY_BOARD", "NUMBER", "SCRAPE_PAID"):
         text = getattr(prompt_strings, name)
-        assert f"[{prompt_strings.ALT}+V] or [CTRL+V]" in text
-        assert "in Windows Terminal, Ctrl+V pastes instead" in text
+        assert f"[{prompt_strings.ALT}+V] / [Ctrl+V]" in text
+        assert "Windows Terminal: Alt+V" in text
+    for name in (
+        "CHECKLISTINSTRUCTIONS",
+        "FUZZY_INSTRUCTION",
+        "MODEL_FUZZY",
+        "SINGLE_LINE",
+        "TEXT_INPUT",
+        "MULTI_LINE",
+        "AUTH_MULTI",
+        "CONFIG_MULTI",
+    ):
+        assert "Windows Terminal, Ctrl+V pastes instead" in getattr(prompt_strings, name)
 
 # ----------------------------------------------------------------------
 # From test_live_resize.py
@@ -156,8 +167,8 @@ def test_validation_float_with_zero_height_instruction(rows):
 
 @pytest.mark.parametrize("prompt_type", ["fuzzy", "list"])
 @pytest.mark.parametrize("instruction, rows", [
-    ("Short\n\n" + "x" * 21 + "\n" + "y" * 20, 7),
-    ("\u754c" * 11, 4),
+    ("Short\n\n" + "x" * 21 + "\n" + "y" * 20, 6),
+    ("\u754c" * 11, 3),
 ])
 @pytest.mark.parametrize("resize", [False, True])
 def test_validation_float_above_multiline_instruction(
@@ -188,8 +199,7 @@ def test_validation_float_above_multiline_instruction(
         hint = f"{prompt_strings.SELECT_HINT}\n" if prompt_type == "fuzzy" else ""
         # Empty more_instruction adds no trailing newline or empty row.
         assert help_window.content.text() == [
-            ("class:long_instruction", hint + instruction.upper()
-             + "\nESC: GO BACK (NO EFFECT AT TOP LEVEL)")
+            ("class:long_instruction", hint + instruction + "\nEsc: go back")
         ]
         assert help_window.wrap_lines()
         app = prompt.application
@@ -220,7 +230,7 @@ def test_validation_float_above_multiline_instruction(
         else prompt_convert.inquirer.select
     )
     monkeypatch.setattr(prompt_class, "execute", execute)
-    with create_app_session(input=DummyInput(), output=output):
+    with create_app_session(input=DummyInput(), output=output), prompt_convert.cancel_scope():
         assert prompt_convert.getType(prompt_type)(
             message="Choose",
             choices=["One", "Two"],
@@ -329,3 +339,55 @@ def test_other_value_types_are_shown(monkeypatch, value):
     cells = table.get_styled(row)
     assert [c.plain for c in cells] == [str(value), "7"]
     assert str(cells[0].style) == "bold white"
+
+
+def test_browser_auth_submenu_supports_back_and_selection(monkeypatch):
+    import ofscraper.prompts.prompt_groups.auth as auth_prompts
+
+    monkeypatch.setattr(auth_prompts.browser_login, "installed", lambda: [])
+    replies = iter([
+        {"browser": "__cookie_browser__"},
+        {"browser": "__back__"},
+        {"browser": "__cookie_browser__"},
+        {"browser": "Firefox"},
+    ])
+    seen_choices = []
+
+    def fake_batch(*questions):
+        seen_choices.append(questions[0]["choices"])
+        return next(replies)
+
+    monkeypatch.setattr(auth_prompts.promptClasses, "batchConverter", fake_batch)
+    assert auth_prompts.prompt_for_browser_auth() == "Firefox"
+    assert len(seen_choices) == 4
+
+
+def test_price_info_and_filters_have_no_leading_indent_shift(monkeypatch):
+    import io
+
+    from rich.console import Console
+
+    import ofscraper.prompts.utils.prompt_helpers as helpers
+    from test.settings_helpers import build_settings
+
+    buf = io.StringIO()
+    con = Console(file=buf, force_terminal=False, width=120)
+    monkeypatch.setattr(helpers.console, "get_other_console", lambda: con)
+    monkeypatch.setattr(helpers, "prompt", lambda *a, **k: "")
+    monkeypatch.setattr(
+        helpers.settings,
+        "get_settings",
+        lambda: build_settings(sort="name", desc=False),
+    )
+    helpers.price_info(None)
+    lines = buf.getvalue().splitlines()
+    assert lines[0].startswith("===")
+    assert any(line.startswith("  current_price:") for line in lines)
+
+    buf.seek(0)
+    buf.truncate(0)
+    helpers.get_current_filters(None)
+    lines = buf.getvalue().splitlines()
+    assert lines[0].startswith("===")
+    assert any(line.startswith("Subscription:") for line in lines)
+    assert any(line.startswith("  current_price:") for line in lines)

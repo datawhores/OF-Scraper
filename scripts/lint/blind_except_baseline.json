@@ -97,7 +97,6 @@
   "ofscraper/utils/paths/names.py:BLE001": 1,
   "ofscraper/utils/system/extras.py:BLE001": 1,
   "ofscraper/utils/system/ffprobe.py:BLE001": 2,
-  "ofscraper/utils/system/speed.py:BLE001": 1,
   "ofscraper/utils/system/system.py:BLE001": 1,
   "ofscraper/utils/text.py:BLE001": 1
 }

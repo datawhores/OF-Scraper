@@ -247,9 +247,9 @@ def test_stats_count_a_skipped_item_as_missing(run_queue):
     rows = [_row(0, 1), _row(1, 2), _row(2, 3)]
     app = run_queue(rows, {1: SIZE_SKIPPED, 2: DOWNLOADED, 3: FAILED})
     text = app.nodes["#db_info_bar"].text
-    assert "[DL'd: 1]" in text
-    assert "[Missing: 2]" in text
-    assert "[Unique Missing: 2]" in text
+    assert "1 dl'd" in text
+    assert "2 missing" in text
+    assert "2 unique" in text
 
 
 def test_downloaded_false_filter_keeps_a_skipped_item(run_queue):

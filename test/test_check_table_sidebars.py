@@ -349,11 +349,8 @@ def test_number_and_unit_set_the_size_in_bytes(args):
     async def steps(app, pilot):
         await _set(pilot, app, "download_size_max", "50", MB)
         assert args.size_max == 50 * MB
-        # the hint doesn't repeat the size in bytes
-        assert _hint(app, "download_size_max") == (
-            "Whole numbers only. Empty or 0 = no limit.",
-            False,
-        )
+        # the hint doesn't repeat the size in bytes or the sidebar's limit note
+        assert _hint(app, "download_size_max") == ("", False)
 
         await _set(pilot, app, "download_size_max", unit=GB)
         assert args.size_max == 50 * GB
@@ -380,10 +377,7 @@ def test_empty_or_zero_means_no_limit(args):
         assert args.size_min == 0
         await _set(pilot, app, "download_size_min", "0")
         assert args.size_min == 0
-        assert _hint(app, "download_size_min") == (
-            "Whole numbers only. Empty or 0 = no limit.",
-            False,
-        )
+        assert _hint(app, "download_size_min") == ("", False)
 
     _drive_sizeunits(steps)
 
@@ -412,6 +406,7 @@ def test_min_above_max_is_applied_at_once_with_a_warning(args):
         assert args.size_min == 20 * MB
         text, error = _hint(app, "download_size_min")
         assert not error and _warning(app, "download_size_min")
+        assert not _warning(app, "download_size_max")
         assert "above the max (10 MiB)" in text and "Not applied" not in text
 
         # raising the max clears the warning
@@ -419,9 +414,7 @@ def test_min_above_max_is_applied_at_once_with_a_warning(args):
         assert args.size_max == 30 * MB
         assert args.size_min == 20 * MB
         assert not _warning(app, "download_size_min")
-        assert _hint(app, "download_size_min")[0] == (
-            "Whole numbers only. Empty or 0 = no limit."
-        )
+        assert _hint(app, "download_size_min")[0] == ""
 
     _drive_sizeunits(steps)
 

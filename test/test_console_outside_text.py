@@ -33,6 +33,13 @@ def test_welcome_line_with_brackets_in_the_name(monkeypatch):
     assert f"Welcome, {TRICKY} | user[1]" in buf.getvalue()
 
 
+def test_welcome_line_deduplicates_matching_name_and_username(monkeypatch):
+    con, buf = _console()
+    monkeypatch.setattr(me.console, "get_shared_console", lambda: con)
+    me.print_user("anon", "anon")
+    assert buf.getvalue().strip() == "Welcome, anon"
+
+
 def test_deleted_log_file_path_with_brackets(monkeypatch, tmp_path):
     con, buf = _console()
     # "/" isn't allowed in Windows names, so use tags that restyle instead

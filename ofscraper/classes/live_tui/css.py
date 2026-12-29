@@ -19,6 +19,10 @@ Screen {
     padding: 0 1;
 }
 
+#telemetry_mid {
+    width: 2fr;
+}
+
 #action_bar {
     height: auto;
     layout: vertical;

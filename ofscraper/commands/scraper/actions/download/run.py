@@ -35,9 +35,8 @@ from ofscraper.commands.scraper.actions.download.managers.fansly_stream_download
 from ofscraper.commands.scraper.actions.download.managers.main_download import (
     MainDownloadManager,
 )
-from ofscraper.commands.scraper.actions.download.utils import silent
+from ofscraper.commands.scraper.actions.download.utils import failure, silent
 from ofscraper.commands.scraper.actions.download.utils.desc import desc
-from ofscraper.commands.scraper.actions.download.utils.failure import failure_group
 from ofscraper.commands.scraper.actions.download.utils.refresh import (
     fansly_refresher,
     fresh_before_download,
@@ -61,6 +60,18 @@ async def consumer(aws, task1, medialist, lock, on_result=None):
             break
         if not await handle_one(data, task1, lambda: len(medialist), on_result):
             break
+
+
+def _short_media_label(ele):
+    if not ele:
+        return "Download"
+    media_id = getattr(ele, "id", None)
+    post_id = getattr(ele, "post_id", None)
+    if media_id is not None and post_id is not None:
+        return f"Media:{media_id} Post:{post_id}"
+    if media_id is not None:
+        return f"Media:{media_id}"
+    return "Download"
 
 
 async def handle_one(data, task1, total, on_result=None):
@@ -100,7 +111,16 @@ async def handle_one(data, task1, total, on_result=None):
             media_type = "stopped"
             num_bytes_downloaded = 0
     except Exception as e:
+        group = failure.failure_group(e)
+        if group == failure.OTHER:
+            reason = _failure_reason(e) or type(e).__name__
+            summary = f"{type(e).__name__}: {reason}"
+        else:
+            summary = group
         common_globals.log.warning(
+            f"{_short_media_label(ele)} download failed: {summary}"
+        )
+        common_globals.log.debug(
             f"{get_medialog(ele)} download failed: {e}"
         )
         common_globals.log.traceback_(traceback.format_exc())
@@ -175,7 +195,11 @@ async def handle_one(data, task1, total, on_result=None):
         if not stop.requested.is_set():
             await asyncio.sleep(1)
     except Exception as e:
+        reason = _failure_reason(e) or type(e).__name__
         common_globals.log.warning(
+            f"{_short_media_label(ele)} download failed ({type(e).__name__}): {reason}"
+        )
+        common_globals.log.debug(
             f"{get_medialog(ele)} download failed: {e}"
         )
         common_globals.log.traceback_(traceback.format_exc())
@@ -316,6 +340,6 @@ async def download(c, ele, model_id, username):
             f"{get_medialog(ele)} exception {traceback.format_exc()}"
         )
         ele.download_reason = _failure_reason(E)
-        ele.download_failure = failure_group(E)
+        ele.download_failure = failure.failure_group(E)
         ele.empty_reply = isinstance(E, EmptyReply)
         return "skipped", 0

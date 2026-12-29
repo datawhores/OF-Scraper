@@ -93,9 +93,27 @@ def model_selector(
     return p
 
 
+_MODEL_FILTER_LABELS = {
+    "Filter model list by subscription properties": "Filter by subscription (active/renewal/restricted)",
+    "Filter model list by account activity": "Filter by activity (last seen)",
+    "Filter model list based on promotion status": "Filter by promotions / free trial",
+    "Filter model list based on status of prices": "Filter by price",
+    "Change sorting of model list": "Change sorting",
+    "Change to a different userlist/blacklist [May require rescan]": "Change userlist/blacklist (may rescan)",
+    "Reset all filters": "Reset all filters",
+    "Clear blacklist and switch to the 'main' userlist [May require rescan]": "Reset to 'main' list (may rescan)",
+    "Rescan userlist": "Rescan userlist",
+    "Go Back to model lists": "Back to model list",
+}
+
+
 def decide_filters_menu() -> int:
     name = "modelList"
-    modelChoice = [*of_env.getattr("modelPrompt")]
+    model_prompt_map = of_env.getattr("modelPrompt")
+    modelChoice = [
+        Choice(value=key, name=_MODEL_FILTER_LABELS.get(key, key))
+        for key in model_prompt_map
+    ]
     modelChoice.insert(4, Separator())
     modelChoice.insert(7, Separator())
     modelChoice.insert(11, Separator())
@@ -104,7 +122,7 @@ def decide_filters_menu() -> int:
             {
                 "type": "list",
                 "name": name,
-                "message": "Make changes to model list Filters/Sorting",
+                "message": "Model list filters & sorting",
                 "choices": modelChoice,
             }
         ],
@@ -112,7 +130,7 @@ def decide_filters_menu() -> int:
         more_instructions=prompt_strings.FILTER_DETAILS,
     )
 
-    return of_env.getattr("modelPrompt").get(questions[name])
+    return model_prompt_map.get(questions[name])
 
 
 def modify_subtype_prompt(args):
@@ -177,7 +195,7 @@ def modify_active_prompt(args):
                 "type": "list",
                 "name": "last-seen",
                 "default": settings.get_settings().last_seen,
-                "message": "Filter Accounts By whether the account by the visability of last seen",
+                "message": "Filter by whether 'last seen' is visible",
                 "choices": [
                     Choice(True, "Last seen is present"),
                     Choice(False, "Last seen is hidden"),
@@ -218,11 +236,10 @@ def modify_active_prompt(args):
                 ),
             },
         ],
-        more_instructions="""
-        \n
-        --last-seen filters by visiblity of 'last seen' value
-        in contrast to [--last-seen-after/--last-seen-before]
-        which both use a the current time if model hides 'last seen'""",
+        more_instructions=(
+            "--last-seen filters by visibility of the 'last seen' value; "
+            "--last-seen-after/--last-seen-before use the current time when 'last seen' is hidden."
+        ),
     )
 
     args.last_seen = answer["last-seen"]
@@ -261,7 +278,7 @@ def modify_promo_prompt(args):
                     if settings.get_settings().free_trial is True
                     else False if settings.get_settings().free_trial is False else None
                 ),
-                "message": "Filter Accounts By whether the account is a free trial",
+                "message": "Filter by free trial status",
                 "choices": [
                     Choice(True, "Free Trial only"),
                     Choice(False, "Paid and always free accounts"),
@@ -272,17 +289,14 @@ def modify_promo_prompt(args):
     )
     if free_trial["free-trial"]:
         console.print(
-            inspect.cleandoc(
-                """
-                      [bold yellow]Setting both promos types to false is not allowed since 'Free Trial' is True and requires a promo[/bold yellow]"""
-            )
+            "[bold yellow]Setting both promo types to false is not allowed while 'Free Trial' is True.[/bold yellow]"
         )
         promo = promptClasses.batchConverter(
             *[
                 {
                     "type": "list",
                     "name": "promo",
-                    "message": "Which kind of promo(s) do you want to enable",
+                    "message": "Which kind of promo(s) do you want to enable?",
                     "default": (
                         True
                         if settings.get_settings().promo
@@ -299,10 +313,7 @@ def modify_promo_prompt(args):
         )["promo"]
     else:
         console.print(
-            inspect.cleandoc(
-                """
-                      [bold yellow]Free Trial is not True so any promo status is allowed[/bold yellow]"""
-            )
+            "[bold yellow]Free Trial is not True, so any promo status is allowed.[/bold yellow]"
         )
 
         promo_type = promptClasses.batchConverter(
@@ -310,7 +321,7 @@ def modify_promo_prompt(args):
                 {
                     "type": "list",
                     "name": "promo",
-                    "message": "Which Promo Type do you want to change",
+                    "message": "Which promo type do you want to change?",
                     "choices": [
                         Choice("all_promo", "Any Promotions"),
                         Choice("promo", "Claimable Promotions"),
@@ -323,7 +334,7 @@ def modify_promo_prompt(args):
                 {
                     "type": "list",
                     "name": promo_type,
-                    "message": f"Filter accounts presence of {'Any Promotions' if promo_type=='all_promo' else 'Claimable Promotions'}",
+                    "message": f"Filter by {'Any Promotions' if promo_type == 'all_promo' else 'Claimable Promotions'}",
                     "default": (
                         True
                         if settings.get_settings()[promo_type]
@@ -352,31 +363,27 @@ def modify_promo_prompt(args):
 def modify_prices_prompt(args):
     console = console_.get_other_console()
     if args.free_trial:
-        console.print(inspect.cleandoc("""
-            [bold yellow]Free trial is True
-            To avoid filtering list to zero
-            Regular Subscription Price must be set to 'Paid/Both'
-            Current or Promo  Subscription Price must be 'Free/Both'[/bold yellow]
-            """))
+        console.print(
+            "[bold yellow]Free trial is True: set Regular Price to Paid/Both "
+            "and Current or Promo Price to Free/Both to avoid an empty list.[/bold yellow]"
+        )
     elif args.free_trial is False:
-        console.print(inspect.cleandoc("""
-            [bold yellow]Free trial is False
-            To avoid filtering list to zero
-            Regular Subscription Price must be 'Free/Both' or
-            Current and Promo  Subscription Price must be'Paid/Both'[/bold yellow]
-            """))
+        console.print(
+            "[bold yellow]Free trial is False: set Regular Price to Free/Both, "
+            "or Current and Promo Price to Paid/Both, to avoid an empty list.[/bold yellow]"
+        )
     price_type = promptClasses.batchConverter(
         *[
             {
                 "type": "list",
                 "name": "price",
-                "message": "Which price do you want to modify",
+                "message": "Which price do you want to modify?",
                 "default": None,
                 "choices": [
-                    Choice("current_price", "Current Subscription Price"),
-                    Choice("regular_price", "Regular Subscription Price"),
-                    Choice("promo_price", "Promo Subscription Price"),
-                    Choice("renewal_price", "Renewal Subscription Price"),
+                    Choice("current_price", "Current Price"),
+                    Choice("regular_price", "Regular Price"),
+                    Choice("promo_price", "Promo Price"),
+                    Choice("renewal_price", "Renewal Price"),
                 ],
             },
         ],
@@ -389,11 +396,11 @@ def modify_prices_prompt(args):
             {
                 "type": "list",
                 "name": "price",
-                "message": f"Filter accounts by {price_type['price'].title().replace('_',' ')}",
+                "message": f"Filter accounts by {price_type['price'].title().replace('_', ' ')}",
                 "default": args[price_type["price"]],
                 "choices": [
-                    Choice("paid", "Paid Subscriptions Only"),
-                    Choice("free", "Free Subscriptions Only"),
+                    Choice("paid", "Paid Only"),
+                    Choice("free", "Free Only"),
                     Choice(None, "Both"),
                 ],
             },
@@ -411,10 +418,10 @@ def modify_sort_prompt(args):
             {
                 "type": "list",
                 "name": "type",
-                "message": "Sort Accounts by..",
+                "message": "Sort accounts by:",
                 "default": args.sort,
                 "choices": [
-                    Choice("name", "By Name"),
+                    Choice("name", "Name"),
                     Choice("subscribed", "Subscribed Date"),
                     Choice("expired", "Expiration Date"),
                     Choice("last-seen", "Last Seen"),
@@ -479,12 +486,12 @@ def reset_username_prompt() -> bool:
             {
                 "type": "list",
                 "name": name,
-                "message": "Do you want to reset username info",
+                "message": "Reset username info?",
                 "choices": [
                     Choice(None, "Print Selection"),
                     Separator(),
-                    Choice("Selection", "Yes Update Selection"),
-                    Choice("Selection_Strict", "Yes Update Selection (No Data Fetch)"),
+                    Choice("Selection", "Update selection"),
+                    Choice("Selection_Strict", "Update selection (no fetch)"),
                     Choice("No", "No"),
                 ],
                 "default": "No",
