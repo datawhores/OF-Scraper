@@ -116,4 +116,11 @@ def load_api_limits_config():
     # Default: 12
     config["API_REQ_CHECK_MAX"] = int(os.getenv("OFSC_API_REQ_CHECK_MAX", "12"))
 
+    # MEDIA_ONLY_SCAN: Opt-in faster OnlyFans timeline and message scans using media-only endpoints (`/posts/medias` and `/chats/{id}/media/`), skipping text-only posts and messages. Ignored when saving text (`--text` or `--text-only`); skips deleted-post/message flagging so saved text-only rows stay intact.
+    # Default: False
+    config["MEDIA_ONLY_SCAN"] = os.getenv("OFSC_MEDIA_ONLY_SCAN", "False").lower() in (
+        "true",
+        "1",
+    )
+
     return config

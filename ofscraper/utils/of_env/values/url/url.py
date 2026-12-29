@@ -115,6 +115,20 @@ def load_api_endpoints_config():
         "https://onlyfans.com/api2/v2/users/{}/posts?limit=100&order=publish_date_asc&skip_users=all&skip_users_dups=1&afterPublishTime={}&pinned=0&format=infinite",
     )
 
+    # timelineMediaEP: Endpoint for user's media-only timeline posts (used when `OFSC_MEDIA_ONLY_SCAN=true`).
+    # Default: "https://onlyfans.com/api2/v2/users/{}/posts/medias?limit=100&order=publish_date_asc&skip_users=all&skip_users_dups=1&pinned=0&format=infinite"
+    config["timelineMediaEP"] = os.getenv(
+        "OFSC_API_TIMELINE_MEDIA_EP",
+        "https://onlyfans.com/api2/v2/users/{}/posts/medias?limit=100&order=publish_date_asc&skip_users=all&skip_users_dups=1&pinned=0&format=infinite",
+    )
+
+    # timelineMediaNextEP: Endpoint for next page of user's media-only timeline posts (used when `OFSC_MEDIA_ONLY_SCAN=true`).
+    # Default: "https://onlyfans.com/api2/v2/users/{}/posts/medias?limit=100&order=publish_date_asc&skip_users=all&skip_users_dups=1&afterPublishTime={}&pinned=0&format=infinite"
+    config["timelineMediaNextEP"] = os.getenv(
+        "OFSC_API_TIMELINE_MEDIA_NEXT_EP",
+        "https://onlyfans.com/api2/v2/users/{}/posts/medias?limit=100&order=publish_date_asc&skip_users=all&skip_users_dups=1&afterPublishTime={}&pinned=0&format=infinite",
+    )
+
     # timelinePinnedEP: Endpoint for user's pinned timeline posts.
     # Default: "https://onlyfans.com/api2/v2/users/{}/posts?skip_users=all&pinned=1&counters={}&format=infinite"
     config["timelinePinnedEP"] = os.getenv(
@@ -182,6 +196,20 @@ def load_api_endpoints_config():
     config["messagesNextEP"] = os.getenv(
         "OFSC_API_MESSAGES_NEXT_EP",
         "https://onlyfans.com/api2/v2/chats/{}/messages?limit=100&id={}&order=desc&skip_users=all&skip_users_dups=1",
+    )
+
+    # messagesMediaEP: Endpoint for media-only chat messages (used when `OFSC_MEDIA_ONLY_SCAN=true`).
+    # Default: "https://onlyfans.com/api2/v2/chats/{}/media/?limit=100&skip_users=all"
+    config["messagesMediaEP"] = os.getenv(
+        "OFSC_API_MESSAGES_MEDIA_EP",
+        "https://onlyfans.com/api2/v2/chats/{}/media/?limit=100&skip_users=all",
+    )
+
+    # messagesMediaNextEP: Endpoint for next page of media-only chat messages, paged by `nextLastId` (used when `OFSC_MEDIA_ONLY_SCAN=true`).
+    # Default: "https://onlyfans.com/api2/v2/chats/{}/media/?limit=100&skip_users=all&last_id={}"
+    config["messagesMediaNextEP"] = os.getenv(
+        "OFSC_API_MESSAGES_MEDIA_NEXT_EP",
+        "https://onlyfans.com/api2/v2/chats/{}/media/?limit=100&skip_users=all&last_id={}",
     )
 
     # favoriteEP: Endpoint for liking or unliking a post.

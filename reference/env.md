@@ -446,6 +446,13 @@ Slows the scraper's traffic down: fewer requests at once, a longer gap between t
 | <a id="api_timeout_per_task"></a>`OFSC_API_TIMEOUT_PER_TASK`<br>Key: `API_TIMEOUT_PER_TASK` | **Default:** `500`. Total timeout, in seconds, for each API session request in main scraper and metadata runs. |
 | <a id="api_req_sem_max"></a>`OFSC_API_REQ_SEM_MAX`<br>Key: `API_REQ_SEM_MAX` | **Default:** `12`. Maximum concurrent API requests in main scraper and metadata runs. |
 | <a id="api_req_check_max"></a>`OFSC_API_REQ_CHECK_MAX`<br>Key: `API_REQ_CHECK_MAX` | **Default:** `12`. Maximum concurrent API requests in check (`*_check`) and `manual` modes. |
+| <a id="media_only_scan"></a>`OFSC_MEDIA_ONLY_SCAN`<br>Key: `MEDIA_ONLY_SCAN` | **Default:** `False`. Opt-in faster OnlyFans timeline and message scans using media-only endpoints (`/posts/medias` and `/chats/{id}/media/`), skipping text-only posts and messages. [Details](#media_only_scan-details). |
+
+##### `MEDIA_ONLY_SCAN` details
+
+**Environment variable:** `OFSC_MEDIA_ONLY_SCAN` · **Default:** `False`
+
+Opt-in faster OnlyFans timeline and message scans using media-only endpoints (`/posts/medias` and `/chats/{id}/media/`), skipping text-only posts and messages. Ignored when saving text (`--text` or `--text-only`); skips deleted-post/message flagging so saved text-only rows stay intact.
 
 ### Authentication
 
