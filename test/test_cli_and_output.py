@@ -18,7 +18,7 @@ import ofscraper.utils.args.main as args_main
         (["--action", "download", "--after", "13/01/2021"], "isn't a date"),
         (["--after", "abc"], "isn't a date"),
         (["--before", "3 lightyears ago"], "isn't a date"),
-        (["--length-min", "abc"], "'abc' is not a valid integer"),
+        (["--length-min", "abc"], "'abc' isn't a length in whole seconds"),
         # a size humanfriendly can't read was a traceback
         (["--size-min", "abc"], "Invalid value for '-sm' / '--size-min': 'abc' isn't a size"),
         (["--size-max", "ten"], "'ten' isn't a size"),

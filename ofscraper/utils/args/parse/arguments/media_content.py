@@ -10,6 +10,7 @@ from ofscraper.utils.args.callbacks.parse.string import (
 from ofscraper.utils.args.parse.arguments.utils.ranges import range_end, range_option
 from ofscraper.utils.args.types.arrow import ArrowType
 from ofscraper.utils.args.types.choice import MultiChoice
+from ofscraper.utils.args.types.duration import DurationType
 from ofscraper.utils.args.types.size import SizeType
 
 quality_option = click.option(
@@ -75,24 +76,24 @@ media_id_filter = click.option(
 length_max = click.option(
     "-lx",
     "--length-max",
-    help="Max duration in seconds (whole number, e.g. 90); only applies to videos",
+    help="Max duration of videos: seconds (90) or a duration such as 1m30s",
     required=False,
-    type=click.IntRange(min=0),
+    type=DurationType(),
     callback=range_end("length"),
 )
 length_min = click.option(
     "-lm",
     "--length-min",
-    help="Min duration in seconds (whole number, e.g. 90); only applies to videos",
+    help="Min duration of videos: seconds (90) or a duration such as 1m30s",
     required=False,
-    type=click.IntRange(min=0),
+    type=DurationType(),
     callback=range_end("length"),
 )
 length_range_option = range_option(
     "length",
     "length_min",
     "length_max",
-    text="Keep videos in this duration range in seconds, e.g. 30..600; either end can be left out, and a maximum of 0 is no limit (sets --length-min and --length-max)",
+    text="Keep videos in this duration range, in seconds or as durations, e.g. 30s..10m; either end can be left out, and a maximum of 0 is no limit (sets --length-min and --length-max)",
     no_limit=0,
 )
 
