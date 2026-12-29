@@ -97,7 +97,7 @@ def test_check_command_returns_params_and_its_name(command, name, args):
     # check_mode_changes runs for every check command
     assert params["before"] is not None and params["before_original"] is None
     assert "force" in params
-    hidden = {p.name for p in command.params if p.hidden}
+    hidden = {p.name for p in command.params if getattr(p, "hidden", False)}
     assert {"download_sem", "downloadbars"} <= hidden
 
 
@@ -149,6 +149,32 @@ def test_check_area_keeps_the_old_commands_rules(monkeypatch, area, old_name, ar
         with pytest.raises(SystemExit) as exc:
             _parse_cli(monkeypatch, argv)
         assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("area", "flag"),
+    [("posts", "--url"), ("messages", "--url"), ("paid", "-u"), ("stories", "-u")],
+)
+def test_check_area_takes_creators_without_a_flag(monkeypatch, area, flag):
+    def parse(args):
+        params, _ = _parse_cli(monkeypatch, ["check", area, *args])
+        # the creators are deduped through a set: their order isn't kept
+        key = "url" if "url" in params else "check_usernames"
+        return {**params, key: sorted(params[key])}
+
+    flagged = parse([flag, "a_creator,b_creator"])
+    assert parse(["a_creator", "b_creator"]) == flagged
+    # and added to the ones given with the flag
+    assert parse(["a_creator", flag, "b_creator"]) == flagged
+
+
+@pytest.mark.parametrize("area", ["posts", "paid"])
+def test_check_area_refuses_creators_with_a_file(monkeypatch, tmp_path, area):
+    names = tmp_path / "names.txt"
+    names.write_text("b_creator\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        _parse_cli(monkeypatch, ["check", area, "a_creator", "-f", str(names)])
+    assert exc.value.code == 2
 
 
 @pytest.mark.parametrize("area, old_name, args", CHECK_AREAS)

@@ -4,6 +4,7 @@ import cloup as click
 from cloup import constraint
 from cloup.constraints import mutually_exclusive
 
+from ofscraper.utils.args.callbacks.parse.string import StringSplitParse
 from ofscraper.utils.args.helpers.hide_args import hide_check_mode
 from ofscraper.utils.args.parse.arguments.check import (
     check_mode_media_sort,
@@ -63,11 +64,19 @@ def make_check_command(name, short_help, help, options, hidden=False, command_na
     """
 
     def params(ctx, *args, **kwargs):
+        # creators named after the area join the ones given with -u
+        creators = ctx.params.pop("creators", ())
+        if creators:
+            key = "url" if "url" in ctx.params else "check_usernames"
+            ctx.params[key] = StringSplitParse(ctx, None, [*(ctx.params.get(key) or ()), *creators])
         return ctx.params, command_name or ctx.info_name
 
     callback = advanced_args(check_mode_changes(params))
     for option in reversed(options):
         callback = option(callback)
+    callback = click.argument(
+        "creators", nargs=-1, help="Creators to check (usernames, or links for posts and messages), as with -u"
+    )(callback)
     command = click.command(
         name, short_help=short_help, help=help, show_constraints=True, hidden=hidden
     )(callback)
