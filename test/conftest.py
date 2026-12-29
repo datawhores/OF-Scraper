@@ -33,8 +33,15 @@ import pytest  # noqa: E402
 
 import ofscraper.main.close.exit_status as exit_status  # noqa: E402
 import ofscraper.utils.live.live as live_display  # noqa: E402
+import ofscraper.utils.logs.utils.level as log_level  # noqa: E402
 import ofscraper.utils.of_env as of_env_settings  # noqa: E402
 from ofscraper.utils.args.parse.commands.main import program  # noqa: E402
+
+# Real runs add the trace and traceback_ log levels when logging starts. Add
+# them once here too, so an error path that calls log.traceback_() works in
+# every test, not only after another test on the same worker has added them.
+log_level.addtrace()
+log_level.addtraceback()
 
 # Read the settings once now, from the environment set up above, so no test's
 # own variables are in them (see _restore_config_cache).
