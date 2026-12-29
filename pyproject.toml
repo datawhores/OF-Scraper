@@ -17,6 +17,8 @@ dependencies = [
   "certifi>=2026.10.18",
   "click>=8.5.1,<9",
   "cloup>=4.0,<4.2",
+  # browser TLS + HTTP/2 impersonation (OFSC_BROWSER_TRANSPORT, #945)
+  "curl-cffi>=0.18.0,<0.19",
   "diskcache~=5.6.3",
   "humanfriendly~=10.0",
   "httpx[http2]>=0.28.1,<0.30.0",

@@ -106,6 +106,12 @@ def load_api_limits_config():
     # Default: 500
     config["API_TIMEOUT_PER_TASK"] = int(os.getenv("OFSC_API_TIMEOUT_PER_TASK", "500"))
 
+    # BROWSER_TRANSPORT: Experimental. Uses `curl_cffi` to impersonate the TLS ClientHello (JA3/JA4, GREASE, ALPN) and HTTP/2 fingerprint of the browser named by `user_agent` in `auth.json` instead of aiohttp/httpx.
+    # Default: False
+    config["BROWSER_TRANSPORT"] = os.getenv(
+        "OFSC_BROWSER_TRANSPORT", "False"
+    ).lower() in ("true", "1")
+
     # API_REQUEST_THREADONLY: Defined but not read anywhere.
     # Default: ["Windows", "Linux", "Darwin"] (comma-separated string in env var)
     api_request_threadonly_env = os.getenv("OFSC_API_REQUEST_THREADONLY")

@@ -27,6 +27,7 @@ from tenacity import (
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.sessionmanager.addresses as addresses
 import ofscraper.managers.sessionmanager.browser as browser
+import ofscraper.managers.sessionmanager.curl_transport as curl_transport
 import ofscraper.managers.sessionmanager.refusing as refusing
 import ofscraper.sites as sites
 import ofscraper.sites.fansly.address as fansly_address
@@ -123,8 +124,9 @@ def is_provided_exception_number(exception: Exception, *numbers: int) -> bool:
         status_code = getattr(exception, "status_code", None) or getattr(
             exception, "status", None
         )
-    elif isinstance(exception, httpx.HTTPStatusError):
-        status_code = getattr(exception.response, "status_code", None)
+    elif isinstance(exception, (httpx.HTTPStatusError, curl_transport.CurlHTTPError)):
+        resp = getattr(exception, "response", None)
+        status_code = getattr(resp, "status_code", None) if resp is not None else None
     return status_code in numbers
 
 
@@ -614,6 +616,8 @@ class sessionManager:
                 ),
             )
         self._session: Union[httpx.AsyncClient, httpx.Client, None] = None
+        self._resolver = None
+        self._is_curl: bool = False
         self._async: bool = True
         self._last_auth_warn_date = arrow.now()
 
@@ -679,6 +683,27 @@ class sessionManager:
         if self._session:
             return
 
+        if curl_transport.enabled():
+            ssl_off = str(settings.get_settings().ssl_verify).lower() in SSL_VERIFY_OFF
+            self._resolver = None
+            self._is_curl = True
+            if async_:
+                self._session = curl_transport.CurlAsyncClient(
+                    max_clients=self._connect_limit,
+                    proxy=self._proxy,
+                    ssl_verify_off=ssl_off,
+                    read_timeout=self._read_timeout,
+                )
+            else:
+                self._session = curl_transport.CurlSyncClient(
+                    proxy=self._proxy,
+                    ssl_verify_off=ssl_off,
+                    read_timeout=self._read_timeout,
+                )
+            self._async = async_
+            return self._session
+
+        self._is_curl = False
         ssl_context = self._get_ssl_context()
 
         if async_:
@@ -799,6 +824,8 @@ class sessionManager:
         if left != self._addresses_left:
             self._addresses_left = left
             self.clear_dns_cache()
+            if self._is_curl and self._session is not None:
+                self._session.mark_fresh_connect()
 
     def clear_dns_cache(self):
         """Resolve hosts again on the next request (async sessions)."""
@@ -959,25 +986,42 @@ class sessionManager:
                                 )
                             }
 
-                        r = self._httpx_funct(
-                            method,
-                            url=url,
-                            follow_redirects=redirects,
-                            params=params,
-                            cookies=cookies,
-                            headers=headers,
-                            json=json,
-                            data=data,
-                            timeout=httpx.Timeout(
-                                total_timeout or self._total_timeout,
-                                # the TLS handshake counts as connect time:
-                                # None here let a stalled handshake hang forever
-                                connect=connect_timeout or self._connect_timeout,
-                                pool=pool_connect_timeout or self._pool_connect_timeout,
-                                read=read_timeout or self._read_timeout,
-                            ),
-                            **guard,
-                        )
+                        if self._is_curl:
+                            r = self._session.request(
+                                method,
+                                url=url,
+                                allow_redirects=redirects,
+                                params=params,
+                                cookies=cookies,
+                                headers=headers,
+                                json=json,
+                                data=data,
+                                login_headers=login,
+                                guard_redirects=bool(redirects and login and not sites.is_fansly()),
+                                connect_timeout=connect_timeout or self._connect_timeout,
+                                read_timeout=read_timeout or self._read_timeout,
+                                total_timeout=total_timeout or self._total_timeout,
+                            )
+                        else:
+                            r = self._httpx_funct(
+                                method,
+                                url=url,
+                                follow_redirects=redirects,
+                                params=params,
+                                cookies=cookies,
+                                headers=headers,
+                                json=json,
+                                data=data,
+                                timeout=httpx.Timeout(
+                                    total_timeout or self._total_timeout,
+                                    # the TLS handshake counts as connect time:
+                                    # None here let a stalled handshake hang forever
+                                    connect=connect_timeout or self._connect_timeout,
+                                    pool=pool_connect_timeout or self._pool_connect_timeout,
+                                    read=read_timeout or self._read_timeout,
+                                ),
+                                **guard,
+                            )
                         browser.remember_revision(url, r.headers)
                         if not r.ok and r.status_code != 404:
                             error_text = r.text_()
@@ -1092,26 +1136,44 @@ class sessionManager:
                         )
 
                     proxy = await self._proxy_for(url)
-                    r = await self._aio_funct(
-                        method,
-                        url,
-                        timeout=aiohttp.ClientTimeout(
-                            total=total_timeout or self._total_timeout,
-                            connect=connect_timeout or self._connect_timeout,
-                            sock_connect=pool_connect_timeout
-                            or self._pool_connect_timeout,
-                            sock_read=read_timeout or self._read_timeout,
-                        ),
-                        headers=headers,
-                        cookies=cookies,
-                        allow_redirects=redirects,
-                        proxy=proxy,
-                        params=params,
-                        json=json,
-                        data=data,
-                        ssl=_request_ssl(url, self._get_ssl_context),
-                        **guard,
-                    )
+                    if self._is_curl:
+                        r = await self._session.request(
+                            method,
+                            url,
+                            headers=headers,
+                            cookies=cookies,
+                            allow_redirects=redirects,
+                            proxy=proxy,
+                            params=params,
+                            json=json,
+                            data=data,
+                            login_headers=login,
+                            guard_redirects=bool(redirects and login and not sites.is_fansly()),
+                            connect_timeout=connect_timeout or self._connect_timeout,
+                            read_timeout=read_timeout or self._read_timeout,
+                            total_timeout=total_timeout or self._total_timeout,
+                        )
+                    else:
+                        r = await self._aio_funct(
+                            method,
+                            url,
+                            timeout=aiohttp.ClientTimeout(
+                                total=total_timeout or self._total_timeout,
+                                connect=connect_timeout or self._connect_timeout,
+                                sock_connect=pool_connect_timeout
+                                or self._pool_connect_timeout,
+                                sock_read=read_timeout or self._read_timeout,
+                            ),
+                            headers=headers,
+                            cookies=cookies,
+                            allow_redirects=redirects,
+                            proxy=proxy,
+                            params=params,
+                            json=json,
+                            data=data,
+                            ssl=_request_ssl(url, self._get_ssl_context),
+                            **guard,
+                        )
 
                     browser.remember_revision(url, r.headers)
                     # a 416 to a ranged request is an answer, not a failure:
@@ -1136,7 +1198,7 @@ class sessionManager:
                 except Exception as E:
                     if r is not None:
                         self._offer_to_leave_address(E, r)
-                        r.close()
+                        await curl_transport.close_response(r)
                         r = None
                     await self._async_handle_error(E, exceptions, sent_at)
                     raise E
@@ -1147,10 +1209,10 @@ class sessionManager:
             yield r
         except BaseException:
             # unread data stays in the socket buffer until the connection closes
-            r.close()
+            await curl_transport.close_response(r)
             raise
         else:
-            r.release()
+            await curl_transport.release_response(r)
 
     @property
     def sleep(self):
