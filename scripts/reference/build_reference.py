@@ -38,6 +38,7 @@ HEADER = (
 COMMANDS = [
     "",
     "manual",
+    "check",
     "msg_check",
     "story_check",
     "paid_check",
@@ -307,6 +308,7 @@ def settings_links(not_merged=()):
 
 
 def command_objects():
+    import ofscraper.utils.args.parse.commands.check as check
     import ofscraper.utils.args.parse.commands.db as db
     import ofscraper.utils.args.parse.commands.main as main
     import ofscraper.utils.args.parse.commands.manual as manual
@@ -320,6 +322,7 @@ def command_objects():
     return {
         "": main.program,
         "manual": manual.manual,
+        "check": check.check,
         "msg_check": message.message_check,
         "story_check": story.story_check,
         "paid_check": paid.paid_check,

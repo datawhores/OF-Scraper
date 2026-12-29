@@ -39,6 +39,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 |---|---|
 | [Main program (no command)](#main-program-no-command) (123 options) | OF-Scraper Options |
 | [`manual`](#manual) (58 options) | Manually download media by providing a list of URLs or IDs |
+| [`check`](#check) (0 options) | Open a media table for posts, messages, stories or paid content |
 | [`msg_check`](#msg_check) (56 options) | Produces a media table from messages with filterable entries and quick downloads |
 | [`story_check`](#story_check) (54 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
 | [`paid_check`](#paid_check) (56 options) | Produces a media table from purchases with filterable entries and quick downloads |
@@ -84,29 +85,35 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 `ofscraper manual -u URL...` or `-f FILE` (one is required). Downloads specific posts, given as OnlyFans URLs (post, chat message, story, highlight) or bare post ids. A bare id is looked up on the timeline, then in that creator's purchases. On a Fansly run it takes Fansly post links (`fansly.com/post/<id>`) or bare post ids instead, and conversation links (`fansly.com/messages/<conversation>`: every message of that conversation within `--after`/`--before`, after the usual media filters) or the `fansly.com/messages/<conversation>/<message>` links earlier versions saved for one message (only that message). Without `--site`, the links decide the site for that download: all `onlyfans.com` links run on OnlyFans, all `fansly.com` links on Fansly, whatever the profile's `site.json` says (it isn't changed); bare ids name no site: given with links, they follow the links' site (so they are looked up there), else the profile's; links for both sites stop the run before the auth check with exit code 2, to be run separately or with `--site`. With `--site`, links for the other site are skipped with a warning, and when every link is for the other site the run stops with exit code 2. It forces `force_all`, so existing files are downloaded again. `--mediatype`, `--length-min` and `--length-max` on the command line leave out a link's other media; their defaults in `config.json` don't. It writes posts and media to the creator's `user_data.db` and media under `save_location`, then runs the after-download script.
 
+### `check`
+
+**Options:** 0 · **`--help` summary:** Open a media table for one area of the chosen creators, with filters and quick downloads. Each area takes the same options as the older post_check, msg_check, story_check and paid_check commands.
+
+`ofscraper check posts|messages|stories|paid`, followed by that area's options. Each area is the same command as `post_check`, `msg_check`, `story_check` or `paid_check` (`AREAS` in `ofscraper/utils/args/parse/commands/check.py`), and runs as that command: the settings see the older name, so the run is the same.
+
 ### `msg_check`
 
-**Options:** 56 · **`--help` summary:** The msg_check subcommand gathers information on media content from messages. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 56 · **`--help` summary:** Gathers information on media content from messages. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
-`ofscraper msg_check -u ITEM...` or `-f FILE`. Each item is a creator username, a model id, or a chat URL (`onlyfans.com/my/chats/chat/<id>` or `onlyfans.com/my/chats/<id>/?id=<message id>`), whose number is taken as the model id. Any other item is skipped with a warning. It fetches the creator's messages and purchases, writes them to `user_data.db`, and opens an interactive table of the media. Unlocked rows in the table can be queued for download, and a background thread downloads them. The messages and purchases come from the check cache unless you pass `--force`. The cache expires after 3 days.
+`ofscraper msg_check -u ITEM...` or `-f FILE`. Each item is a creator username, a model id, or a chat URL (`onlyfans.com/my/chats/chat/<id>` or `onlyfans.com/my/chats/<id>/?id=<message id>`), whose number is taken as the model id. Any other item is skipped with a warning. It fetches the creator's messages and purchases, writes them to `user_data.db`, and opens an interactive table of the media. Unlocked rows in the table can be queued for download, and a background thread downloads them. The messages and purchases come from the check cache unless you pass `--force`. The cache expires after 3 days. `ofscraper check messages` runs the same command with the same options. `msg_check` still works but is hidden from the command list.
 
 ### `story_check`
 
-**Options:** 54 · **`--help` summary:** The story_check subcommand gathers information on media content from stories and highlights. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 54 · **`--help` summary:** Gathers information on media content from stories and highlights. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
-`ofscraper story_check -u USERNAME...` (or `-f`). Fetches the creators' stories and highlights from the API, without the check cache. It writes them to `user_data.db` and opens the same downloadable media table.
+`ofscraper story_check -u USERNAME...` (or `-f`). Fetches the creators' stories and highlights from the API, without the check cache. It writes them to `user_data.db` and opens the same downloadable media table. `ofscraper check stories` runs the same command with the same options. `story_check` still works but is hidden from the command list.
 
 ### `paid_check`
 
-**Options:** 56 · **`--help` summary:** The paid_check subcommand gathers information on media content from purchases. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 56 · **`--help` summary:** Gathers information on media content from purchases. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
-`ofscraper paid_check -u USERNAME_OR_ID...` (or `-f`). Fetches each creator's purchased content, writes it to `user_data.db` and opens the media table. The content comes from the check cache unless you pass `--force`. A deleted creator, named `DELETED_MODEL_PLACEHOLDER`, is read from all purchases.
+`ofscraper paid_check -u USERNAME_OR_ID...` (or `-f`). Fetches each creator's purchased content, writes it to `user_data.db` and opens the media table. The content comes from the check cache unless you pass `--force`. A deleted creator, named `DELETED_MODEL_PLACEHOLDER`, is read from all purchases. `ofscraper check paid` runs the same command with the same options. `paid_check` still works but is hidden from the command list.
 
 ### `post_check`
 
-**Options:** 58 · **`--help` summary:** The post_check subcommand gathers information on media content from posts. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 58 · **`--help` summary:** Gathers information on media content from posts. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
-`ofscraper post_check -u URL_OR_USERNAME...` or `-f FILE`. Takes `onlyfans.com/<username>` URLs or bare usernames. It fetches the areas in `--check-area` (default Timeline, Pinned, Archived and Streams; Labels is also available), writes them to `user_data.db` and opens the media table. The areas come from the check cache unless you pass `--force`. All check commands set `force_all` and `after=0`.
+`ofscraper post_check -u URL_OR_USERNAME...` or `-f FILE`. Takes `onlyfans.com/<username>` URLs or bare usernames. It fetches the areas in `--check-area` (default Timeline, Pinned, Archived and Streams; Labels is also available), writes them to `user_data.db` and opens the media table. The areas come from the check cache unless you pass `--force`. All check commands set `force_all` and `after=0`. `ofscraper check posts` runs the same command with the same options. `post_check` still works but is hidden from the command list.
 
 ### `metadata`
 
@@ -350,7 +357,7 @@ The main program's `--action` (`-a`) picks what a non-interactive run does; with
 
 #### `--version`
 
-**Also:** `-v` · **Type:** flag · **Default:** off · **Commands:** all
+**Also:** `-v` · **Type:** flag · **Default:** off · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Show the version and exit.
 
@@ -358,7 +365,7 @@ Show the version and exit.
 
 #### `--config`
 
-**Also:** `-cg` · **Type:** text · **Default:** none · **Commands:** all
+**Also:** `-cg` · **Type:** text · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Change location of config folder/file
 
@@ -366,7 +373,7 @@ Change location of config folder/file
 
 #### `--profile`
 
-**Also:** `-r` · **Type:** text · **Default:** none · **Commands:** all
+**Also:** `-r` · **Type:** text · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Change which profile to use. If not set, the default profile from config.json is used. Profiles are always inside the config.json parent directory.
 
@@ -374,7 +381,7 @@ Change which profile to use. If not set, the default profile from config.json is
 
 #### `--site`
 
-**Type:** one of `onlyfans`, `fansly` · **Default:** none · **Commands:** all
+**Type:** one of `onlyfans`, `fansly` · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Site to use for this run: onlyfans or fansly. If not set, the profile's site.json decides, and OnlyFans is the default.
 
@@ -382,7 +389,7 @@ Site to use for this run: onlyfans or fansly. If not set, the profile's site.jso
 
 #### `--env-files`
 
-**Type:** path; repeatable · **Default:** none · **Commands:** all
+**Type:** path; repeatable · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Environment file to load (.env, .yaml/.yml or .json). Can be given more than once; later files win.
 
@@ -394,7 +401,7 @@ Loaded before settings are built. It replaces `advanced_options.env_files` inste
 
 #### `--output`
 
-**Also:** `-p` · **Type:** one of `PROMPT`, `LOW`, `NORMAL`, `DEBUG` · **Default:** `'NORMAL'` · **Commands:** all
+**Also:** `-p` · **Type:** one of `PROMPT`, `LOW`, `NORMAL`, `DEBUG` · **Default:** `'NORMAL'` · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Set console output log level
 
@@ -404,7 +411,7 @@ Set console output log level
 
 #### `--no-live-screen`
 
-**Also:** `-nl`, `--no-live`, `--no-rich` · **Type:** flag · **Default:** off · **Commands:** all
+**Also:** `-nl`, `--no-live`, `--no-rich` · **Type:** flag · **Default:** off · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Turn off Rich UI live display features
 
@@ -412,7 +419,7 @@ Turn off Rich UI live display features
 
 #### `--discord`
 
-**Also:** `-dc` · **Type:** one of `OFF`, `SUMMARY`, `LOW`, `NORMAL` · **Default:** `'OFF'` · **Commands:** all · **Config fallback:** `discord`
+**Also:** `-dc` · **Type:** one of `OFF`, `SUMMARY`, `LOW`, `NORMAL` · **Default:** `'OFF'` · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui` · **Config fallback:** `discord`
 
 Set Discord log level; SUMMARY sends one message per run (or daemon pass) and no log lines
 
@@ -420,7 +427,7 @@ Set Discord log level; SUMMARY sends one message per run (or daemon pass) and no
 
 #### `--log`
 
-**Also:** `-l` · **Type:** one of `OFF`, `LOW`, `NORMAL`, `DEBUG`, `TRACE` · **Default:** none · **Commands:** all
+**Also:** `-l` · **Type:** one of `OFF`, `LOW`, `NORMAL`, `DEBUG`, `TRACE` · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Set log file level
 
@@ -1422,7 +1429,7 @@ Dynamic signing rule source
 
 #### `--update-profile`
 
-**Also:** `-up` · **Type:** flag · **Default:** off · **Commands:** all
+**Also:** `-up` · **Type:** flag · **Default:** off · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
 
 Get up-to-date profile info instead of using cache
 
