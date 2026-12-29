@@ -50,6 +50,8 @@ AREA = dated_posts.Area(
     cache_trace="oldtimeline",
     ghosts="deleted posts in database.",
     log_progress_ids=True,
+    media_endpoint="timelineMediaEP",
+    media_next_endpoint="timelineMediaNextEP",
 )
 log = logging.getLogger("shared")
 _area = sys.modules[__name__]

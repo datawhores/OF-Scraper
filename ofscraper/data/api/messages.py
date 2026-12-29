@@ -19,6 +19,7 @@ import arrow
 import ofscraper.classes.of.fields as fields
 import ofscraper.data.api.common.incomplete as incomplete
 import ofscraper.data.api.common.logs.strings as common_logs
+import ofscraper.data.api.common.media_only as media_only_scan
 import ofscraper.data.api.common.pending as pending
 import ofscraper.data.api.common.scan_range as scan_range
 
@@ -51,6 +52,7 @@ log = logging.getLogger("shared")
 @run
 @stop.fetching
 async def get_messages(model_id, username, c=None, post_id=None):
+    media_only = media_only_scan.enabled()
     after = incomplete.start_scan(model_id, API, await get_after(model_id, username))
 
     time_log(username, after)
@@ -59,14 +61,33 @@ async def get_messages(model_id, username, c=None, post_id=None):
     if len(post_id) == 0 or len(post_id) > of_env.getattr(
         "MAX_MESSAGES_INDIVIDUAL_SEARCH"
     ):
-        splitArrays, anchor_id = await get_split_array(model_id, username, after)
-        generators = get_tasks(splitArrays, anchor_id, c, model_id, username, after)
+        if media_only:
+            # /chats/{id}/media/ pages by an opaque nextLastId cursor rather
+            # than message IDs, so scan sequentially from newest down to after.
+            generators = [
+                scrape_messages(
+                    c,
+                    model_id,
+                    username,
+                    is_last_chunk=True,
+                    after=after,
+                    media_only=True,
+                )
+            ]
+        else:
+            splitArrays, anchor_id = await get_split_array(model_id, username, after)
+            generators = get_tasks(splitArrays, anchor_id, c, model_id, username, after)
         data = await process_tasks(generators)
-        incomplete.save_scan(model_id, API, after, username)
+        stopped = incomplete.save_scan(model_id, API, after, username)
+        if media_only:
+            media_only_scan.record_scan(model_id, API, after)
+        elif not stopped:
+            media_only_scan.finish_full_scan(model_id, API, after)
     else:
         data = await process_messages_as_individual(model_id, c)
 
-    update_check(data, model_id, after, API)
+    if not media_only:
+        update_check(data, model_id, after, API)
     return data
 
 
@@ -220,11 +241,17 @@ async def scrape_messages(
     required_posts=None,
     is_last_chunk=False,
     after=0,
+    media_only=False,
 ):
     required_posts = required_posts or []
     expected_missing = [p for p in required_posts]
     required_ids = {p["post_id"] for p in required_posts}
 
+    before = (
+        arrow.get(settings.get_settings().before).float_timestamp
+        if media_only and settings.get_settings().before
+        else None
+    )
     start_anchor = start_timestamp if start_timestamp else arrow.now().float_timestamp
     all_ghosts_found = []
 
@@ -234,12 +261,21 @@ async def scrape_messages(
 
     try:
         while has_more:
-            ep = (
-                of_env.getattr("messagesNextEP")
-                if current_message_id
-                else of_env.getattr("messagesEP")
-            )
-            url = ep.format(model_id, current_message_id)
+            if media_only:
+                url = (
+                    of_env.getattr("messagesMediaNextEP").format(
+                        model_id, current_message_id
+                    )
+                    if current_message_id
+                    else of_env.getattr("messagesMediaEP").format(model_id)
+                )
+            else:
+                ep = (
+                    of_env.getattr("messagesNextEP")
+                    if current_message_id
+                    else of_env.getattr("messagesEP")
+                )
+                url = ep.format(model_id, current_message_id)
             log.debug(f"Fetching Messages API: {url}")
 
             async with c.requests_async(url=url) as r:
@@ -289,23 +325,28 @@ async def scrape_messages(
                     required_ids.discard(ele["id"])
 
                 # Messages arrive newest first. Check for saved messages
-                # missing from the time range covered so far.
-                ghosts_in_batch = []
-                for expected in expected_missing:
-                    if min_ts is not None and (
-                        min_ts <= expected["timestamp"] <= start_anchor
-                    ):
-                        ghosts_in_batch.append(expected["post_id"])
+                # missing from the time range covered so far (skipped in
+                # media-only mode so saved text-only messages stay intact).
+                if not media_only:
+                    ghosts_in_batch = []
+                    for expected in expected_missing:
+                        if min_ts is not None and (
+                            min_ts <= expected["timestamp"] <= start_anchor
+                        ):
+                            ghosts_in_batch.append(expected["post_id"])
 
-                if ghosts_in_batch:
-                    all_ghosts_found.extend(ghosts_in_batch)
-                    expected_missing = [
-                        p
-                        for p in expected_missing
-                        if p["post_id"] not in ghosts_in_batch
-                    ]
-                    for g_id in ghosts_in_batch:
-                        required_ids.discard(g_id)
+                    if ghosts_in_batch:
+                        all_ghosts_found.extend(ghosts_in_batch)
+                        expected_missing = [
+                            p
+                            for p in expected_missing
+                            if p["post_id"] not in ghosts_in_batch
+                        ]
+                        for g_id in ghosts_in_batch:
+                            required_ids.discard(g_id)
+
+                def _in_before(ts):
+                    return before is None or ts is None or ts <= before
 
                 # Boundary condition: this page reaches past the "after" date limit.
                 # Keep its in-range messages before stopping.
@@ -313,27 +354,39 @@ async def scrape_messages(
                     yield [
                         x
                         for x, ts in zip(batch, batch_timestamps)
-                        if ts is None or ts >= after
+                        if (ts is None or ts >= after) and _in_before(ts)
                     ]
                     break
+
+                out_batch = (
+                    [
+                        x
+                        for x, ts in zip(batch, batch_timestamps)
+                        if _in_before(ts)
+                    ]
+                    if before is not None
+                    else batch
+                )
 
                 # This chunk has found all of its cached messages. Keep the page
                 # that contained them; the next chunk only starts below its tail.
                 if not is_last_chunk and len(required_ids) == 0:
-                    yield batch
+                    yield out_batch
                     break
 
-                current_message_id = batch[-1].get("id")
+                current_message_id = (
+                    data.get("nextLastId") if media_only else batch[-1].get("id")
+                )
                 # no ID would restart from the newest messages
                 if has_more and (
                     not current_message_id or str(current_message_id) in seen_cursors
                 ):
                     incomplete.mark_incomplete(model_id, API, "page cursor did not advance")
                     # The page collector keeps only new IDs.
-                    yield batch
+                    yield out_batch
                     break
                 seen_cursors.add(str(current_message_id))
-                yield batch
+                yield out_batch
 
     except Exception as E:
         incomplete.mark_incomplete(model_id, API, f"{type(E).__name__}: {E}")
@@ -375,8 +428,10 @@ async def get_after(model_id, username):
     )
     if not missing:
         newest = await get_newest_message_date(model_id=model_id, username=username)
-        return max(float(newest or 0), arrow.get("2000").float_timestamp)
-    return max(pending.earliest_missing(missing), arrow.get("2000").float_timestamp)
+        after = max(float(newest or 0), arrow.get("2000").float_timestamp)
+    else:
+        after = max(pending.earliest_missing(missing), arrow.get("2000").float_timestamp)
+    return media_only_scan.adjust_after(model_id, API, after)
 
 
 def time_log(username, after):
