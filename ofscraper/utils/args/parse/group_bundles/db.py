@@ -2,6 +2,7 @@ import pathlib
 
 import cloup as click
 
+import ofscraper.commands.tools as tools
 from ofscraper.utils.args.parse.arguments.metadata_filters import (
     check_media_id_filter_option,
     check_post_id_filter_option,
@@ -50,6 +51,7 @@ def db_args(func):
         "db",
         help="Print information from the database",
         short_help="Print information from the database",
+        epilog=tools.db_help_section(),
         show_constraints=True,
     )
     @click.option(
