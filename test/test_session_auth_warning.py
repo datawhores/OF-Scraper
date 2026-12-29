@@ -29,8 +29,8 @@ def old_session(monkeypatch):
         toomany_req=lambda *_: slept.append("sync"), async_toomany_req=async_sleep
     )
     monkeypatch.setattr(session, "_forbidden_sleeper", sleeper)
-    monkeypatch.setattr(sm.time, "sleep", lambda *_: slept.append("sync"))
-    monkeypatch.setattr(sm.asyncio, "sleep", async_sleep)
+    monkeypatch.setattr(sm, "_sleep", lambda *_: slept.append("sync"))
+    monkeypatch.setattr(sm, "_async_sleep", async_sleep)
     monkeypatch.setattr(
         "ofscraper.utils.auth.request.auth_file.read_auth", lambda: {"sess": LOGIN}
     )

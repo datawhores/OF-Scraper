@@ -35,8 +35,8 @@ def waits(monkeypatch):
     async def fake_async_sleep(seconds):
         recorded.append(round(seconds, 1))
 
-    monkeypatch.setattr(sm.time, "sleep", lambda s: recorded.append(round(s, 1)))
-    monkeypatch.setattr(sm.asyncio, "sleep", fake_async_sleep)
+    monkeypatch.setattr(sm, "_sleep", lambda s: recorded.append(round(s, 1)))
+    monkeypatch.setattr(sm, "_async_sleep", fake_async_sleep)
     return recorded
 
 

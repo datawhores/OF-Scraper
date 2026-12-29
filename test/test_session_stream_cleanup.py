@@ -140,7 +140,7 @@ def test_failed_status_is_still_retried():
 def test_session_manager_can_be_reentered_after_exit(monkeypatch):
     import ofscraper.managers.sessionmanager.sessionmanager as sm_mod
 
-    monkeypatch.setattr(sm_mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(sm_mod, "_sleep", lambda _s: None)
 
     async def go():
         sm = sessionManager()

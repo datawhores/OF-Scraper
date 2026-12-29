@@ -72,7 +72,7 @@ def _setup(monkeypatch):
 
     monkeypatch.setattr(of_env, "getattr", getattr_)
     # the session waits a second on close
-    monkeypatch.setattr(sm, "time", SimpleNamespace(sleep=lambda s: None))
+    monkeypatch.setattr(sm, "_sleep", lambda s: None)
     host_allowlist._warned.clear()
 
 
