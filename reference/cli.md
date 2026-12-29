@@ -40,10 +40,10 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | [Main program (no command)](#main-program-no-command) (124 options) | OF-Scraper Options |
 | [`manual`](#manual) (60 options) | Manually download media by providing a list of URLs or IDs |
 | [`check`](#check) (0 options) | Open a media table for posts, messages, stories or paid content |
-| [`msg_check`](#msg_check) (57 options) | Produces a media table from messages with filterable entries and quick downloads |
-| [`story_check`](#story_check) (55 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
-| [`paid_check`](#paid_check) (57 options) | Produces a media table from purchases with filterable entries and quick downloads |
-| [`post_check`](#post_check) (59 options) | Produces a media table from posts with filterable entries and quick downloads |
+| [`msg_check`](#msg_check) (58 options) | Produces a media table from messages with filterable entries and quick downloads |
+| [`story_check`](#story_check) (56 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
+| [`paid_check`](#paid_check) (58 options) | Produces a media table from purchases with filterable entries and quick downloads |
+| [`post_check`](#post_check) (60 options) | Produces a media table from posts with filterable entries and quick downloads |
 | [`metadata`](#metadata) (92 options) | Modify metadata or db files |
 | [`db`](#db) (65 options) | Print information from the database |
 | [`live_tui`](#live_tui) (59 options) | Interactive TUI dashboard for monitoring and recording livestreams |
@@ -93,29 +93,29 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 **Options:** 0 · **`--help` summary:** Open a media table for one area of the chosen creators, with filters and quick downloads. Each area takes the same options as the older post_check, msg_check, story_check and paid_check commands.
 
-`ofscraper check posts|messages|stories|paid`, followed by that area's options. Each area is the same command as `post_check`, `msg_check`, `story_check` or `paid_check` (`AREAS` in `ofscraper/utils/args/parse/commands/check.py`), and runs as that command: the settings see the older name, so the run is the same.
+`ofscraper check posts|messages|stories|paid`, followed by that area's options. Each area is the same command as `post_check`, `msg_check`, `story_check` or `paid_check` (`AREAS` in `ofscraper/utils/args/parse/commands/check.py`), and runs as that command: the settings see the older name, so the run is the same. Creators can be named after the area without `-u` (`ofscraper check posts a_creator`); they are added to `-u`'s (usernames or links for posts and messages, usernames for stories and paid), and can't be given with `-f`.
 
 ### `msg_check`
 
-**Options:** 57 · **`--help` summary:** Gathers information on media content from messages. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 58 · **`--help` summary:** Gathers information on media content from messages. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper msg_check -u ITEM...` or `-f FILE`. Each item is a creator username, a model id, or a chat URL (`onlyfans.com/my/chats/chat/<id>` or `onlyfans.com/my/chats/<id>/?id=<message id>`), whose number is taken as the model id. Any other item is skipped with a warning. It fetches the creator's messages and purchases, writes them to `user_data.db`, and opens an interactive table of the media. Unlocked rows in the table can be queued for download, and a background thread downloads them. The messages and purchases come from the check cache unless you pass `--force`. The cache expires after 3 days. `ofscraper check messages` runs the same command with the same options. `msg_check` still works but is hidden from the command list.
 
 ### `story_check`
 
-**Options:** 55 · **`--help` summary:** Gathers information on media content from stories and highlights. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 56 · **`--help` summary:** Gathers information on media content from stories and highlights. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper story_check -u USERNAME...` (or `-f`). Fetches the creators' stories and highlights from the API, without the check cache. It writes them to `user_data.db` and opens the same downloadable media table. `ofscraper check stories` runs the same command with the same options. `story_check` still works but is hidden from the command list.
 
 ### `paid_check`
 
-**Options:** 57 · **`--help` summary:** Gathers information on media content from purchases. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 58 · **`--help` summary:** Gathers information on media content from purchases. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper paid_check -u USERNAME_OR_ID...` (or `-f`). Fetches each creator's purchased content, writes it to `user_data.db` and opens the media table. The content comes from the check cache unless you pass `--force`. A deleted creator, named `DELETED_MODEL_PLACEHOLDER`, is read from all purchases. `ofscraper check paid` runs the same command with the same options. `paid_check` still works but is hidden from the command list.
 
 ### `post_check`
 
-**Options:** 59 · **`--help` summary:** Gathers information on media content from posts. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 60 · **`--help` summary:** Gathers information on media content from posts. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper post_check -u URL_OR_USERNAME...` or `-f FILE`. Takes `onlyfans.com/<username>` URLs or bare usernames. It fetches the areas in `--check-area` (default Timeline, Pinned, Archived and Streams; Labels is also available), writes them to `user_data.db` and opens the media table. The areas come from the check cache unless you pass `--force`. All check commands set `force_all` and `after=0`. `ofscraper check posts` runs the same command with the same options. `post_check` still works but is hidden from the command list.
 
@@ -1531,13 +1531,13 @@ Scan posts via a file with line-separated URL(s)
 
 **Dest:** `file` · **Defined in:** `ofscraper/utils/args/parse/arguments/check.py`
 
-#### `--usernames` (`check_usernames`)
+#### `creators`
 
-**Also:** `-u`, `--username`, `--users`, `--user` · **Type:** text; repeatable · **Default:** none · **Commands:** `story_check`, `paid_check`
+**Type:** text · **Default:** none · **Commands:** `msg_check`, `story_check`, `paid_check`, `post_check`
 
-Creators to scan, by username (name,name2).
+Creators to check (usernames, or links for posts and messages), as with -u
 
-**Dest:** `check_usernames` · **Defined in:** `ofscraper/utils/args/parse/arguments/check.py`, `ofscraper/utils/args/parse/arguments/user_select.py`
+**Dest:** `creators`
 
 #### `--file` (`file_usernames`)
 
@@ -1546,6 +1546,14 @@ Creators to scan, by username (name,name2).
 Scan via a file with line-separated username(s)
 
 **Dest:** `file_usernames` · **Defined in:** `ofscraper/utils/args/parse/arguments/check.py`
+
+#### `--usernames` (`check_usernames`)
+
+**Also:** `-u`, `--username`, `--users`, `--user` · **Type:** text; repeatable · **Default:** none · **Commands:** `story_check`, `paid_check`
+
+Creators to scan, by username (name,name2).
+
+**Dest:** `check_usernames` · **Defined in:** `ofscraper/utils/args/parse/arguments/check.py`, `ofscraper/utils/args/parse/arguments/user_select.py`
 
 #### `--export`
 
