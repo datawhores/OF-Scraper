@@ -1,0 +1,21 @@
+{
+  "test/test_build_specs.py": 5,
+  "test/test_cdrm.py": 1,
+  "test/test_check_cart_and_refresh.py": 44,
+  "test/test_download_managers_shared.py": 3,
+  "test/test_download_refresh_link.py": 5,
+  "test/test_drm_basics.py": 5,
+  "test/test_drm_cdm_files_missing.py": 3,
+  "test/test_drm_key_id.py": 12,
+  "test/test_empty_photo_twins.py": 5,
+  "test/test_filename_collisions.py": 10,
+  "test/test_incomplete_scan.py": 16,
+  "test/test_live_clean_stop.py": 9,
+  "test/test_live_tui.py": 4,
+  "test/test_metadata_observed.py": 6,
+  "test/test_prompts_ui.py": 1,
+  "test/test_stop_downloads.py": 42,
+  "test/test_subscription_paging.py": 2,
+  "test/test_username_case.py": 1,
+  "test/test_username_search_684.py": 10
+}

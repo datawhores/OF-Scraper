@@ -4,7 +4,7 @@ import contextlib
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, create_autospec
 
 import pytest
 
@@ -62,14 +62,26 @@ def test_default_cdrm_address_is_not_contacted(monkeypatch, tmp_path):
     # to it, and the video fails like any other missing key (#677)
     monkeypatch.delenv("OFSC_CDRM_URL", raising=False)
     monkeypatch.setattr(keyhelpers, "_cdrm_retired_logged", False, raising=False)
-    make_headers = Mock(return_value={})
+    make_headers = create_autospec(
+        keyhelpers.auth_requests.make_headers, spec_set=True, return_value={}
+    )
     monkeypatch.setattr(keyhelpers.auth_requests, "make_headers", make_headers)
-    monkeypatch.setattr(keyhelpers.auth_requests, "get_cookies_str", Mock(return_value="a=1"))
-    monkeypatch.setattr(keyhelpers.auth_requests, "create_sign", Mock())
+    monkeypatch.setattr(
+        keyhelpers.auth_requests,
+        "get_cookies_str",
+        create_autospec(keyhelpers.auth_requests.get_cookies_str, spec_set=True, return_value="a=1"),
+    )
+    monkeypatch.setattr(
+        keyhelpers.auth_requests,
+        "create_sign",
+        create_autospec(keyhelpers.auth_requests.create_sign, spec_set=True),
+    )
     monkeypatch.setattr(keyhelpers, "get_cmd_download_req_retries", lambda: 1)
-    monkeypatch.setattr(keyhelpers.settings, "get_settings", lambda: SimpleNamespace(key_mode="cdrm"))
+    from settings_helpers import build_settings
+
+    monkeypatch.setattr(keyhelpers.settings, "get_settings", lambda: build_settings(key_mode="cdrm"))
     monkeypatch.setattr(keyhelpers.cache, "get", lambda name: None)
-    log = Mock()
+    log = Mock(spec=logging.Logger)
     monkeypatch.setattr(keyhelpers, "log", log)
     session = _Session()
     part = tmp_path / "tempvid.part"
@@ -153,20 +165,29 @@ def _run_drm_item(monkeypatch):
     import ofscraper.main.open.load  # noqa: F401  (import order, see conftest)
     import ofscraper.commands.scraper.actions.download.managers.alt_download as alt_download
 
+    from settings_helpers import build_settings
+
     monkeypatch.setattr(
         keyhelpers.settings,
         "get_settings",
-        lambda: SimpleNamespace(key_mode="cdrm", client_id=None, private_key=None),
+        lambda: build_settings(key_mode="cdrm", client_id=None, private_key=None),
     )
     monkeypatch.setattr(alt_download.stop, "started", lambda ele: None)
     monkeypatch.setattr(alt_download.common_logs, "get_medialog", lambda ele: "media")
     monkeypatch.setattr(
         alt_download.host_allowlist, "ensure_allowed_download_url", lambda *a: None
     )
-    placeholders = Mock(side_effect=_Started)
+    placeholders = create_autospec(
+        alt_download.placeholder.Placeholders, spec_set=True, side_effect=_Started
+    )
     monkeypatch.setattr(alt_download.placeholder, "Placeholders", placeholders)
-    log = Mock()
-    manager = SimpleNamespace(ctx=SimpleNamespace(log=log), _force_download=Mock())
+    log = Mock(spec=logging.Logger)
+    manager = SimpleNamespace(
+        ctx=SimpleNamespace(log=log),
+        _force_download=create_autospec(
+            alt_download.AltDownloadManager._force_download, spec_set=True
+        ),
+    )
     ele = SimpleNamespace(mpd="https://cdn/x.mpd", license="https://lic")
     session = _Session()
 
@@ -236,7 +257,7 @@ def test_empty_cdrm_url_sends_nothing_in_key_helper(monkeypatch, empty):
         "getattr",
         lambda key, default=None: empty if key == "CDRM" else real_getattr(key, default),
     )
-    monkeypatch.setattr(keyhelpers, "log", Mock())
+    monkeypatch.setattr(keyhelpers, "log", Mock(spec=logging.Logger))
     session = _Session()
     assert asyncio.run(keyhelpers.key_helper_cdrm(session, "pssh", "https://lic", 1)) is None
     assert session.calls == []
@@ -288,9 +309,11 @@ def test_an_unreadable_cdrm_url_skips_drm_before_download(monkeypatch):
 def test_an_unreadable_cdrm_url_sends_nothing_in_key_helper(monkeypatch):
     use_cdrm_url(monkeypatch, UNREADABLE)
     monkeypatch.setattr(keyhelpers, "_cdrm_retired_logged", False, raising=False)
-    make_headers = Mock(return_value={})
+    make_headers = create_autospec(
+        keyhelpers.auth_requests.make_headers, spec_set=True, return_value={}
+    )
     monkeypatch.setattr(keyhelpers.auth_requests, "make_headers", make_headers)
-    log = Mock()
+    log = Mock(spec=logging.Logger)
     monkeypatch.setattr(keyhelpers, "log", log)
     session = _Session()
 
@@ -361,7 +384,7 @@ def test_the_retired_host_with_full_width_dots_is_sent_nothing(monkeypatch, url)
     monkeypatch.setattr(keyhelpers, "_cdrm_retired_logged", False, raising=False)
     make_headers = Mock(return_value={})
     monkeypatch.setattr(keyhelpers.auth_requests, "make_headers", make_headers)
-    monkeypatch.setattr(keyhelpers, "log", Mock())
+    monkeypatch.setattr(keyhelpers, "log", Mock(spec=logging.Logger))
     session = _Session()
 
     assert asyncio.run(keyhelpers.key_helper_cdrm(session, "pssh", "https://lic", 1)) is None

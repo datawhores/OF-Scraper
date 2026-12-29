@@ -606,3 +606,61 @@ def test_written_config_is_unchanged(builtin):
     _dump("schema", results)
     got = {name: _digest(text) for name, text in results.items()}
     assert got == EXPECTED_SCHEMA
+
+
+
+# --- Behavioral contracts: idempotence, env isolation, and StrictSettings ---
+
+
+@pytest.mark.parametrize(
+    "name",
+    [k for k, v in SCHEMA_CONFIGS.items() if v is not False],
+)
+def test_auto_update_config_is_idempotent_on_disk(builtin, name):
+    config_file.auto_update_config(copy.deepcopy(SCHEMA_CONFIGS[name]))
+    first_bytes = builtin.read_text(encoding="utf-8")
+    first_obj = json.loads(first_bytes)
+
+    config_file.auto_update_config(copy.deepcopy(first_obj))
+    second_bytes = builtin.read_text(encoding="utf-8")
+    assert second_bytes == first_bytes
+
+
+def test_env_fallbacks_do_not_leak_into_rewritten_config_on_disk(builtin, monkeypatch):
+    import ofscraper.utils.settings as app_settings
+
+    sentinel_ffmpeg = "/opt/env-only-ffmpeg/bin/ffmpeg"
+    sentinel_db = "postgresql://user:env-only-secret@db.example:5432/oflib"
+    monkeypatch.setenv("OFSC_FFMPEG_DEFAULT", sentinel_ffmpeg)
+    monkeypatch.setenv("OFSC_DATABASE_URL", sentinel_db)
+    of_env.get_all_configs(forced=True)
+
+    # Runtime merged settings pick up OFSC_FFMPEG_DEFAULT when config has none,
+    # while auto_update_config never writes env-only values back to config.json.
+    config_file.auto_update_config({"binary_options": {"ffmpeg": None}})
+    disk_text = builtin.read_text(encoding="utf-8")
+    assert sentinel_ffmpeg not in disk_text
+    assert "env-only-secret" not in disk_text
+    assert app_settings.merged_settings().ffmpeg == sentinel_ffmpeg
+
+
+def test_strict_settings_rejects_unknown_keys_and_preserves_valid_defaults():
+    from settings_helpers import build_settings
+
+    stub = build_settings(db_sort="price", desc=True)
+    assert stub.db_sort == "price"
+    assert stub.desc is True
+    # Unset subcommand options still return None like AutoDotDict
+    assert stub.check_area is None
+    # Real merged_settings defaults keep their non-None types
+    assert isinstance(stub.mediatypes, list) and len(stub.mediatypes) > 0
+    assert stub.size_max == 0
+
+    with pytest.raises(KeyError, match="Unknown settings override"):
+        build_settings(not_a_real_setting=1)
+
+    with pytest.raises(AttributeError, match="Unknown setting or CLI option"):
+        _ = stub.not_a_real_setting
+
+    with pytest.raises(AttributeError, match="Unknown setting or CLI option"):
+        stub.not_a_real_setting = 1

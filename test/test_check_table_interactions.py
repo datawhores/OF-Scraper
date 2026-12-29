@@ -23,9 +23,7 @@ import ofscraper.classes.table.app as table_app
 from ofscraper.classes.table.controllers.sorting import sort_media_rows
 
 
-class _Settings_copy(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_copy
 
 
 def _row_copy(index, username):
@@ -70,8 +68,8 @@ def start(monkeypatch, tmp_path):
 
 
 async def _settle_copy(pilot):
-    for _ in range(5):
-        await pilot.pause(0.02)
+    for _ in range(2):
+        await pilot.pause()
 
 
 def _drive_copy(steps):
@@ -172,9 +170,7 @@ from textual.coordinate import Coordinate
 import ofscraper.classes.table.app as table_app
 
 
-class _Settings_enter(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_enter
 
 
 def _row_enter(index, unlocked=True):
@@ -230,8 +226,8 @@ def _drive_enter(rows, steps):
 
 
 async def _settle_enter(pilot):
-    for _ in range(5):
-        await pilot.pause(0.02)
+    for _ in range(2):
+        await pilot.pause()
 
 
 def _cart(app):
@@ -326,9 +322,7 @@ EXTRA_COLUMNS = {"post_media_count", "responsetype", "price", "post_id", "media_
 CACHE_KEY = "check_table_show_extra_columns"
 
 
-class _Settings_hide(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_hide
 
 
 @pytest.fixture
@@ -581,9 +575,7 @@ import ofscraper.classes.table.app as table_app
 RED, GREEN, YELLOW, BLUE, CYAN = 1, 2, 3, 4, 6
 
 
-class _Settings_colors(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_colors
 
 
 def test_header_labels_use_palette_colours(monkeypatch):
@@ -644,9 +636,7 @@ import ofscraper.classes.table.app as table_app
 from ofscraper.utils.logs.classes.handlers.text import TextHandler
 
 
-class _Settings_conlog(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_conlog
 
 
 def test_logging_after_the_table_closes(monkeypatch):
@@ -821,9 +811,7 @@ def test_index_is_unique_across_creators(rows):
     ]
 
 
-class _Settings_multi(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_multi
 
 
 def test_table_opens_with_two_creators(rows, monkeypatch, tmp_path):
@@ -893,9 +881,7 @@ import ofscraper.classes.table.app as table_app
 import ofscraper.classes.table.utils.post_metrics as post_metrics
 
 
-class _Settings_hf(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_hf
 
 
 @pytest.fixture

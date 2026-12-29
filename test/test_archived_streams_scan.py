@@ -9,7 +9,7 @@ that pick where a scan starts.
 import asyncio
 import logging
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, create_autospec
 
 import arrow
 import pytest
@@ -76,7 +76,9 @@ AREAS = {
 @pytest.fixture(params=sorted(AREAS))
 def area(request, monkeypatch):
     spec = AREAS[request.param]
-    spec.settings = SimpleNamespace(
+    from settings_helpers import build_settings
+
+    spec.settings = build_settings(
         api_cached_disabled=False,
         before=None,
         mediatypes=None,
@@ -218,7 +220,7 @@ def test_page_crossing_before_keeps_undated_post(area):
 
 
 def test_page_with_no_dated_post_is_kept_and_ends_the_scan(area, logged, monkeypatch):
-    marked = Mock()
+    marked = create_autospec(area.module.incomplete.mark_incomplete, spec_set=True)
     monkeypatch.setattr(area.module.incomplete, "mark_incomplete", marked)
     client = Client(
         Response(200, {"list": [undated(1), undated(2)], "hasMore": True}),
@@ -237,7 +239,7 @@ def test_page_with_no_dated_post_is_kept_and_ends_the_scan(area, logged, monkeyp
 def test_final_page_with_no_dated_post_is_not_marked_incomplete(
     area, logged, monkeypatch
 ):
-    marked = Mock()
+    marked = create_autospec(area.module.incomplete.mark_incomplete, spec_set=True)
     monkeypatch.setattr(area.module.incomplete, "mark_incomplete", marked)
     client = Client(Response(200, {"list": [undated(1), undated(2)], "hasMore": False}))
 
@@ -247,7 +249,7 @@ def test_final_page_with_no_dated_post_is_not_marked_incomplete(
 
 
 def test_stalled_cursor_marks_incomplete_and_stops(area, logged, monkeypatch):
-    marked = Mock()
+    marked = create_autospec(area.module.incomplete.mark_incomplete, spec_set=True)
     monkeypatch.setattr(area.module.incomplete, "mark_incomplete", marked)
     client = Client(
         Response(200, {"list": [post(1)], "hasMore": True}),
@@ -272,7 +274,7 @@ def test_next_page_follows_a_post_dated_zero(area):
 
 
 def test_failed_page_is_logged_with_the_area_name(area, logged, monkeypatch):
-    marked = Mock()
+    marked = create_autospec(area.module.incomplete.mark_incomplete, spec_set=True)
     monkeypatch.setattr(area.module.incomplete, "mark_incomplete", marked)
     client = Client(Response(503))
     scrape = area.module.get_tasks([], client, MODEL_ID, USER, 0)[0]
@@ -285,7 +287,7 @@ def test_failed_page_is_logged_with_the_area_name(area, logged, monkeypatch):
 
 
 def test_cached_post_missing_from_the_api_is_flagged(area, logged, monkeypatch):
-    flagged = AsyncMock()
+    flagged = create_autospec(area.module.mark_post_as_deleted, spec_set=True)
     monkeypatch.setattr(area.module, "mark_post_as_deleted", flagged)
     split = [[{"post_id": 2, "created_at": ts(2)}, {"post_id": 9, "created_at": ts(3)}]]
     client = Client(Response(200, {"list": [post(2), post(4)], "hasMore": False}))
@@ -305,7 +307,11 @@ def test_cache_rows_are_deduplicated_and_logged(area, logged, monkeypatch):
         {"post_id": 1, "created_at": ts(1)},
         {"post_id": 2, "created_at": ts(2)},
     ]
-    monkeypatch.setattr(area.module, area.post_info, AsyncMock(return_value=rows))
+    monkeypatch.setattr(
+        area.module,
+        area.post_info,
+        create_autospec(getattr(area.module, area.post_info), spec_set=True, return_value=rows),
+    )
     monkeypatch.setattr(area.module, "get_min_posts_batch", lambda total, api: 1)
 
     split = asyncio.run(area.module.get_split_array(MODEL_ID, USER, 0))
@@ -316,8 +322,12 @@ def test_cache_rows_are_deduplicated_and_logged(area, logged, monkeypatch):
 
 def test_cache_rows_are_traced_under_the_area_name(area, monkeypatch):
     rows = [{"post_id": 1, "created_at": ts(1)}]
-    monkeypatch.setattr(area.module, area.post_info, AsyncMock(return_value=rows))
-    traced = Mock()
+    monkeypatch.setattr(
+        area.module,
+        area.post_info,
+        create_autospec(getattr(area.module, area.post_info), spec_set=True, return_value=rows),
+    )
+    traced = create_autospec(dated_posts.trace_log_raw, spec_set=True)
     monkeypatch.setattr(dated_posts, "trace_log_raw", traced)
 
     asyncio.run(area.module.get_split_array(MODEL_ID, USER, 0))
@@ -332,7 +342,11 @@ def test_undated_cache_rows_are_left_out_of_the_chunks(area, monkeypatch):
         {"post_id": 9, "created_at": 0.0},
         {"post_id": 1, "created_at": ts(1)},
     ]
-    monkeypatch.setattr(area.module, area.post_info, AsyncMock(return_value=rows))
+    monkeypatch.setattr(
+        area.module,
+        area.post_info,
+        create_autospec(getattr(area.module, area.post_info), spec_set=True, return_value=rows),
+    )
     monkeypatch.setattr(area.module, "get_min_posts_batch", lambda total, api: 5)
 
     split = asyncio.run(area.module.get_split_array(MODEL_ID, USER, YEAR_2000))
@@ -342,7 +356,11 @@ def test_undated_cache_rows_are_left_out_of_the_chunks(area, monkeypatch):
 
 def test_cache_disabled_skips_the_database(area, logged, monkeypatch):
     area.settings.api_cached_disabled = True
-    lookup = AsyncMock(return_value=[{"post_id": 1, "created_at": ts(1)}])
+    lookup = create_autospec(
+        getattr(area.module, area.post_info),
+        spec_set=True,
+        return_value=[{"post_id": 1, "created_at": ts(1)}],
+    )
     monkeypatch.setattr(area.module, area.post_info, lookup)
 
     assert asyncio.run(area.module.get_split_array(MODEL_ID, USER, 0)) == []
@@ -375,12 +393,18 @@ def event_loop():
 
 
 def entry_setup(area, monkeypatch):
-    monkeypatch.setattr(area.module, "get_after", AsyncMock(return_value=123.0))
-    monkeypatch.setattr(area.module, "time_log", Mock())
+    monkeypatch.setattr(
+        area.module,
+        "get_after",
+        create_autospec(area.module.get_after, spec_set=True, return_value=123.0),
+    )
+    monkeypatch.setattr(
+        area.module, "time_log", create_autospec(area.module.time_log, spec_set=True)
+    )
     monkeypatch.setattr(area.module.incomplete, "start_scan", lambda m, api, a: a)
-    saved = Mock()
+    saved = create_autospec(area.module.incomplete.save_scan, spec_set=True)
     monkeypatch.setattr(area.module.incomplete, "save_scan", saved)
-    checked = Mock()
+    checked = create_autospec(area.module.update_check, spec_set=True)
     monkeypatch.setattr(area.module, "update_check", checked)
     return saved, checked
 
@@ -393,7 +417,7 @@ def test_few_post_ids_are_fetched_individually(area, monkeypatch, event_loop):
     replies = {1: found[0], 2: {"id": 2, "author": {"id": 999}}, 3: {"id": 3}}
     area.settings.post_id = list(replies)
     monkeypatch.setattr(lookup, "get_individual_timeline_post", replies.__getitem__)
-    split = AsyncMock()
+    split = create_autospec(area.module.get_split_array, spec_set=True)
     monkeypatch.setattr(area.module, "get_split_array", split)
 
     data = getattr(area.module, area.entry)(MODEL_ID, USER, c=None, post_id=area.settings.post_id)
@@ -407,7 +431,11 @@ def test_few_post_ids_are_fetched_individually(area, monkeypatch, event_loop):
 
 def test_many_post_ids_scan_the_area(area, monkeypatch, event_loop):
     saved, checked = entry_setup(area, monkeypatch)
-    monkeypatch.setattr(area.module, "get_split_array", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        area.module,
+        "get_split_array",
+        create_autospec(area.module.get_split_array, spec_set=True, return_value=[]),
+    )
     recording = of_env.getattr
     monkeypatch.setattr(
         of_env,
@@ -447,18 +475,31 @@ def after_db(area, monkeypatch):
         area.module, "get_after_pre_checks", lambda model_id, api: db.prechecks
     )
     monkeypatch.setattr(
-        area.module, area.media, AsyncMock(side_effect=lambda **k: db.media)
+        area.module,
+        area.media,
+        AsyncMock(spec_set=getattr(area.module, area.media), side_effect=lambda **k: db.media),
     )
     monkeypatch.setattr(
         area.module,
         "get_media_ids_downloaded_model",
-        AsyncMock(side_effect=lambda **k: db.downloaded),
+        AsyncMock(
+            spec_set=area.module.get_media_ids_downloaded_model,
+            side_effect=lambda **k: db.downloaded,
+        ),
     )
     monkeypatch.setattr(
-        area.module, "get_deleted_post_ids", AsyncMock(side_effect=lambda **k: db.deleted)
+        area.module,
+        "get_deleted_post_ids",
+        AsyncMock(
+            spec_set=area.module.get_deleted_post_ids, side_effect=lambda **k: db.deleted
+        ),
     )
     monkeypatch.setattr(
-        area.module, area.youngest, AsyncMock(side_effect=lambda **k: db.youngest)
+        area.module,
+        area.youngest,
+        AsyncMock(
+            spec_set=getattr(area.module, area.youngest), side_effect=lambda **k: db.youngest
+        ),
     )
     return db
 

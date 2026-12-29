@@ -17,9 +17,7 @@ import ofscraper.classes.table.controllers.columns as columns
 import ofscraper.classes.table.utils.post_metrics as post_metrics
 
 
-class _Settings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings
 
 
 @pytest.fixture
@@ -59,8 +57,8 @@ def _row(index, **values):
 
 
 async def _settle(pilot):
-    for _ in range(5):
-        await pilot.pause(0.02)
+    for _ in range(2):
+        await pilot.pause()
 
 
 def _drive(rows, steps, *, post_rows=None, size=(245, 60)):

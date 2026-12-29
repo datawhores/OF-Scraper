@@ -15,9 +15,7 @@ BOUNDS = [
 ]
 
 
-class _Settings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings
 
 
 @pytest.mark.parametrize("bound", BOUNDS)

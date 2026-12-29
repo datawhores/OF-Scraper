@@ -390,9 +390,7 @@ def test_wait_for_downloads_does_not_wait_on_a_dead_thread(monkeypatch):
     assert check.downloads_pending() is False
 
 
-class _TableSettings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _TableSettings
 
 
 def _table_row(index):

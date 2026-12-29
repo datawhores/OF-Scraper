@@ -14,9 +14,7 @@ from ofscraper.classes.table.controllers.sorting import sort_post_rows
 import ofscraper.classes.table.utils.post_metrics as post_metrics
 
 
-class _Settings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings
 
 
 def _media_obj(mid, pid, mtype, duration=None, canview=None):

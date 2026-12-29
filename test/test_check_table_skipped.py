@@ -355,9 +355,7 @@ def test_downloaded_cell_is_redrawn_with_the_result(
     assert app.table.cells[("0", "downloaded")].plain == downloaded
 
 
-class _AnySettings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _AnySettings
 
 
 def _full_row(index, media_id):

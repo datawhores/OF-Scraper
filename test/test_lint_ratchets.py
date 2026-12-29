@@ -72,3 +72,41 @@ def test_find_inspect_getsource_catches_direct_and_aliased_calls(tmp_path):
         ("test/test_bad_attr.py", 3),
         ("test/test_bad_from.py", 3),
     ]
+
+
+
+def test_find_permissive_getattr_none_flags_none_stubs_only(tmp_path):
+    lint = _load_lint_script()
+    test_dir = tmp_path / "test"
+    test_dir.mkdir()
+    (test_dir / "test_stubs.py").write_text(
+        "class BadSettings:\n"
+        "    def __getattr__(self, name):\n"
+        "        return None\n\n"
+        "class DelegatingStat:\n"
+        "    def __getattr__(self, name):\n"
+        "        return getattr(self._info, name)\n",
+        encoding="utf-8",
+    )
+    assert lint.find_permissive_getattr_none(test_dir=test_dir, root=tmp_path) == [
+        ("test/test_stubs.py", 2, "BadSettings")
+    ]
+
+
+def test_find_unspecced_mocks_flags_only_mocks_without_spec_or_wraps(tmp_path):
+    lint = _load_lint_script()
+    test_dir = tmp_path / "test"
+    test_dir.mkdir()
+    (test_dir / "test_mocks.py").write_text(
+        "from unittest.mock import AsyncMock, MagicMock, Mock\n"
+        "a = Mock()\n"
+        "b = AsyncMock(return_value=1)\n"
+        "c = MagicMock(spec=dict)\n"
+        "d = Mock(spec_set=list)\n"
+        "e = Mock(wraps=len)\n"
+        "f = Mock(dict)\n",
+        encoding="utf-8",
+    )
+    counts, details = lint.find_unspecced_mocks(test_dir=test_dir, root=tmp_path)
+    assert counts == {"test/test_mocks.py": 2}
+    assert details["test/test_mocks.py"] == [(2, "Mock"), (3, "AsyncMock")]
