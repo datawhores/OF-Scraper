@@ -453,7 +453,7 @@ Number of downloads at the same time (overrides performance_options.download_sem
 
 #### `--download-limit`
 
-**Also:** `-dl` · **Type:** text, parsed by `parse_size` · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `performance_options.download_limit`
+**Also:** `-dl` · **Type:** size · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `performance_options.download_limit`
 
 Maximum download speed per second. Accepts a human-readable size ('10MB') or bytes per second.
 
@@ -513,7 +513,7 @@ Filter by media type (Videos, Audios, Images)
 
 #### `--size-max`
 
-**Also:** `-sx` · **Type:** text, parsed by `parse_size` · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.file_size_max`
+**Also:** `-sx` · **Type:** size · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.file_size_max`
 
 Filter out files larger than the given size (bytes or human-readable, e.g., 10mb)
 
@@ -521,7 +521,7 @@ Filter out files larger than the given size (bytes or human-readable, e.g., 10mb
 
 #### `--size-min`
 
-**Also:** `-sm` · **Type:** text, parsed by `parse_size` · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.file_size_min`
+**Also:** `-sm` · **Type:** size · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.file_size_min`
 
 Filter out files smaller than the given size (bytes or human-readable, e.g., 10mb)
 

@@ -1,5 +1,6 @@
 import cloup as click
-from humanfriendly import parse_size
+
+from ofscraper.utils.args.types.size import SizeType
 
 no_auto_resume_option = click.option(
     "-ar",
@@ -44,7 +45,7 @@ download_limit_option = click.option(
     Accepts a human-readable size ('10MB') or bytes per second.
     """,
     default=None,
-    type=parse_size,
+    type=SizeType(),
 )
 
 allow_dupes_option = click.option(
