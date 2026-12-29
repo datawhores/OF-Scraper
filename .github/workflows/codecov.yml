@@ -47,6 +47,10 @@ jobs:
       - name: Check blind-except baseline
         if: ${{ !cancelled() }}
         run: uv run --no-sync python scripts/lint/check_blind_except.py
+      # tests may not add patches that replace a shared stdlib function (tool.time.sleep)
+      - name: Check global-patch baseline
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync python scripts/lint/check_global_patches.py
   run:
     runs-on: ubuntu-latest
     permissions:

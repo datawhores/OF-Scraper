@@ -91,6 +91,8 @@ class _FileRows(creator_rows.FileRows):
 
     # what names a row: a file made elsewhere may have no id column
     row_id = "rowid"
+    # seconds to wait for a scraper's write lock: sqlite3's own default
+    lock_timeout = 5.0
 
     def __init__(self, path, write=False):
         super().__init__(path)
@@ -99,7 +101,7 @@ class _FileRows(creator_rows.FileRows):
     def _connection(self):
         if self._conn is None and self._write:
             uri = self.path.resolve(strict=True).as_uri()
-            self._conn = sqlite3.connect(f"{uri}?mode=rw", uri=True)
+            self._conn = sqlite3.connect(f"{uri}?mode=rw", uri=True, timeout=self.lock_timeout)
             self._conn.execute("BEGIN IMMEDIATE")
         return super()._connection()
 

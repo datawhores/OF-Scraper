@@ -2,7 +2,6 @@
 small one made here, under pytest's tmp_path."""
 
 import errno
-import functools
 import json
 import os
 import sqlite3
@@ -567,12 +566,12 @@ def test_a_fansly_file_is_moved_the_same_way(tmp_path):
 
 
 def test_a_file_the_scraper_is_writing_to_stops_the_run_before_a_file_is_moved(split, monkeypatch):
-    monkeypatch.setattr(tool.sqlite3, "connect", functools.partial(sqlite3.connect, timeout=0.05))
     before = split.everything()
     with closing(sqlite3.connect(split.db)) as scraper:
         scraper.execute("BEGIN IMMEDIATE")
 
-        with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+        with monkeypatch.context() as locked, pytest.raises(sqlite3.OperationalError, match="database is locked"):
+            locked.setattr(tool._FileRows, "lock_timeout", 0.05)
             tool.on_file(split.db, apply=True)
         # a preview only reads
         assert tool.on_file(split.db)["to_move"] == 4
