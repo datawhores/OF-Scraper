@@ -39,10 +39,13 @@ class StatusSnapshot:
 
 def collect_status_snapshot(
     *,
-    auth_status: str = "Unknown",
-    auth_level: str = AUTH_UNKNOWN,
+    auth_status: str | None = None,
+    auth_level: str | None = None,
 ) -> StatusSnapshot:
     """Build a :class:`StatusSnapshot` from the active profile, site, and DB.
+
+    Without ``auth_status``, the login state is read from the auth file, as the
+    Settings > Auth tab reads it (no network check).
 
     Imports scraper runtime modules lazily so importing :mod:`ofscraper.tui.state`
     remains cold-import-safe.
@@ -51,6 +54,12 @@ def collect_status_snapshot(
     import ofscraper.sites as sites
     import ofscraper.utils.profiles.data as profile_data
     from ofscraper.__version__ import __dist_name__, __version__
+
+    if auth_status is None:
+        from ofscraper.tui.settings_model import collect_auth_summary
+
+        summary = collect_auth_summary()
+        auth_status, auth_level = summary.status_label, summary.auth_level
 
     db_backend = (
         f"PostgreSQL ({postgres.describe()})" if postgres.enabled() else "SQLite"
@@ -62,5 +71,5 @@ def collect_status_snapshot(
         version=__version__,
         dist_name=__dist_name__,
         auth_status=auth_status,
-        auth_level=auth_level,
+        auth_level=auth_level or AUTH_UNKNOWN,
     )

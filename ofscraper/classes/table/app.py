@@ -38,13 +38,14 @@ from ofscraper.classes.table.utils.names import (
     get_input_names,
 )
 from ofscraper.commands.scraper.actions.download import stop
+from ofscraper.tui.arrow_keys import ArrowKeysApp
 
 log = logging.getLogger("shared")
 app = None
 row_queue = queue.Queue()
 
 
-class InputApp(App):
+class InputApp(ArrowKeysApp, App):
     """The check table's screen.
 
     The app reads and draws the widgets. What is in the cart, the visible
