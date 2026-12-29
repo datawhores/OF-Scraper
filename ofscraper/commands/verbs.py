@@ -147,7 +147,7 @@ def command_line(verb, argv):
 
 
 def main(verb, argv, start, lead=()):
-    """``ofscraper [LEAD] VERB ARGV``; lead is a --config given before the
+    """``ofscraper [LEAD] VERB ARGV``; lead is the global options given before the
     verb. start() runs the scraper from sys.argv. Returns an exit code, or
     what start returns."""
     argv = list(argv)

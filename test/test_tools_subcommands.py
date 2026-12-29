@@ -443,8 +443,8 @@ def test_run_warns_about_a_flag_a_preset_cant_turn_off(monkeypatch, tmp_path, ca
 
 @pytest.mark.parametrize(
     "lead",
-    [["--config", "{path}"], ["--config={path}"], ["-cg", "{path}"]],
-    ids=["--config X", "--config=X", "-cg X"],
+    [["--config", "{path}"], ["--config={path}"], ["-cg", "{path}"], ["-r", "alt", "--config", "{path}"]],
+    ids=["--config X", "--config=X", "-cg X", "-r alt --config X"],
 )
 def test_run_reads_a_config_given_before_run(monkeypatch, tmp_path, lead):
     config = write_presets(tmp_path, {"daily": DAILY})
@@ -457,6 +457,17 @@ def test_run_reads_a_config_given_before_run(monkeypatch, tmp_path, lead):
     assert seen["params"]["nfo"] is True
     assert seen["params"]["usernames"] == ["a_creator"]
 
+
+def test_the_options_before_a_verb_are_the_global_ones_that_take_a_value():
+    from ofscraper.utils.args.parse.commands.main import program
+
+    global_options = {
+        flag
+        for param in program.params
+        if getattr(getattr(param, "group", None), "title", None) == "Program Options" and not param.is_flag
+        for flag in param.opts
+    }
+    assert set(entrypoint.LEADING) == global_options
 
 # --- ofscraper download / live / manual [NAMES...] ----------------------------
 
@@ -510,6 +521,10 @@ def parse_as_started(argv):
         ("download a_creator -eo timeline", "--action download -u a_creator -e -o timeline"),
         ("download a_creator -otimeline b_creator", "--action download -u a_creator,b_creator -o timeline"),
         ("--config x.json download a_creator", "--config x.json --action download -u a_creator"),
+        # every global option before the verb, not only --config
+        ("--profile alt download a_creator", "--profile alt --action download -u a_creator"),
+        ("--site fansly -r alt live a_creator", "--site fansly -r alt --live-watch -u a_creator"),
+        ("-r alt --config=x.json download a_creator", "-r alt --config x.json --action download -u a_creator"),
         ("download a_creator --config=x.json", "--config x.json --action download -u a_creator"),
         ("live a_creator", "--live-watch -u a_creator"),
         ("live", "--live-watch"),
