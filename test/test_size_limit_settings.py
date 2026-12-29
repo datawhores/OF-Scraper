@@ -47,9 +47,27 @@ def test_unset_falls_back_to_the_config(merge):
     ("..2kb", (CONFIG_MIN, 2000)),  # the left-out end comes from the config
     ("2kb..", (2000, CONFIG_MAX)),
     ("0..0", (0, 0)),  # 0 is no limit, as with --size-min 0
+    ("2kb..0", (2000, 0)),  # a minimum, and no maximum even if the config sets one
 ])
 def test_size_range_falls_back_to_the_config_for_a_missing_end(merge, value, expected):
     from ofscraper.utils.args.parse.commands.main import program
 
     params, _ = program.main(args=["--size", value], standalone_mode=False)
     assert merge(params["size_min"], params["size_max"]) == expected
+
+
+@pytest.mark.parametrize("value, expected", [("30..0", (30, 0)), ("0..30", (0, 30))])
+def test_length_range_takes_0_as_no_maximum(value, expected):
+    from ofscraper.utils.args.parse.commands.main import program
+
+    params, _ = program.main(args=["--length", value], standalone_mode=False)
+    assert (params["length_min"], params["length_max"]) == expected
+
+
+def test_a_range_the_wrong_way_round_is_still_refused():
+    import click
+
+    from ofscraper.utils.args.parse.commands.main import program
+
+    with pytest.raises(click.BadParameter, match="2kb is bigger than 1kb"):
+        program.main(args=["--size", "2kb..1kb"], standalone_mode=False)

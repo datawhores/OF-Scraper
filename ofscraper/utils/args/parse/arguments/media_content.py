@@ -55,7 +55,8 @@ size_range_option = range_option(
     "size",
     "size_min",
     "size_max",
-    text="Keep files in this size range, e.g. 10mb..1gb; either end can be left out (sets --size-min and --size-max)",
+    text="Keep files in this size range, e.g. 10mb..1gb; either end can be left out, and a maximum of 0 is no limit (sets --size-min and --size-max)",
+    no_limit=0,
 )
 
 
@@ -89,7 +90,8 @@ length_range_option = range_option(
     "length",
     "length_min",
     "length_max",
-    text="Keep videos in this duration range in seconds, e.g. 30..600; either end can be left out (sets --length-min and --length-max)",
+    text="Keep videos in this duration range in seconds, e.g. 30..600; either end can be left out, and a maximum of 0 is no limit (sets --length-min and --length-max)",
+    no_limit=0,
 )
 
 
