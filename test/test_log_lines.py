@@ -11,6 +11,7 @@ import ofscraper.data.api.common.logs.logs as api_logs
 import ofscraper.filters.models.utils.logs as user_logs
 import ofscraper.main.open.load  # noqa: F401
 import ofscraper.utils.config.data as config_data
+import ofscraper.utils.logs.once as once
 import ofscraper.utils.logs.other as other
 import ofscraper.utils.logs.utils.level as level
 import ofscraper.utils.logs.utils.sensitive as sensitive
@@ -108,3 +109,84 @@ def test_the_first_pages_offset_is_in_the_trace_log(monkeypatch):
     assert "0" in pages[0] and pages[0] != pages[2]
     assert "10" in pages[1]
     assert pages[2] == pages[3]
+
+
+# --- notes that repeated for every media item ---
+
+
+@pytest.fixture
+def shared_records():
+    # the shared logger doesn't pass its lines on, so caplog can't see them
+    records = []
+
+    class _Keep(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    logger = logging.getLogger("shared")
+    handler, old_level = _Keep(level=1), logger.level
+    logger.addHandler(handler)
+    logger.setLevel(1)
+    once.forget()
+    try:
+        yield records
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(old_level)
+        once.forget()
+
+
+def _said(records, text):
+    return [r.getMessage() for r in records if text in r.getMessage()]
+
+
+def test_a_disabled_script_is_noted_once_per_run(shared_records):
+    import ofscraper.scripts.runner as runner
+
+    for _ in range(3):
+        assert runner.script_ready(None, "naming script") is False
+    assert _said(shared_records, "Naming script is disabled") == [
+        "Naming script is disabled; skipping execution"
+    ]
+
+
+def test_args_are_logged_only_when_they_change(shared_records):
+    import ofscraper.utils.args.globals as global_args
+    import ofscraper.utils.args.mutators.write as write
+
+    before = global_args.args
+    try:
+        write.setArgs(SimpleNamespace(metadata="update"))
+        write.setArgs(SimpleNamespace(metadata="update"))
+        write.setArgs(SimpleNamespace(metadata="check"))
+    finally:
+        global_args.args = before
+    assert len(_said(shared_records, "args changing to")) == 2
+
+
+def test_log_once_logs_a_note_once_until_forgotten(shared_records):
+    logger = logging.getLogger("shared")
+    for _ in range(3):
+        once.log_once(logger, logging.INFO, "Metadata mode is on")
+    once.forget()
+    once.log_once(logger, logging.INFO, "Metadata mode is on")
+    assert len(_said(shared_records, "Metadata mode is on")) == 2
+
+
+def test_a_new_scrape_run_allows_once_notes_again(shared_records, monkeypatch, tmp_path):
+    import ofscraper.main.close.status_file as status_file
+    import ofscraper.scripts.runner as runner
+    from ofscraper.commands.utils.scrape_context import scrape_context_manager
+
+    monkeypatch.setenv("OFSC_STATUS_FILE", str(tmp_path / "status.json"))
+    try:
+        for _ in range(2):
+            with scrape_context_manager():
+                for _ in range(3):
+                    assert runner.script_ready(None, "naming script") is False
+    finally:
+        status_file.reset()
+    assert _said(shared_records, "Naming script is disabled") == [
+        "Naming script is disabled; skipping execution",
+        "Naming script is disabled; skipping execution",
+    ]

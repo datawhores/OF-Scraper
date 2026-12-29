@@ -264,7 +264,8 @@ def composer():
         with Vertical(id="console_page"):
             with Horizontal(classes="header_top_row"):
                 yield Static("[bold ansi_green]Console View[/bold ansi_green]\nMonitor active background tasks and download progress.", markup=True)
-            yield OutConsole(id="console_page_log")
+            # wrap at the pane's width (RichLog's min_width is 78)
+            yield OutConsole(id="console_page_log", wrap=True, min_width=0)
 
         # ==========================================
         # 4. COLUMNS PICKER PAGE

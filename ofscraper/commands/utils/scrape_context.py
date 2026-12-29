@@ -19,6 +19,7 @@ import arrow
 
 import ofscraper.main.close.final.run_record as run_record
 import ofscraper.main.close.status_file as status_file
+import ofscraper.utils.logs.once as once
 
 log = logging.getLogger("shared")
 
@@ -28,6 +29,7 @@ def scrape_context_manager():
     # reset stream if needed
     # Before yield as the enter method
     start = datetime.now()
+    once.forget()
     run_record.start()
     status_file.start_pass()
     from ofscraper.utils.checkers import new_pass
