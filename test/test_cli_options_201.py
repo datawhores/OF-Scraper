@@ -290,3 +290,164 @@ def test_block_ads_keeps_ordinary_posts(monkeypatch, text):
 ])
 def test_block_ads_still_blocks_ads(monkeypatch, text):
     assert _kept_by_block_ads(monkeypatch, [text]) == []
+
+
+# ----------------------------------------------------------------------
+# --set section.key=value changes one config.json setting for one run
+# ----------------------------------------------------------------------
+
+import copy
+import json
+
+import ofscraper.utils.args.globals as global_args
+import ofscraper.utils.config.file as config_file
+import ofscraper.utils.config.overrides as overrides
+import ofscraper.utils.config.schema as schema
+import ofscraper.utils.paths.common as common_paths
+from ofscraper.utils.args.main import AutoDotDict
+
+
+def _merged_with(monkeypatch, argv, config):
+    """merged settings for the command line argv, with config as config.json"""
+    args = AutoDotDict(_parse(argv))
+    args.command = "OF-Scraper"
+    monkeypatch.setattr(global_args, "args", args)
+    monkeypatch.setattr(settings.read_args, "retriveArgs", lambda *a, **k: args)
+    monkeypatch.setattr(config_file, "open_config", lambda *a, **k: copy.deepcopy(config))
+    return settings.merged_settings()
+
+
+def test_set_changes_nested_settings_for_the_run(monkeypatch):
+    merged = _merged_with(
+        monkeypatch,
+        ["--set", "download_options.nfo=true", "--set", "file_options.space_replacer=_",
+         "--set", "file_options.save_location=/data/x", "--set", "content_filter_options.file_size_max=1GB"],
+        {},
+    )
+    assert merged.nfo is True
+    assert merged.space_replacer == "_"
+    assert merged.size_max == 1_000_000_000
+    assert common_paths.get_save_location(raw=True) == "/data/x"
+
+
+def test_set_beats_config_json_and_the_environment(monkeypatch):
+    monkeypatch.setenv("OFSC_TEXTLENGTH_DEFAULT", "11")
+    merged = _merged_with(
+        monkeypatch,
+        ["--set", "file_options.space_replacer=_", "--set", "file_options.textlength=7"],
+        {"file_options": {"space_replacer": "."}},
+    )
+    assert merged.space_replacer == "_"
+    assert merged.text_length == 7
+
+
+def test_an_option_for_the_same_setting_beats_set(monkeypatch):
+    merged = _merged_with(
+        monkeypatch,
+        ["--space-replacer", "-", "--set", "file_options.space_replacer=_",
+         "--text-length", "3", "--set", "file_options.textlength=7"],
+        {},
+    )
+    assert merged.space_replacer == "-"
+    assert merged.text_length == 3
+
+
+def test_the_last_set_of_a_key_wins(monkeypatch):
+    merged = _merged_with(
+        monkeypatch, ["--set", "download_options.nfo=true", "--set", "download_options.nfo=no"], {}
+    )
+    assert merged.nfo is False
+
+
+@pytest.mark.parametrize("text, path, value", [
+    ("download_options.nfo=YES", "download_options.nfo", True),
+    ("download_options.nfo=0", "download_options.nfo", False),
+    ("performance_options.download_sems=3", "performance_options.download_sems", 3),
+    ("download_options.filter=Images, Videos", "download_options.filter", ["Images", "Videos"]),
+    ("advanced_options.default_black_list=", "advanced_options.default_black_list", []),
+    ("file_options.space_replacer=_", "file_options.space_replacer", "_"),
+    # split at the first "=": the value keeps the rest
+    ("file_options.file_format={filename}=x.{ext}", "file_options.file_format", "{filename}=x.{ext}"),
+    ("script_options.post_script=a=b", "script_options.post_script", "a=b"),
+    # config.json spells some keys with "-"; "_" works too
+    ("cdm_options.private_key=k.pem", "cdm_options.private-key", "k.pem"),
+    ("content_filter_options.file_size_min=10mb", "content_filter_options.file_size_min", "10mb"),
+    ("type_options.messages={\"save_location\": \"/m\"}", "type_options.messages", {"save_location": "/m"}),
+])
+def test_set_values_are_read_as_the_setting_s_type(text, path, value):
+    params = _parse(["--set", text])
+    assert params["config_set"] == [(path, value)]
+    assert type(params["config_set"][0][1]) is type(value)
+
+
+def test_set_reads_a_number_setting_as_a_float():
+    assert overrides.coerce(" 1.5 ", 0.5) == 1.5
+    with pytest.raises(ValueError):
+        overrides.coerce("fast", 0.5)
+
+
+def test_set_is_taken_by_the_subcommands_that_read_settings():
+    commands = {name: program.commands[name] for name in ("manual", "metadata", "live_tui", "db")}
+    commands.update(program.commands["check"].commands)
+    for name, command in commands.items():
+        assert "config_set" in {p.name for p in command.params}, name
+
+
+def test_set_never_reaches_config_json(monkeypatch, tmp_path):
+    path = tmp_path / "config.json"
+    monkeypatch.setattr(common_paths, "get_config_path", lambda *a, **k: path)
+    config_file.make_config()
+    before = path.read_bytes()
+    args = AutoDotDict(_parse(["--set", "download_options.nfo=true", "--set", "file_options.date=YYYY"]))
+    args.command = "OF-Scraper"
+    monkeypatch.setattr(global_args, "args", args)
+    monkeypatch.setattr(settings.read_args, "retriveArgs", lambda *a, **k: args)
+
+    assert settings.merged_settings().nfo is True
+    # read as it is, the file is up to date, so nothing rewrites it
+    assert not schema.config_diff(config_file.open_config())
+    assert path.read_bytes() == before
+    # and a rewrite writes the file's values, not the run's
+    config_file.auto_update_config(config_file.open_config())
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert written["download_options"]["nfo"] is False
+    assert written["file_options"]["date"] == "MM-DD-YYYY"
+
+
+def test_saving_a_config_menu_section_keeps_set_out_of_config_json(monkeypatch, tmp_path):
+    import ofscraper.utils.config.data as config_data
+    import ofscraper.utils.config.menu as config_menu
+
+    path = tmp_path / "config.json"
+    monkeypatch.setattr(common_paths, "get_config_path", lambda *a, **k: path)
+    config_file.make_config()
+    args = AutoDotDict(_parse(["--set", "download_options.nfo=true"]))
+    args.command = "OF-Scraper"
+    monkeypatch.setattr(global_args, "args", args)
+    monkeypatch.setattr(settings.read_args, "retriveArgs", lambda *a, **k: args)
+    assert config_data.get_nfo() is True  # the run sees --set
+
+    def section():
+        # a menu section: each answer defaults to what the getter reads,
+        # and the whole section is saved
+        return {"download_options": {**config_file.open_config()["download_options"], "nfo": config_data.get_nfo()}}
+
+    config_menu.run_config_section(section)
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert written["download_options"]["nfo"] is False
+
+
+def test_set_reaches_the_type_options_name_check(monkeypatch, tmp_path):
+    import ofscraper.utils.config.naming_check as naming_check
+
+    path = tmp_path / "config.json"
+    monkeypatch.setattr(common_paths, "get_config_path", lambda *a, **k: path)
+    config_file.make_config()
+    args = AutoDotDict(_parse(["--set", "responsetype.timeline=Wall"]))
+    args.command = "OF-Scraper"
+    monkeypatch.setattr(global_args, "args", args)
+    monkeypatch.setattr(settings.read_args, "retriveArgs", lambda *a, **k: args)
+
+    # the timeline's posts are saved under the folder --set names, so a
+    # type_options entry for it is used, not reported as unused
+    assert naming_check.type_name("Wall") in naming_check.area_type_names()

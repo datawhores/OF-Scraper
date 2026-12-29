@@ -283,9 +283,10 @@ def area_type_names(config=None):
     from ofscraper.classes.of.posts import archived_folder, responsetype_folder
 
     if config is None:
-        import ofscraper.utils.config.file as config_file
+        import ofscraper.utils.config.utils.wrapper as config_wrapper
 
-        config = config_file.open_config()
+        # with this run's --set values, as the folders are made with them
+        config = config_wrapper.current_config()
     folders = {responsetype_folder(area, config=config) for area in POST_AREAS}
     folders.add(archived_folder(config=config))
     return POST_AREAS | {type_name(folder) for folder in folders}

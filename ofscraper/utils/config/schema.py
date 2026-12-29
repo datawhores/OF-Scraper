@@ -1,4 +1,5 @@
 import ofscraper.utils.config.data as data
+import ofscraper.utils.config.utils.wrapper as wrapper
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 
@@ -111,7 +112,9 @@ def config_diff(config):
         return True
     if config.get("config"):
         config = config["config"]
-    schema = get_current_config_schema()
+    # the file as it is: a --set value would make it look out of date
+    with wrapper.file_only():
+        schema = get_current_config_schema()
     return _config_diff_helper(config, schema)
 
 

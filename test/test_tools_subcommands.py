@@ -241,6 +241,63 @@ def test_run_options_after_the_preset_win(monkeypatch, tmp_path):
     assert sorted(params["mediatypes"]) == ["Images", "Videos"]
 
 
+def test_run_set_beats_the_preset_for_the_same_setting(monkeypatch, tmp_path):
+    preset = {
+        "space_replacer": "-",
+        "text_type": "word",
+        "set": ["download_options.nfo=false", "file_options.date=YYYY"],
+    }
+    config = write_presets(tmp_path, {"daily": preset})
+
+    _code, seen = run_preset(
+        monkeypatch,
+        ["daily", "--config", str(config), "--set", "file_options.space_replacer=_",
+         "--set", "download_options.nfo=true"],
+    )
+
+    params = seen["params"]
+    # the preset's --space-replacer gives way to the --set of its key
+    assert params["space_replacer"] is None
+    assert params["text_type"] == "word"
+    # the preset's --set values come first, so a later one for a key wins
+    assert params["config_set"] == [
+        ("download_options.nfo", False),
+        ("file_options.date", "YYYY"),
+        ("file_options.space_replacer", "_"),
+        ("download_options.nfo", True),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("key", "kept", "dropped"),
+    [
+        ("content_filter_options.file_size_max", "size_min", "size_max"),
+        ("content_filter_options.file_size_min", "size_max", "size_min"),
+    ],
+)
+def test_run_set_replaces_one_end_of_a_preset_range_and_keeps_the_other(monkeypatch, tmp_path, key, kept, dropped):
+    config = write_presets(tmp_path, {"daily": {"size": "10MB..500MB"}})
+    _code, alone = run_preset(monkeypatch, ["daily", "--config", str(config)])
+
+    _code, seen = run_preset(monkeypatch, ["daily", "--config", str(config), "--set", f"{key}=1GB"])
+
+    params = seen["params"]
+    # the --set value is used for its end, not the preset's
+    assert params[dropped] is None
+    # the preset's other end still applies
+    assert params[kept] == alone["params"][kept]
+
+
+def test_every_config_mirror_names_an_option():
+    import ofscraper.utils.config.overrides as overrides
+
+    names = {p.name for p in main_cmd.program.params}
+    known = overrides.defaults()
+    for path, mirrored in overrides.MIRRORS.items():
+        assert path in known, path
+        assert set(mirrored) <= names, path
+
+
 def test_run_unknown_preset_names_the_ones_there_are(monkeypatch, tmp_path, capsys):
     config = write_presets(tmp_path, {"daily": DAILY, "weekly": {"nfo": True}})
 

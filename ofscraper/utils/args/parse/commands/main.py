@@ -26,6 +26,7 @@ EVERYDAY_OPTIONS = frozenset(
         "live_watch",
         "nfo",
         "block_ads",
+        "config_set",
         "log_level",
         "output_level",
         "no_rich",

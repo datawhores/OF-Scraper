@@ -3,7 +3,7 @@ import pathlib
 import re
 
 import ofscraper.utils.config.data as data
-import ofscraper.utils.config.file as config_file
+import ofscraper.utils.config.utils.wrapper as config_wrapper
 import ofscraper.utils.dates as dates_manager
 import ofscraper.utils.of_env.of_env as env_attr
 import ofscraper.utils.of_env.of_env as of_env
@@ -181,7 +181,7 @@ def expand_config_path(
 def get_save_location(config=None, *, raw=False, config_path=None, profile=None):
     if config is False:
         return of_env.getattr("SAVE_PATH_DEFAULT")
-    config = config or config_file.open_config()
+    config = config or config_wrapper.current_config()
     value = data.strip_path_quotes(
         data._first(config, "save_location", "file_options.save_location")
         or of_env.getattr("SAVE_PATH_DEFAULT")
@@ -204,7 +204,7 @@ def get_save_locations(config=None, *, config_path=None, profile=None):
     from ofscraper.utils.config.naming_check import used_type_options
 
     if config is None:
-        config = config_file.open_config()
+        config = config_wrapper.current_config()
     out = {
         "file_options.save_location": get_save_location(
             config, config_path=config_path, profile=profile

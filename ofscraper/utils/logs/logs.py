@@ -11,7 +11,7 @@ import certifi
 # a module import: sessionmanager imports this module through auth -> manager
 import ofscraper.managers.sessionmanager.sessionmanager as sessionmanager
 import ofscraper.utils.cache.cache as cache
-import ofscraper.utils.config.file as config_file
+import ofscraper.utils.config.utils.wrapper as config_wrapper
 import ofscraper.utils.console as console
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.settings as settings
@@ -65,7 +65,8 @@ def print_args():
 
 def print_config():
     log = logging.getLogger("shared")
-    log.debug(f"Config: {config_file.open_config()}")
+    # what the run uses: config.json with the --set values over it
+    log.debug(f"Config: {config_wrapper.current_config()}")
 
 
 def print_start_message():

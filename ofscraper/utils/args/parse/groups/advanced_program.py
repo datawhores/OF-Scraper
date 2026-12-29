@@ -3,6 +3,7 @@ import cloup as click
 from ofscraper.utils.args.parse.arguments.advanced_program import (
     auth_fail,
     client_id_option,
+    config_set_option,
     dynamic_rules_option,
     key_mode_option,
     migrate_sqlite_to_postgres_option,
@@ -23,6 +24,7 @@ advanced_options_tuple = (
     dynamic_rules_option,
     update_profile_option,
     auth_fail,
+    config_set_option,
 )
 # Create the option group
 advanced_options = click.option_group(

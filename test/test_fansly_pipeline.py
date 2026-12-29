@@ -853,7 +853,7 @@ def saved_paths(monkeypatch, tmp_path):
     m.setattr(placeholder.profile_data, "get_active_profile", lambda: "main_profile")
     m.setattr(placeholder.common_paths, "get_config_home", lambda: tmp_path / "cfg")
     m.setattr(placeholder.common_paths, "get_save_location", lambda *a, **k: str(tmp_path / "data"))
-    m.setattr(placeholder.config_file, "open_config", lambda: {})
+    m.setattr(placeholder.config_wrapper, "current_config", lambda: {})
     m.setattr(placeholder.settings, "get_args", lambda: SimpleNamespace())
     m.setattr(
         placeholder.manager, "Manager",

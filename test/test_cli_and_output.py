@@ -24,6 +24,16 @@ import ofscraper.utils.args.main as args_main
         (["--size-max", "ten"], "'ten' isn't a size"),
         (["--download-limit", "fast"], "'fast' isn't a size"),
         (["db", "--size-min", "abc"], "'abc' isn't a size"),
+        # --set: an unknown key, a value of the wrong type
+        (["--set", "download_options.nfoo=true"], "did you mean download_options.nfo?"),
+        (["--set", "downlaod_options.nfo=true"], "isn't a config.json setting"),
+        (["--set", "download_options.nfo"], "isn't section.key=value"),
+        (["--set", "download_options.nfo=maybe"], "download_options.nfo: 'maybe' isn't true or false"),
+        (["--set", "performance_options.download_sems=many"], "isn't a whole number"),
+        (["--set", "content_filter_options.file_size_max=huge"], "'huge' isn't a size"),
+        (["--set", "type_options.messages=[1]"], "isn't a JSON object"),
+        (["--set", "advanced_options.database_url=x"], "set OFSC_DATABASE_URL"),
+        (["manual", "--set", "download_options.nfoo=1"], "did you mean download_options.nfo?"),
     ],
 )
 def test_usage_error_prints_a_message_and_exits_2(monkeypatch, capsys, argv, message):
@@ -44,7 +54,7 @@ def test_usage_error_prints_a_message_and_exits_2(monkeypatch, capsys, argv, mes
 EVERYDAY_FLAGS = [
     "--action", "--usernames", "--posts", "--mediatype", "--after", "--before", "--date",
     "--site", "--profile", "--config", "--dry-run", "--daemon", "--live",
-    "--live-watch", "--nfo", "--block-ads", "--log", "--output", "--no-rich",
+    "--live-watch", "--nfo", "--block-ads", "--set", "--log", "--output", "--no-rich",
     "--version", "-h, --help ", "--help-all",
 ]
 
@@ -98,6 +108,37 @@ def test_options_left_out_of_help_still_parse():
     assert params["promo_price_min"] == 5
     assert params["textlength"] == 40
     assert "help_all" not in params
+
+
+# options that only mirror a config.json key: --set reaches the same setting,
+# so plain --help leaves them out; they still work and --help-all lists them
+CONFIG_MIRRORS = [
+    ("--private-key", "k.pem", "private_key", "k.pem"),
+    ("--client-id", "c.bin", "client_id", "c.bin"),
+    ("--dynamic-rules", "digital", "dynamic_rules", "digital"),
+    ("--space-replacer", "_", "space_replacer", "_"),
+    ("--text-length", "40", "textlength", 40),
+    ("--textlength", "40", "textlength", 40),
+    ("--text-type", "word", "text_type", "word"),
+    ("--after-action-script", "a.sh", "after_action_script", "a.sh"),
+    ("--naming-script", "a.sh", "naming_script", "a.sh"),
+    ("--post-script", "a.sh", "post_script", "a.sh"),
+    ("--alert-script", "a.sh", "alert_script", "a.sh"),
+    ("--after-download-script", "a.sh", "after_download_script", "a.sh"),
+    ("--skip-download-script", "a.sh", "skip_download_script", "a.sh"),
+]
+
+
+def test_config_mirrors_parse_and_show_only_in_help_all(monkeypatch, capsys):
+    help_out = _help_output(monkeypatch, capsys, "--help")
+    help_all = _help_output(monkeypatch, capsys, "--help-all")
+    for flag, value, dest, expected in CONFIG_MIRRORS:
+        params, _ = args_main.main.program.main(
+            args=[flag, value], standalone_mode=False, prog_name="OF-Scraper"
+        )
+        assert params[dest] == expected, flag
+        assert flag not in help_out, flag
+        assert flag in help_all, flag
 
 
 def test_subcommand_help_still_lists_all_its_options(monkeypatch, capsys):

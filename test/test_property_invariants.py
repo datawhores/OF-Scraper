@@ -331,7 +331,7 @@ def test_placeholders_confine_paths_preserve_extensions_and_keep_part_ids(
     monkeypatch.setattr(
         placeholder.common_paths, "get_save_location", lambda *a, **k: str(save_root)
     )
-    monkeypatch.setattr(placeholder.config_file, "open_config", lambda: {})
+    monkeypatch.setattr(placeholder.config_wrapper, "current_config", lambda: {})
     monkeypatch.setattr(
         placeholder.manager,
         "Manager",
@@ -753,3 +753,32 @@ def test_verify_apply_and_undo_state_machine(tmp_path):
         machine_cls,
         settings=settings(max_examples=30, stateful_step_count=14, deadline=None),
     )
+
+
+# ----------------------------------------------------------------------
+# --set section.key=value: the value is read as the setting's type
+# ----------------------------------------------------------------------
+
+_SET_KNOWN = {"s.flag": False, "s.count": 0, "s.ratio": 0.5, "s.names": [], "s.text": ""}
+
+
+@FAST_SETTINGS
+@given(
+    flag=st.booleans(),
+    count=st.integers(min_value=-(10**12), max_value=10**12),
+    ratio=st.floats(allow_nan=False, allow_infinity=False),
+    names=st.lists(st.text(st.characters(blacklist_characters=",", blacklist_categories=("Cs",))).map(str.strip).filter(bool), max_size=6),
+    text=st.text(st.characters(blacklist_categories=("Cs",))),
+)
+def test_set_values_round_trip_through_their_type(flag, count, ratio, names, text):
+    import ofscraper.utils.config.overrides as overrides
+
+    def read(path, raw):
+        return overrides.parse(f"{path}={raw}", _SET_KNOWN)
+
+    assert read("s.flag", str(flag).lower()) == ("s.flag", flag)
+    assert read("s.count", str(count)) == ("s.count", count)
+    assert read("s.ratio", repr(ratio)) == ("s.ratio", ratio)
+    assert read("s.names", ",".join(names)) == ("s.names", names)
+    # the text is everything after the first "=", "=" included
+    assert read("s.text", text) == ("s.text", text)
