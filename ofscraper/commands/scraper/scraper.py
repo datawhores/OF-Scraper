@@ -90,8 +90,13 @@ class scraperManager(CommandManager):
             with progress_utils.stop_live_screen(clear="all"):
                 with progress_utils.setup_live("main_activity"):
                     if settings.get_settings().scrape_paid:
-                        events.emit_sync("run_stage", text="Scanning your purchases...")
-                        scrape_paid_all()
+                        if sites.supports_scrape_paid():
+                            events.emit_sync("run_stage", text="Scanning your purchases...")
+                            scrape_paid_all()
+                        else:
+                            log.warning(
+                                "--scrape-paid is for OnlyFans only; use --posts Purchased for Fansly purchases."
+                            )
 
                     if not self.run_action:
                         pass
