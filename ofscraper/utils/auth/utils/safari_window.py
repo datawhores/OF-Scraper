@@ -10,8 +10,8 @@ blocks, and ``/usr/bin/osascript`` lacks camera entitlements, so ``<input type="
 and webcam checks aren't supported in this window (users needing them are directed
 to Chrome or Firefox).
 
-The script gets the site, the name of x-bc in the site's localStorage, and
-Safari's version. When the window closes it prints
+The script gets the site, the name of what's read from the site's
+localStorage (x-bc for OnlyFans), Safari's version and the site's name. When the window closes it prints
 ``{"cookies": {name: value}, "token": ..., "agent": ..., "scripts": ...}``,
 the last being the addresses of the page's scripts (``PAGE_SCRIPTS`` is
 replaced by the expression for them).
@@ -21,7 +21,7 @@ SCRIPT = r"""
 ObjC.import("Cocoa");
 ObjC.import("WebKit");
 
-function run([site, tokenName, version]) {
+function run([site, tokenName, version, siteName]) {
   const host = site.split("/")[2];
   const cookieHost = host.split(":")[0].toLowerCase();
   const app = $.NSApplication.sharedApplication;
@@ -46,7 +46,7 @@ function run([site, tokenName, version]) {
     | $.NSWindowStyleMaskMiniaturizable | $.NSWindowStyleMaskResizable;
   const win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(size, buttons, $.NSBackingStoreBuffered, false);
   win.releasedWhenClosed = false;
-  win.title = $("Log in to OnlyFans. Once you see your feed, close this window.");
+  win.title = $(`Log in to ${siteName}. Once you see your feed, close this window.`);
   win.contentView = view;
 
   const found = { cookies: {}, token: null, agent: null, scripts: "" };

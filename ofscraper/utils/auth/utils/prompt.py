@@ -84,9 +84,10 @@ def browser_cookie_helper(auth, browserSelect):
     return auth
 
 
-def browser_window_login(name):
-    """Log in through a window of the installed browser ``name``; None when
-    it didn't work."""
+def browser_window_login(name, site=None):
+    """Log in to ``site`` (OnlyFans by default) through a window of the
+    installed browser ``name``; None when it didn't work."""
+    site = site or browser_login.ONLYFANS
     path = browser_login.installed().get(name)
     out = console.get_other_console()
     safari_note = (
@@ -96,14 +97,14 @@ def browser_window_login(name):
     )
     out.print(
         f"\n[bold]Log in with {name}[/bold]\n"
-        "  1. Log in to OnlyFans in the window that opens.\n"
+        f"  1. Log in to {site.name} in the window that opens.\n"
         "  2. Finish any age or ID check it asks for.\n"
         "  3. Once you see your feed, close the window. Then wait here: it can take up to 10 seconds.\n"
         f"{safari_note}",
         style="yellow",
     )
     try:
-        return browser_login.log_in(name, path)
+        return browser_login.log_in(name, path, site)
     except (browser_login.LoginError, browser_cookie3.BrowserCookieError, sqlite3.Error, OSError, ValueError, KeyError) as e:
         if not isinstance(e, (browser_login.LoginError, OSError)):
             log.debug("browser login", exc_info=True)

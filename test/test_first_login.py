@@ -115,7 +115,7 @@ def test_a_failed_login_is_the_last_thing_above_the_menu(monkeypatch, tmp_path, 
         printed.clear()
         return next(choices)
 
-    def closed(name, path):
+    def closed(name, path, site=None):
         raise browser_login.LoginError("The window was closed before you were logged in.")
 
     monkeypatch.setattr(make.common_paths, "get_auth_file", lambda *a: tmp_path / "auth.json")
