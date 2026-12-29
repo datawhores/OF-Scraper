@@ -41,6 +41,8 @@ def main_menu_action():
     log.debug("[bold deep_sky_blue2] Running Prompt Menu Mode[/bold deep_sky_blue2]")
     sites.init_session_site()
     scapingManager = scraperManager()
+    if tui.can_run_tui():
+        return run_home_shell_loop(scapingManager)
     while True:
         result_main_prompt = None
         try:
@@ -177,9 +179,10 @@ def _execute_run_builder_result(scraping_manager, result):
 
     # Clear leftover queues/cancel state from any earlier run so prepare_scraper_activity()
     # never pops up reset_username_prompt() and always processes the newly selected creators.
-    model_manager = manager.Manager.current_model_manager
-    model_manager.clear_scrape_queues()
-    model_manager._ticked_on_cancel = []
+    if manager.Manager is not None:
+        model_manager = manager.Manager.current_model_manager
+        model_manager.clear_scrape_queues()
+        model_manager._ticked_on_cancel = []
     try:
         with cancel_scope(restore_args=True, saved_args=saved_args):
             if config.mode == "metadata":
@@ -197,16 +200,62 @@ def _execute_run_builder_result(scraping_manager, result):
         settings.update_args(saved_args)
 
 
+def _load_creator_rows_noninteractive():
+    """Fetch creator rows for the TUI without starting Rich Live or InquirerPy prompts."""
+    import ofscraper.utils.live.screens as progress_utils
+
+    model_manager = manager.Manager.current_model_manager
+    if not model_manager.all_subs:
+        # the TUI owns the terminal: the user list's live display is stopped
+        # afterwards, and quiet is put back as it was set
+        with progress_utils.quiet_while_tui_runs():
+            model_manager.sync_models()
+    return [tui.creator_row_from_model(m) for m in model_manager.all_subs]
+
+
+def run_home_shell_loop(scraping_manager) -> bool:
+    """Run the unified Textual Home Shell until the user quits."""
+    from ofscraper.tui.app import launch_home_shell
+
+    banner = ""
+    banner_error = False
+    while True:
+        try:
+            action = launch_home_shell(
+                creators_loader=_load_creator_rows_noninteractive,
+                initial_banner=banner,
+                initial_banner_error=banner_error,
+            )
+            banner = ""
+            banner_error = False
+            if action is None or action.kind == "quit":
+                return True
+            if action.kind == "run" and action.run_result is not None:
+                _execute_run_builder_result(scraping_manager, action.run_result)
+                banner = f"Finished {action.run_result.config.mode} run."
+            elif action.kind == "check":
+                run_check_table()
+            elif action.kind == "live":
+                run_livestreams()
+        except interactive.NoConsoleError:
+            raise
+        except checkers.AuthCheckLeft:
+            banner = "Returned from auth check."
+            banner_error = False
+        except (OSError, ValueError, RuntimeError) as E:
+            msg = f"Workspace action failed: {type(E).__name__}: {E}"
+            log.error(escape_text(msg))
+            log.debug(traceback.format_exc())
+            banner = msg
+            banner_error = True
+
+
 def run_action_builder(scraping_manager):
     """Launch the Textual Run Builder TUI and hand the confirmed args to the runner."""
     from ofscraper.tui.run_builder import launch_run_builder
 
     checkers.check_auth(include_main_menu=True)
-    model_manager = manager.Manager.current_model_manager
-    if not model_manager.all_subs:
-        model_manager._load_subs_for_pass()
-    creator_rows = [tui.creator_row_from_model(m) for m in model_manager.all_subs]
-
+    creator_rows = _load_creator_rows_noninteractive()
     result = launch_run_builder(creator_rows, is_fansly=sites.is_fansly())
     if result is None:
         return

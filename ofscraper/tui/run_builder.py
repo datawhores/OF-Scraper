@@ -327,7 +327,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         self._creators = list(creators)
         valid_names = {c.username for c in self._creators}
         self._selected_usernames.intersection_update(valid_names)
-        if self.is_attached:
+        if self.is_mounted:
             self._refresh_table()
             self._refresh_preview()
 
