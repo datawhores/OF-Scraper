@@ -42,7 +42,7 @@ def test_usage_error_prints_a_message_and_exits_2(monkeypatch, capsys, argv, mes
 # ----------------------------------------------------------------------
 
 EVERYDAY_FLAGS = [
-    "--action", "--usernames", "--posts", "--mediatype", "--after", "--before",
+    "--action", "--usernames", "--posts", "--mediatype", "--after", "--before", "--date",
     "--site", "--profile", "--config", "--dry-run", "--daemon", "--live",
     "--live-watch", "--nfo", "--block-ads", "--log", "--output", "--no-rich",
     "--version", "-h, --help ", "--help-all",

@@ -16,6 +16,7 @@ EVERYDAY_OPTIONS = frozenset(
         "mediatypes",
         "after",
         "before",
+        "date",
         "site",
         "profile",
         "config",

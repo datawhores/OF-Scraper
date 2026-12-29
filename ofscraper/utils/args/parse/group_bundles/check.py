@@ -28,11 +28,13 @@ from ofscraper.utils.args.parse.groups.logging import logging_options
 from ofscraper.utils.args.parse.groups.media_filter import (
     length_max,
     length_min,
+    length_range_option,
     max_size_option,
     media_desc_option,
     media_type_option,
     min_size_option,
     quality_option,
+    size_range_option,
 )
 from ofscraper.utils.args.parse.groups.program import program_options
 
@@ -84,6 +86,7 @@ def common_args_check(func):
         "Table Filter Options",
         media_type_option,
         check_mode_media_sort,
+        length_range_option,
         length_max,
         length_min,
         lock_option,
@@ -98,6 +101,7 @@ def common_args_check(func):
     )
     @click.option_group(
         "Download Filter Options",
+        size_range_option,
         min_size_option,
         max_size_option,
         help="Filters for controlling which media to download",

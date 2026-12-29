@@ -37,14 +37,14 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 
 | Command | Summary |
 |---|---|
-| [Main program (no command)](#main-program-no-command) (120 options) | OF-Scraper Options |
-| [`manual`](#manual) (55 options) | Manually download media by providing a list of URLs or IDs |
-| [`msg_check`](#msg_check) (54 options) | Produces a media table from messages with filterable entries and quick downloads |
-| [`story_check`](#story_check) (52 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
-| [`paid_check`](#paid_check) (54 options) | Produces a media table from purchases with filterable entries and quick downloads |
-| [`post_check`](#post_check) (56 options) | Produces a media table from posts with filterable entries and quick downloads |
-| [`metadata`](#metadata) (88 options) | Modify metadata or db files |
-| [`db`](#db) (62 options) | Print information from the database |
+| [Main program (no command)](#main-program-no-command) (123 options) | OF-Scraper Options |
+| [`manual`](#manual) (58 options) | Manually download media by providing a list of URLs or IDs |
+| [`msg_check`](#msg_check) (56 options) | Produces a media table from messages with filterable entries and quick downloads |
+| [`story_check`](#story_check) (54 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
+| [`paid_check`](#paid_check) (56 options) | Produces a media table from purchases with filterable entries and quick downloads |
+| [`post_check`](#post_check) (58 options) | Produces a media table from posts with filterable entries and quick downloads |
+| [`metadata`](#metadata) (91 options) | Modify metadata or db files |
+| [`db`](#db) (64 options) | Print information from the database |
 | [`live_tui`](#live_tui) (58 options) | Interactive TUI dashboard for monitoring and recording livestreams |
 | [`creator_names`](#creator_names-separate-entry-point) (argparse) | List and record the usernames each creator account has had. |
 | [`doctor`](#doctor-separate-entry-point) (argparse) | Check the setup without running a scrape. |
@@ -64,7 +64,7 @@ Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.
 
 ### Main program (no command)
 
-**Options:** 120 · **`--help` summary:** OF-Scraper Options
+**Options:** 123 · **`--help` summary:** OF-Scraper Options
 
 Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Then `Manager.pick()` calls `commands/scraper/scraper.main()`, which cleans temp files and the database and checks the CDM. After that, the run goes one of these ways:
 
@@ -77,37 +77,37 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `manual`
 
-**Options:** 55 · **`--help` summary:** Manually download media by providing a list of URLs or IDs
+**Options:** 58 · **`--help` summary:** Manually download media by providing a list of URLs or IDs
 
 `ofscraper manual -u URL...` or `-f FILE` (one is required). Downloads specific posts, given as OnlyFans URLs (post, chat message, story, highlight) or bare post ids. A bare id is looked up on the timeline, then in that creator's purchases. On a Fansly run it takes Fansly post links (`fansly.com/post/<id>`) or bare post ids instead, and conversation links (`fansly.com/messages/<conversation>`: every message of that conversation within `--after`/`--before`, after the usual media filters) or the `fansly.com/messages/<conversation>/<message>` links earlier versions saved for one message (only that message). Without `--site`, the links decide the site for that download: all `onlyfans.com` links run on OnlyFans, all `fansly.com` links on Fansly, whatever the profile's `site.json` says (it isn't changed); bare ids name no site: given with links, they follow the links' site (so they are looked up there), else the profile's; links for both sites stop the run before the auth check with exit code 2, to be run separately or with `--site`. With `--site`, links for the other site are skipped with a warning, and when every link is for the other site the run stops with exit code 2. It forces `force_all`, so existing files are downloaded again. `--mediatype`, `--length-min` and `--length-max` on the command line leave out a link's other media; their defaults in `config.json` don't. It writes posts and media to the creator's `user_data.db` and media under `save_location`, then runs the after-download script.
 
 ### `msg_check`
 
-**Options:** 54 · **`--help` summary:** The msg_check subcommand gathers information on media content from messages. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 56 · **`--help` summary:** The msg_check subcommand gathers information on media content from messages. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper msg_check -u ITEM...` or `-f FILE`. Each item is a creator username, a model id, or a chat URL (`onlyfans.com/my/chats/chat/<id>` or `onlyfans.com/my/chats/<id>/?id=<message id>`), whose number is taken as the model id. Any other item is skipped with a warning. It fetches the creator's messages and purchases, writes them to `user_data.db`, and opens an interactive table of the media. Unlocked rows in the table can be queued for download, and a background thread downloads them. The messages and purchases come from the check cache unless you pass `--force`. The cache expires after 3 days.
 
 ### `story_check`
 
-**Options:** 52 · **`--help` summary:** The story_check subcommand gathers information on media content from stories and highlights. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 54 · **`--help` summary:** The story_check subcommand gathers information on media content from stories and highlights. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper story_check -u USERNAME...` (or `-f`). Fetches the creators' stories and highlights from the API, without the check cache. It writes them to `user_data.db` and opens the same downloadable media table.
 
 ### `paid_check`
 
-**Options:** 54 · **`--help` summary:** The paid_check subcommand gathers information on media content from purchases. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 56 · **`--help` summary:** The paid_check subcommand gathers information on media content from purchases. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper paid_check -u USERNAME_OR_ID...` (or `-f`). Fetches each creator's purchased content, writes it to `user_data.db` and opens the media table. The content comes from the check cache unless you pass `--force`. A deleted creator, named `DELETED_MODEL_PLACEHOLDER`, is read from all purchases.
 
 ### `post_check`
 
-**Options:** 56 · **`--help` summary:** The post_check subcommand gathers information on media content from posts. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 58 · **`--help` summary:** The post_check subcommand gathers information on media content from posts. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper post_check -u URL_OR_USERNAME...` or `-f FILE`. Takes `onlyfans.com/<username>` URLs or bare usernames. It fetches the areas in `--check-area` (default Timeline, Pinned, Archived and Streams; Labels is also available), writes them to `user_data.db` and opens the media table. The areas come from the check cache unless you pass `--force`. All check commands set `force_all` and `after=0`.
 
 ### `metadata`
 
-**Options:** 88 · **`--help` summary:** Uses API to modify db files without the need for downloading
+**Options:** 91 · **`--help` summary:** Uses API to modify db files without the need for downloading
 
 `ofscraper metadata --metadata check|update|complete`, with the usual user and area options (`--scrape-paid` takes a mode too). It uses the API to update the creators' `user_data.db` without downloading. The modes differ as follows:
 
@@ -119,7 +119,7 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `db`
 
-**Options:** 62 · **`--help` summary:** Print information from the database
+**Options:** 64 · **`--help` summary:** Print information from the database
 
 `ofscraper db`, with user selection, area (`-o`) and media filters (type, size, length, downloaded, locked, preview, protected, post and media ids, dates), sorting and a hard limit. `--post-id` and `--media-id` take one id, or several separated by commas or spaces. An id is decimal digits, from any script. A value with no id in it, or with anything else (such as `²` or `-4`), is a usage error. It reads media rows from each selected creator's `user_data.db` and prints them as a table. `-ep`/`--export PATH` also writes a `.csv`. It makes no API calls for the media itself. With several creators, every selected creator's rows go into the one CSV. `--unmark-permanent-skips` narrows the rows to the permanent `skip_download_script` skips and sets them back to not downloaded after printing them.
 
@@ -511,6 +511,16 @@ Filter by media type (Videos, Audios, Images)
 
 **Dest:** `mediatypes` · **Defined in:** `ofscraper/utils/args/parse/arguments/media_content.py`
 
+#### `--size`
+
+**Type:** text · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`
+
+Keep files in this size range, e.g. 10mb..1gb; either end can be left out (sets --size-min and --size-max)
+
+Each end is read as `--size-min` and `--size-max` read it, and either end can be left out (`10mb..`, `..1gb`). A left-out end is unset, so `content_filter_options.file_size_min` or `file_size_max` still applies; `0` means no limit. Using it with `--size-min` or `--size-max` is an error. So is a first end bigger than the last; equal ends are fine.
+
+**Dest:** `size`
+
 #### `--size-max`
 
 **Also:** `-sx` · **Type:** size · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `content_filter_options.file_size_max`
@@ -526,6 +536,16 @@ Filter out files larger than the given size (bytes or human-readable, e.g., 10mb
 Filter out files smaller than the given size (bytes or human-readable, e.g., 10mb)
 
 **Dest:** `size_min` · **Defined in:** `ofscraper/utils/args/parse/arguments/media_content.py`
+
+#### `--length`
+
+**Type:** text · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`
+
+Keep videos in this duration range in seconds, e.g. 30..600; either end can be left out (sets --length-min and --length-max)
+
+Each end is read as `--length-min` and `--length-max` read it, and either end can be left out (`30..`, `..600`). A left-out end is unset, so `content_filter_options.length_min` or `length_max` still applies; `0` means no limit. Using it with `--length-min` or `--length-max` is an error. So is a first end bigger than the last; equal ends are fine.
+
+**Dest:** `length`
 
 #### `--length-max`
 
@@ -590,6 +610,16 @@ Download all found files regardless of database presence
 Only download found files with media ids not present for the current model in the database
 
 **Dest:** `force_model_unique` · **Defined in:** `ofscraper/utils/args/parse/arguments/media_content.py`
+
+#### `--date`
+
+**Type:** text · **Default:** none · **Commands:** main program, `manual`, `metadata`
+
+Process media from posts in this date range, e.g. 2024-01-01..2024-06-30; either end can be left out (sets --after and --before)
+
+Each end is read as `--after` and `--before` read it, and either end can be left out (`2024-01-01..`, `..2024-06-30`). A left-out end is the same as leaving out its option. Using it with `--after` or `--before` is an error. So is a first date later than the last; the same date twice is fine.
+
+**Dest:** `date`
 
 #### `--before`
 
