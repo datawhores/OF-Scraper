@@ -71,6 +71,12 @@ def split(command, argv, flags=()):
             continue
         name, eq, value = word.partition("=")
         param = params.get(word) or (params.get(name) if eq else None)
+        if param is None and not word.startswith("--"):
+            # click reads an unknown -abc as -a -b -c, and -ovalue as -o value
+            param, attached = _short_run(word, params)
+            if attached:
+                given.setdefault(param.name, []).append(attached)
+                continue
         if param is None or param.is_flag or param.count:
             # an unknown word is left for the run to report
             continue
@@ -82,6 +88,20 @@ def split(command, argv, flags=()):
             options.extend(values)
         given.setdefault(param.name, []).extend(values)
     return creators, options, given
+
+
+def _short_run(word, params):
+    """(param, attached value) for a word of one-letter options run together,
+    read as click does: flags until one that takes a value, which takes the
+    rest of the word, or the next word when nothing is left. (None, "") when
+    it ends on flags or a letter that isn't an option."""
+    for i, letter in enumerate(word[1:], 2):
+        param = params.get(f"-{letter}")
+        if param is None:
+            return None, ""
+        if not (param.is_flag or param.count):
+            return param, word[i:]
+    return None, ""
 
 
 def _users(creators):
