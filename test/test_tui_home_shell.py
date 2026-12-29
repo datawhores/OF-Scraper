@@ -1,0 +1,406 @@
+"""End-to-end Textual Pilot tests for the Phase 5 Unified Home Shell (`OFScraperApp`)."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+
+import pytest
+from textual.widgets import OptionList, Static
+
+import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
+import ofscraper.commands.check as check_cmd
+import ofscraper.commands.check_menu as check_menu
+import ofscraper.prompts.prompts as prompts
+import ofscraper.utils.args.globals as global_args
+import ofscraper.utils.menu as menu
+import ofscraper.utils.settings as settings
+from ofscraper.classes.table.sections.table import DataTableExtended
+from ofscraper.tui.app import HelpModal, HomeScreen, OFScraperApp, ShellAction
+from ofscraper.tui.run_builder import RunBuilderResult, RunBuilderScreen
+from ofscraper.tui.run_config import CreatorRow, RunConfig
+from ofscraper.tui.settings_editor import SettingsEditorScreen
+from ofscraper.tui.settings_model import AuthSummary, builtin_default_config
+from ofscraper.tui.state import AUTH_OK, AUTH_WARN, StatusSnapshot
+from ofscraper.tui.tools_screen import ToolsDiagnosticsScreen
+from ofscraper.utils.args.main import AutoDotDict
+from ofscraper.utils.args.parse.commands.main import program
+
+
+def _make_state(*, auth_present: bool = True):
+    state = {
+        "site": "OnlyFans",
+        "site_key": "onlyfans",
+        "site_scope": None,
+        "profile": "main_profile",
+        "profiles": ("main_profile", "alt_profile"),
+        "auth_present": auth_present,
+        "load_calls": 0,
+    }
+
+    def snapshot_loader() -> StatusSnapshot:
+        return StatusSnapshot(
+            site=state["site"],
+            profile=state["profile"],
+            db_backend="SQLite",
+            version="3.20.0",
+            dist_name="ofscraper-community",
+            auth_status="Configured" if state["auth_present"] else "Missing",
+            auth_level=AUTH_OK if state["auth_present"] else AUTH_WARN,
+        )
+
+    def auth_loader() -> AuthSummary:
+        return AuthSummary(
+            site=state["site"],
+            site_key=state["site_key"],
+            profile=state["profile"],
+            default_profile="main_profile",
+            profiles=state["profiles"],
+            auth_file="~/.config/ofscraper/main_profile/auth.json",
+            present=state["auth_present"],
+            status_label="Configured" if state["auth_present"] else "Missing",
+            auth_level=AUTH_OK if state["auth_present"] else AUTH_WARN,
+            masked_fields=(("sess", "abcd...wxyz"),),
+        )
+
+    def switch_site(site_key: str, scope: str = "session") -> None:
+        state["site_key"] = site_key
+        state["site_scope"] = scope
+        state["site"] = "Fansly" if site_key == "fansly" else "OnlyFans"
+
+    def switch_profile(name: str) -> None:
+        state["profile"] = name
+
+    def creators_loader() -> list[CreatorRow]:
+        state["load_calls"] += 1
+        prefix = f"{state['site_key']}_{state['profile']}"
+        return [CreatorRow(username=f"{prefix}_creator", active=True, price=0.0)]
+
+    return state, snapshot_loader, auth_loader, switch_site, switch_profile, creators_loader
+
+
+def test_home_shell_routes_missing_auth_to_auth_tab_without_prompts(monkeypatch):
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state(
+        auth_present=False
+    )
+
+    def _forbid(*_a, **_k):
+        raise AssertionError("InquirerPy prompt must never run inside Textual")
+
+    monkeypatch.setattr(prompts, "main_prompt", _forbid)
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            settings_kwargs={
+                "config_loader": builtin_default_config,
+                "config_saver": lambda _c: None,
+                "env": {},
+            },
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.click("#nav_scrape")
+            await pilot.pause()
+            assert isinstance(app.screen, SettingsEditorScreen)
+            await pilot.press("escape")
+            await pilot.pause()
+            await pilot.press("q")
+            await pilot.pause()
+        assert app.return_value == ShellAction(kind="quit")
+
+    asyncio.run(_exercise())
+
+
+def test_home_shell_opens_in_scrape_and_escape_shows_the_launcher():
+    state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert isinstance(app.screen, RunBuilderScreen)
+            assert app.screen.current_config().mode == "scrape"
+            assert app.screen.query_one("#rb_creator_table", DataTableExtended).row_count == 1
+            assert state["load_calls"] == 1
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, HomeScreen)
+            # the 1-6 hotkeys still open each workspace
+            await pilot.press("1")
+            await pilot.pause()
+            assert isinstance(app.screen, RunBuilderScreen)
+            assert state["load_calls"] == 1  # the creators are kept
+            await pilot.press("escape")
+            await pilot.pause()
+            await pilot.press("q")
+            await pilot.pause()
+        assert app.return_value == ShellAction(kind="quit")
+
+    asyncio.run(_exercise())
+
+
+def test_home_shell_navigates_embedded_screens_async_creators_and_cache_invalidation():
+    state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            settings_kwargs={
+                "config_loader": builtin_default_config,
+                "config_saver": lambda _c: None,
+                "env": {},
+            },
+            tools_kwargs={"auto_run_doctor": False},
+            start_workspace=None,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            assert isinstance(app.screen, HomeScreen)
+
+            # Open Tools screen (5) and Escape back
+            await pilot.click("#nav_tools")
+            await pilot.pause()
+            assert isinstance(app.screen, ToolsDiagnosticsScreen)
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # Open Manual URLs screen (4) and Escape back
+            await pilot.click("#nav_manual")
+            await pilot.pause()
+            assert isinstance(app.screen, ToolsDiagnosticsScreen)
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # Open Settings & Auth screen (6) and Escape back
+            await pilot.click("#nav_settings")
+            await pilot.pause()
+            assert isinstance(app.screen, SettingsEditorScreen)
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # Global hotkey '?' opens HelpModal
+            await pilot.press("?")
+            await pilot.pause()
+            assert isinstance(app.screen, HelpModal)
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # Open Scrape -> loads creators asynchronously in worker
+            await pilot.click("#nav_scrape")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert isinstance(app.screen, RunBuilderScreen)
+            assert state["load_calls"] == 1
+            table = app.screen.query_one("#rb_creator_table", DataTableExtended)
+            assert table.row_count == 1
+            await pilot.click("#rb_btn_cancel")
+            await pilot.pause()
+
+            # Switch site ('s') via SiteSwitchModal -> invalidates cached creators
+            await pilot.press("s")
+            await pilot.pause()
+            opt_list = app.screen.query_one("#modal_choices", OptionList)
+            opt_list.highlighted = 3  # fansly:profile
+            opt_list.action_select()
+            await pilot.pause()
+            assert state["site_key"] == "fansly"
+            assert state["site_scope"] == "profile"
+            assert "Fansly" in str(app.screen.query_one("#ofsc_status_left", Static).render())
+
+            # Switch profile ('p') -> invalidates cached creators too
+            await pilot.press("p")
+            await pilot.pause()
+            opt_list = app.screen.query_one("#modal_choices", OptionList)
+            opt_list.highlighted = 1
+            opt_list.action_select()
+            await pilot.pause()
+            assert state["profile"] == "alt_profile"
+
+            # Open Scrape again -> reloads creators for fansly + alt_profile
+            await pilot.click("#nav_scrape")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert state["load_calls"] == 2
+            await pilot.click("#rb_sel_all")
+            await pilot.click("#rb_btn_run")
+            await pilot.pause()
+
+        assert isinstance(app.return_value, ShellAction)
+        assert app.return_value.kind == "run"
+        assert app.return_value.run_result is not None
+        assert app.return_value.run_result.config.usernames == ("fansly_alt_profile_creator",)
+
+    asyncio.run(_exercise())
+
+
+def test_home_shell_check_mode_launches_check_table_without_inquirerpy(monkeypatch):
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _pick_check():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            start_workspace=None,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.click("#nav_check")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert isinstance(app.screen, RunBuilderScreen)
+            assert app.screen.current_config().mode == "check"
+            await pilot.click("#rb_sel_all")
+            await pilot.click("#rb_btn_run")
+            await pilot.pause()
+        return app.return_value
+
+    shell_action = asyncio.run(_pick_check())
+    assert shell_action is not None
+    assert shell_action.kind == "run"
+    assert shell_action.run_result is not None
+    assert shell_action.run_result.config.mode == "check"
+
+    # Execute through menu._execute_run_builder_result -> uses check_table_session directly, never InquirerPy
+    def _forbid(*_a, **_k):
+        raise AssertionError("InquirerPy prompt must not be called for TUI check mode")
+
+    monkeypatch.setattr(prompts, "check_table_prompt", _forbid)
+    opened: list[tuple[str, list[str]]] = []
+
+    @contextlib.contextmanager
+    def _fake_session(command, usernames):
+        opened.append((command, list(usernames)))
+        yield
+
+    monkeypatch.setattr(check_menu, "check_table_session", _fake_session)
+    monkeypatch.setattr(check_cmd, "reset_table_data", lambda: None)
+    monkeypatch.setattr(check_cmd, "checker", lambda menu=False: None)
+
+    menu._execute_run_builder_result(object(), shell_action.run_result)
+    assert opened == [("post_check", ["onlyfans_main_profile_creator"])]
+
+
+def test_home_shell_live_quit_and_compact_layout():
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _check_action(button_id: str, expected_kind: str, size=(120, 36)):
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            start_workspace=None,
+        )
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            if size[0] < 80:
+                assert app.screen.query_one("#home_nav_grid").has_class("-compact")
+            await pilot.click(button_id)
+            await pilot.pause()
+        assert app.return_value == ShellAction(kind=expected_kind)
+
+    asyncio.run(_check_action("#nav_live", "live"))
+    asyncio.run(_check_action("#home_btn_quit", "quit", size=(72, 22)))
+
+
+def test_menu_home_shell_loop_dispatches_actions_and_restores_args(monkeypatch):
+    parsed, command = program.main([], standalone_mode=False, prog_name="OF-Scraper")
+    base_args = AutoDotDict(parsed, command=command)
+    monkeypatch.setattr(global_args, "args", base_args)
+    monkeypatch.setattr(settings, "settings", {})
+
+    actions = [
+        ShellAction(kind="live"),
+        ShellAction(
+            kind="run",
+            run_result=RunBuilderResult(
+                config=RunConfig(
+                    mode="scrape",
+                    actions=("download",),
+                    areas=("Timeline",),
+                    usernames=("a_creator",),
+                    nfo=True,
+                ),
+                dry_run=False,
+            ),
+        ),
+        ShellAction(kind="quit"),
+    ]
+    monkeypatch.setattr(
+        "ofscraper.tui.app.launch_home_shell",
+        lambda **kwargs: actions.pop(0),
+    )
+
+    events: list[str] = []
+    monkeypatch.setattr(menu, "run_livestreams", lambda: events.append("live"))
+
+    class _FakeScraperManager:
+        def runner(self, menu: bool = False, prebuilt: bool = False):
+            current = settings.get_args()
+            events.append(f"run:{','.join(current.usernames)}:nfo={current.nfo}:prebuilt={prebuilt}")
+
+    assert menu.run_home_shell_loop(_FakeScraperManager()) is True
+    assert events == ["live", "run:a_creator:nfo=True:prebuilt=True"]
+    assert settings.get_args().usernames == []
+    assert settings.get_args().nfo is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        KeyError("data"),  # an API reply without the expected key
+        SystemExit(3),  # the login was rejected and no one can be asked
+        LookupError("no such list"),
+    ],
+)
+def test_a_failed_creator_load_shows_an_error_and_keeps_the_shell_open(error):
+    state, snap_loader, auth_loader, switch_site, switch_profile, _ = _make_state()
+
+    def failing_loader():
+        state["load_calls"] += 1
+        raise error
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=failing_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            settings_kwargs={
+                "config_loader": builtin_default_config,
+                "config_saver": lambda _c: None,
+                "env": {},
+            },
+            tools_kwargs={"auto_run_doctor": False},
+            start_workspace="scrape",
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert state["load_calls"] == 1
+            assert app.is_running
+            assert any("Could not load creators" in n.message for n in app._notifications)
+
+    asyncio.run(_exercise())
