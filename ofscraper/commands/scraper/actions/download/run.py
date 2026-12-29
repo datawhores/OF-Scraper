@@ -68,10 +68,17 @@ async def handle_one(data, task1, total, on_result=None):
 
     ``data`` is ``(c, ele, model_id, username)``; ``total`` returns the count
     shown as the run's media count. Returns False when a stop request ended
-    the item before it started, so the caller takes no more items.
+    the item before it started, or the Run Monitor cancelled the run or
+    skipped the creator, so the caller takes no more items.
     """
     ele = None
     error = None
+    # the Run Monitor's Pause holds a new transfer here; nothing without it
+    from ofscraper.tui.monitor_state import wait_for_turn
+
+    if not await wait_for_turn(data[3]):
+        data[1].download_unstarted = True
+        return False
     try:
         ele: Media = data[1]
         ele.download_stopped = False

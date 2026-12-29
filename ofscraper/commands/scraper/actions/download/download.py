@@ -11,6 +11,7 @@ import ofscraper.sites as sites
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.config.data as config_data
 import ofscraper.utils.dry_run as dry_run
+import ofscraper.utils.events as events
 import ofscraper.utils.hash as hash
 import ofscraper.utils.live.screens as progress_utils
 import ofscraper.utils.live.updater as progress_updater
@@ -70,6 +71,10 @@ def save_path_str(username=None, model_id=None):
 
 
 async def downloader(username=None, model_id=None, posts=None, media=None, **kwargs):
+    from ofscraper.tui.monitor_state import creator_skipped
+
+    # the creator's media count, known only now (the Run Monitor's Total)
+    await events.emit("creator_started", username=username, total=len(media or []))
     download_str = download_activity_str.format(username=username)
     path_str = save_path_str(username=username, model_id=model_id)
     with progress_utils.TemporaryTaskState(progress_updater.activity, ["main"]):
@@ -82,7 +87,7 @@ async def downloader(username=None, model_id=None, posts=None, media=None, **kwa
         values = await download_process(username, model_id, media, posts=posts)
         if dry_run.active():
             return values
-        if sites.is_fansly() and not stop.requested.is_set():
+        if sites.is_fansly() and not stop.requested.is_set() and not creator_skipped(username):
             await recheck_silent(username, model_id, kwargs.get("all_media") or media)
         return values
 
@@ -176,6 +181,8 @@ async def process_dicts(username, model_id, medialist, posts, on_result=None):
     Results are "downloaded", "skipped" (intentional), "failed", or "stopped".
     The callback runs in the download worker as each file finishes.
     """
+    from ofscraper.tui.monitor_state import creator_skipped
+
     # 2. Handle text download if enabled
     if not isinstance(medialist, list):
         medialist = [medialist]
@@ -241,7 +248,11 @@ async def process_dicts(username, model_id, medialist, posts, on_result=None):
                         if not task.done():
                             task.cancel()
                     await asyncio.gather(*consumers, return_exceptions=True)
-                if not stop.requested.is_set() and not sites.is_fansly():
+                if (
+                    not stop.requested.is_set()
+                    and not sites.is_fansly()
+                    and not creator_skipped(username)
+                ):
                     # empty copies of photos OnlyFans lists twice: after all
                     # the downloads, as a copy can fail before its twin is in
                     try:

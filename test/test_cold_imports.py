@@ -42,6 +42,7 @@ print("imported, args parsed:", global_args.args is not None)
         "ofscraper.tui",
         "ofscraper.tui.guard",
         "ofscraper.tui.state",
+        "ofscraper.tui.monitor_state",
         "ofscraper.tui.run_config",
         "ofscraper.tui.settings_model",
         "ofscraper.tui.tools_model",

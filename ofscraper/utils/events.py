@@ -16,6 +16,13 @@
   copy of a photo whose twin in the same post is downloaded as "skipped",
   and one saved from its preview as "downloaded" (see
   ``download.utils.empty_twins``).
+- ``creator_started(username, total)``: a creator's turn starts, with
+  ``total`` 0 (in a users-first run, once for its fetch and once for its
+  actions). The downloader sends it again with the creator's media count
+  once that is known.
+- ``creator_finished(username, status)``: a creator's turn ended; ``status``
+  is "done", "failed", "skipped" or "cancelled" (the last two from the Run
+  Monitor).
 - ``live_watcher``, ``live_poll``, ``live_stream``, ``live_chat``: lifecycle,
   polling, per-creator recording state, and Fansly chat events emitted by the
   livestream watcher and recorders via ``emit_sync``.
@@ -37,6 +44,8 @@ import threading
 EVENTS = (
     "item_downloaded",
     "item_finished",
+    "creator_started",
+    "creator_finished",
     "live_watcher",
     "live_poll",
     "live_stream",

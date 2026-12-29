@@ -160,8 +160,14 @@ def run_livestreams():
         settings.update_args(saved)
 
 
-def _execute_run_builder_result(scraping_manager, result):
-    """Apply a confirmed ``RunBuilderResult`` onto Click-parsed args and execute it."""
+def _execute_run_builder_result(scraping_manager, result, *, monitored: bool = False):
+    """Apply a confirmed ``RunBuilderResult`` onto Click-parsed args and execute it.
+
+    When ``monitored=True`` and running a scrape in a TUI-capable terminal, runs the
+    scrape inside :class:`ofscraper.tui.run_monitor.RunMonitorApp` with Retry Failed
+    support. Rich Live output is silenced only inside the monitor's worker, while
+    the monitor owns the terminal; the console fallback keeps it.
+    """
     config = result.config
     if config.mode == "check":
         import ofscraper.commands.check as check_cmd
@@ -173,6 +179,8 @@ def _execute_run_builder_result(scraping_manager, result):
             check_cmd.checker(menu=True)
         return
 
+    # decided on the settings as they are, before this run's args replace them
+    use_monitor = monitored and config.mode == "scrape" and tui.can_run_tui()
     saved_args = settings.get_args(copy=True)
     new_args = tui.apply_run_config_to_args(saved_args, config)
     settings.update_args(new_args)
@@ -189,6 +197,38 @@ def _execute_run_builder_result(scraping_manager, result):
                 import ofscraper.commands.metadata.metadata as metadata_cmd
 
                 metadata_cmd.process_selected_areas()
+            elif use_monitor:
+                import ofscraper.data.api.common.scan_range as scan_range
+                import ofscraper.utils.live.screens as progress_utils
+                from ofscraper.tui.run_monitor import launch_run_monitor
+
+                scan_range.mark_actions_prompted()
+                retry_users: list[str] = []
+
+                def _worker(_control):
+                    # the monitor owns the terminal: the scraper's live display
+                    # is stopped afterwards, and quiet is put back as it was set
+                    with progress_utils.quiet_while_tui_runs():
+                        scraping_manager.runner(menu=True, prebuilt=True)
+                        if dry_run.active():
+                            dry_run.finish()
+
+                def _on_retry(failed_items):
+                    retry_users[:] = list(dict.fromkeys(item.username for item in failed_items))
+
+                launch_run_monitor(
+                    creators=list(config.usernames),
+                    worker_fn=_worker,
+                    retry_callback=_on_retry,
+                )
+                if retry_users:
+                    from dataclasses import replace
+
+                    retry_result = replace(
+                        result,
+                        config=replace(config, usernames=tuple(retry_users)),
+                    )
+                    _execute_run_builder_result(scraping_manager, retry_result, monitored=True)
             else:
                 import ofscraper.data.api.common.scan_range as scan_range
 
@@ -231,7 +271,11 @@ def run_home_shell_loop(scraping_manager) -> bool:
             if action is None or action.kind == "quit":
                 return True
             if action.kind == "run" and action.run_result is not None:
-                _execute_run_builder_result(scraping_manager, action.run_result)
+                _execute_run_builder_result(
+                    scraping_manager,
+                    action.run_result,
+                    monitored=tui.can_run_tui(),
+                )
                 banner = f"Finished {action.run_result.config.mode} run."
             elif action.kind == "check":
                 run_check_table()

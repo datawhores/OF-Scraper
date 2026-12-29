@@ -4,6 +4,7 @@ import traceback
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.manager as manager
 import ofscraper.utils.args.accessors.areas as areas
+import ofscraper.utils.events as events
 import ofscraper.utils.live.tasks as progress_tasks
 import ofscraper.utils.live.updater as progress_updater
 import ofscraper.utils.of_env.of_env as of_env
@@ -37,19 +38,53 @@ class CommandManager:
     def __init__(self):
         pass
 
+    async def _monitor_gate(self, ctrl, ele):
+        """Before a creator starts: wait out the Run Monitor's Pause.
+
+        Returns None to go on, else "cancelled" or "skipped", already sent as
+        the creator's creator_finished. Without a Run Monitor: None at once.
+        """
+        if ctrl is None:
+            return None
+        from ofscraper.tui.monitor_state import wait_for_turn
+
+        if await wait_for_turn(ele.name):
+            return None
+        status = "cancelled" if ctrl.cancelled else "skipped"
+        await events.emit("creator_finished", username=ele.name, status=status)
+        return status
+
     async def _process_users_normal(self, userdata: list, session, action_func):
         """
         Processes users one by one, fetching data and then executing an action.
         """
+        from ofscraper.tui.monitor_state import get_active_run_control
+
         async with session as c:
             for ele in userdata:
+                ctrl = get_active_run_control()
+                gate = await self._monitor_gate(ctrl, ele)
+                if gate == "cancelled":
+                    break
+                if gate == "skipped":
+                    progress_updater.activity.update_user(advance=1, visible=True)
+                    continue
+                # the total follows once the creator's media is known (downloader)
+                await events.emit("creator_started", username=ele.name, total=0)
+                status = "done"
                 try:
                     await self._process_user(ele, c, action_func)
                 except Exception as e:
+                    status = "failed"
                     log_user_failure(ele.name, e)
                     log.traceback_(f"failed with exception: {e}")
                     log.traceback_(traceback.format_exc())
                 finally:
+                    if ctrl is not None and ctrl.is_skipped(ele.name):
+                        status = "skipped"
+                    elif ctrl is not None and ctrl.cancelled:
+                        status = "cancelled"
+                    await events.emit("creator_finished", username=ele.name, status=status)
                     progress_updater.activity.update_user(advance=1, visible=True)
 
     async def _process_user(self, ele, c, action_func):
@@ -74,8 +109,17 @@ class CommandManager:
         progress_updater.activity.update_overall(
             completed=0, visible=True, total=2, description="Overall Progress"
         )
+        from ofscraper.tui.monitor_state import get_active_run_control
+
         async with session as c:
             for ele in userdata:
+                gate = await self._monitor_gate(get_active_run_control(), ele)
+                if gate == "cancelled":
+                    break
+                if gate == "skipped":
+                    progress_updater.activity.update_user(advance=1, visible=True)
+                    continue
+                await events.emit("creator_started", username=ele.name, total=0)
                 try:
                     self._data_helper(ele)
                     all_data.update(await data_func(c, ele))
@@ -100,20 +144,40 @@ class CommandManager:
             completed=0,
         )
 
+        from ofscraper.tui.monitor_state import get_active_run_control
+
         for _, val in userdata.items():
+            ele = val["ele"]
+            ctrl = get_active_run_control()
+            gate = await self._monitor_gate(ctrl, ele)
+            if gate == "cancelled":
+                break
+            if gate == "skipped":
+                progress_updater.activity.update_user(advance=1, visible=True)
+                continue
+            postcollection = val["postcollection"]
+            # the total follows once the creator's media is known (downloader)
+            await events.emit("creator_started", username=ele.name, total=0)
+            status = "done"
             try:
-                if val["postcollection"] is None:
+                if postcollection is None:
                     continue  # the scrape failed and has said so
-                self._avatar_helper(val["ele"])
+                self._avatar_helper(ele)
                 await action_func(
-                    postcollection=val["postcollection"],
-                    ele=val["ele"],
+                    postcollection=postcollection,
+                    ele=ele,
                 )
             except Exception as e:
-                log_user_failure(val["ele"].name, e)
+                status = "failed"
+                log_user_failure(ele.name, e)
                 log.traceback_(f"failed with exception: {e}")
                 log.traceback_(traceback.format_exc())
             finally:
+                if ctrl is not None and ctrl.is_skipped(ele.name):
+                    status = "skipped"
+                elif ctrl is not None and ctrl.cancelled:
+                    status = "cancelled"
+                await events.emit("creator_finished", username=ele.name, status=status)
                 progress_updater.activity.update_user(advance=1, visible=True)
         progress_updater.activity.update_overall(advance=1, visible=True)
 
