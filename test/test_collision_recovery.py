@@ -93,6 +93,7 @@ def test_case_aliases_follow_real_filesystem(database, tmp_path):
     assert recover(database)["media_to_mark"] == (2 if aliases else 0)
 
 
+@pytest.mark.slow
 def test_windows_sensitive_directory_keeps_distinct_files(database, tmp_path):
     if sys.platform != "win32":
         pytest.skip("Windows per-directory case sensitivity")
@@ -132,6 +133,7 @@ def test_apply_rolls_back_all_flags_when_update_fails(database, tmp_path):
     assert not list(tmp_path.glob("*.collision-undo-*"))
 
 
+@pytest.mark.slow
 def test_cli_defaults_to_preview_and_never_creates_missing_db(database, tmp_path):
     add(database, 1, tmp_path / "same.jpg")
     add(database, 2, tmp_path / "same.jpg")

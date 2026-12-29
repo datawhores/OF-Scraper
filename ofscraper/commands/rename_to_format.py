@@ -749,9 +749,14 @@ def _same_folder(folder, root):
     return os.path.normcase(folder) == os.path.normcase(root) or _same_file(folder, root)
 
 
-def _connect(database, apply):
+def _connect(database, apply, timeout=5.0):
     uri = Path(database).resolve(strict=True).as_uri()
-    conn = sqlite3.connect(f"{uri}?mode={'rw' if apply else 'ro'}", uri=True, isolation_level=None)
+    conn = sqlite3.connect(
+        f"{uri}?mode={'rw' if apply else 'ro'}",
+        uri=True,
+        isolation_level=None,
+        timeout=timeout,
+    )
     conn.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
     return conn
 

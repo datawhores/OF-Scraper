@@ -197,6 +197,7 @@ def test_a_connection_that_fails_to_start_is_closed_by_the_engine(
         opened[0].execute("SELECT 1")
 
 
+@pytest.mark.slow
 def test_the_column_helpers_can_be_imported_before_anything_else():
     import subprocess
     import sys

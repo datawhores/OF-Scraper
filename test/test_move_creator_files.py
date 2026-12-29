@@ -605,6 +605,7 @@ def test_cli_previews_by_default_and_says_what_went_wrong_in_one_sentence(split,
     assert split.recorded() == under(split, NEW, *AFTER)
 
 
+@pytest.mark.slow
 def test_the_command_doesnt_load_the_scraper_or_the_driver(split):
     result = subprocess.run(
         [

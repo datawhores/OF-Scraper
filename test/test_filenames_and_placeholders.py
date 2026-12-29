@@ -1137,3 +1137,54 @@ def test_truncation_keeps_both_ids_of_a_partial_file(naming, monkeypatch, tmp_pa
         assert asyncio.run(temp.init()).tempfilepath == path
         paths.add(path)
     assert len(paths) == 2
+
+
+# ----------------------------------------------------------------------
+# From test_price_placeholders.py
+# ----------------------------------------------------------------------
+
+
+def _price_labels(monkeypatch, model):
+    monkeypatch.setattr(
+        placeholder.manager,
+        "Manager",
+        SimpleNamespace(
+            current_model_manager=SimpleNamespace(get_model=lambda _u: model)
+        ),
+    )
+    holder = placeholder._ContentPlaceholder(None, "mp4")
+    holder._variables = {}
+    holder.add_price_variables("creator_a")
+    return {
+        key: holder._variables[key]
+        for key in ("current_price", "regular_price", "promo_price", "renewal_price")
+    }
+
+
+def _priced_model(regular):
+    return SimpleNamespace(
+        final_current_price=0,
+        final_regular_price=regular,
+        final_promo_price=5,
+        final_renewal_price=5,
+    )
+
+
+@pytest.mark.parametrize(
+    "regular, label",
+    [(None, "Free"), (0, "Free"), (5, "Paid")],
+    ids=["unknown", "zero", "paid"],
+)
+def test_regular_price_label(monkeypatch, regular, label):
+    labels = _price_labels(monkeypatch, _priced_model(regular))
+    assert labels == {
+        "current_price": "Free",
+        "regular_price": label,
+        "promo_price": "Paid",
+        "renewal_price": "Paid",
+    }
+
+
+def test_no_model_uses_the_placeholder_value(monkeypatch):
+    value = placeholder.of_env.getattr("MODEL_PRICE_PLACEHOLDER")
+    assert set(_price_labels(monkeypatch, None).values()) == {value}

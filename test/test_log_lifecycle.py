@@ -164,6 +164,7 @@ def test_a_failed_send_is_logged_once_and_not_printed(monkeypatch, caplog, capsy
     assert capsys.readouterr().out == ""
 
 
+@pytest.mark.slow
 def test_a_run_that_ends_early_keeps_its_last_lines(tmp_path):
     script = f"""
 import logging, types, pathlib
@@ -214,9 +215,9 @@ def test_the_end_of_the_log_file_tells_of_lines_discord_didnt_get(run, monkeypat
 
 
 def test_a_message_being_sent_keeps_its_connection(monkeypatch):
-    monkeypatch.setattr(discord, "CLOSE_WAIT", 0.1)
+    monkeypatch.setattr(discord, "CLOSE_WAIT", 0.05)
     open_after = []
-    handler = _handler(monkeypatch, lambda *a, **k: (time.sleep(0.8), open_after.append(not handler.sess._session.is_closed)))
+    handler = _handler(monkeypatch, lambda *a, **k: (time.sleep(0.2), open_after.append(not handler.sess._session.is_closed)))
     handler.send_message("a line")
     handler.close()
     handler._thread.join(5)
@@ -357,3 +358,73 @@ def test_text_handler_ignores_closed_loop_runtime_error():
     t.join(timeout=2)
     assert not t.is_alive()
     assert errors == []
+
+
+# ----------------------------------------------------------------------
+# From test_log_file_profile.py and test_log_unseen_lines.py
+# ----------------------------------------------------------------------
+
+import queue
+
+import ofscraper.utils.paths.common as common_paths
+
+
+@pytest.mark.parametrize("own_file", [True, False])
+@pytest.mark.parametrize("chosen, used", [("second", "second_profile"), (None, "main_profile")])
+def test_the_log_file_is_named_after_the_profile_in_use(monkeypatch, tmp_path, own_file, chosen, used):
+    values = copy.copy(settings.get_settings())
+    values.profile = chosen
+    monkeypatch.setattr(settings, "get_settings", lambda: values)
+    monkeypatch.setattr(common_paths.data, "get_main_profile", lambda *a, **k: "main_profile")
+    monkeypatch.setattr(common_paths.data, "get_rotate_logs", lambda *a, **k: own_file)
+    monkeypatch.setattr(common_paths, "get_log_folder", lambda: tmp_path)
+    monkeypatch.setattr(dates, "dateDict", {"day": "2026-01-02", "now": "2026-01-02_03.04.05"})
+    path = common_paths.getlogpath().relative_to(tmp_path.resolve())
+    if own_file:
+        assert path.as_posix() == f"{used}_2026-01-02/ofscraper_{used}_2026-01-02_03.04.05.log"
+    else:
+        assert path.as_posix() == f"ofscraper_{used}_2026-01-02.log"
+
+
+_UNSEEN_LOGGER_NAME = "test_log_unseen_lines"
+
+
+@pytest.fixture
+def queued(monkeypatch):
+    lines = queue.Queue()
+    monkeypatch.setattr(other, "global_log_queue", lines)
+    monkeypatch.setattr(other, "log_queue_listener", SimpleNamespace())
+    yield lines
+    logger.clearHandlers(_UNSEEN_LOGGER_NAME)
+
+
+def _unseen_logger(monkeypatch, **levels):
+    values = copy.copy(settings.get_settings())
+    values.__dict__.update({"discord_level": "OFF", "output_level": "PROMPT", **levels})
+    monkeypatch.setattr(settings, "get_settings", lambda: values)
+    return logger.get_shared_logger(_UNSEEN_LOGGER_NAME)
+
+
+@pytest.mark.parametrize(
+    "log_level, output_level, lowest",
+    [
+        ("TRACE", "NORMAL", 5),
+        ("DEBUG", "NORMAL", logging.DEBUG),
+        ("NORMAL", "PROMPT", logging.INFO),
+        ("OFF", "LOW", logging.WARNING),
+        ("LOW", "DEBUG", logging.DEBUG),
+    ],
+)
+def test_the_logger_takes_what_one_of_its_handlers_takes(
+    monkeypatch, queued, log_level, output_level, lowest
+):
+    log = _unseen_logger(monkeypatch, log_level=log_level, output_level=output_level)
+    assert log.isEnabledFor(lowest)
+    assert not log.isEnabledFor(lowest - 1)
+
+
+def test_the_queue_gets_only_what_the_file_takes(monkeypatch, queued):
+    log = _unseen_logger(monkeypatch, log_level="LOW", output_level="DEBUG")
+    log.debug("only on the screen")
+    log.warning("in the file")
+    assert [queued.get_nowait().message for _ in range(queued.qsize())] == ["in the file"]

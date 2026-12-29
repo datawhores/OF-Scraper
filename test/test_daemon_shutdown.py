@@ -57,6 +57,7 @@ def test_interrupt_during_a_job_still_marks_it_done(monkeypatch):
     assert jobs.unfinished_tasks == 0
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(
     sys.platform == "win32", reason="SIGTERM cannot be delivered in-process on Windows"
 )

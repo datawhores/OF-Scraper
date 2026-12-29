@@ -220,11 +220,16 @@ def test_an_undo_whose_row_update_fails_gives_the_files_their_new_names_back(tmp
 def read_lock(db):
     """Another connection reading the database, as a scan or a viewer can:
     a commit then waits, and fails with "database is locked"."""
+    real_connect = tool._connect
     with closing(sqlite3.connect(db, isolation_level=None)) as reader:
         reader.execute("BEGIN")
         reader.execute("SELECT COUNT(*) FROM medias").fetchone()
-        yield
-        reader.execute("ROLLBACK")
+        tool._connect = lambda database, apply: real_connect(database, apply, timeout=0.05)
+        try:
+            yield
+        finally:
+            tool._connect = real_connect
+            reader.execute("ROLLBACK")
 
 
 def test_an_undo_whose_commit_fails_gives_the_files_their_new_names_back(tmp_path):
@@ -796,6 +801,7 @@ def test_the_command_line_previews_applies_and_undoes(tmp_path, capsys):
         tool.main(["--undo", undo_file, str(library.db)])
 
 
+@pytest.mark.slow
 def test_it_runs_as_an_ofscraper_tool(tmp_path):
     library = Library(tmp_path)
     library.add("abcdef.jpg")

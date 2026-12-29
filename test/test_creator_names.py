@@ -518,6 +518,7 @@ def test_cli_says_nothing_about_postgresql_while_it_is_off(tmp_path, monkeypatch
     assert "current_name   also known as: old_name" in said.out
 
 
+@pytest.mark.slow
 def test_run_as_a_script_it_says_so_with_nothing_put_on_pythons_path(tmp_path):
     """As a user starts it, from the repo root: the scraper beside the script
     is found without PYTHONPATH, installed or not."""

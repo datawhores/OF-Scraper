@@ -126,6 +126,7 @@ def test_uv_in_the_working_directory_is_not_used(monkeypatch, tmp_path):
     assert extras.pip_command(["x"]) is None
 
 
+@pytest.mark.slow
 def test_pip_in_the_working_directory_is_not_run(monkeypatch, tmp_path):
     # `python -m pip` imports pip.py from the working directory first
     marker = tmp_path / "ran"
@@ -138,6 +139,7 @@ def test_pip_in_the_working_directory_is_not_run(monkeypatch, tmp_path):
     assert not marker.exists()
 
 
+@pytest.mark.slow
 def test_the_install_keeps_pythonuserbase(monkeypatch, tmp_path):
     # pip --user installs under PYTHONUSERBASE, and this run imports from
     # there, so the install has to see the same value
@@ -152,6 +154,7 @@ def test_the_install_keeps_pythonuserbase(monkeypatch, tmp_path):
     assert os.path.normcase(r.stdout.strip()) == os.path.normcase(str(tmp_path))
 
 
+@pytest.mark.slow
 def test_the_install_sees_what_pythonpath_adds(monkeypatch, tmp_path):
     # pip_command checks for pip in this run, which reads PYTHONPATH; the
     # install has to find the same pip

@@ -280,6 +280,7 @@ def test_stop_reason(code, said):
     assert ffmpeg.stop_reason(code) == said
 
 
+@pytest.mark.slow
 def test_ts_sample_is_read_by_a_working_ffmpeg():
     import shutil
     import subprocess
@@ -296,6 +297,7 @@ def test_ts_sample_is_read_by_a_working_ffmpeg():
     assert ffmpeg._ts_crash(found) is None
 
 
+@pytest.mark.slow
 def test_ts_crash_reports_a_crashing_binary(tmp_path, monkeypatch):
     import sys
 
