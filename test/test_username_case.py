@@ -316,3 +316,40 @@ def test_names_in_the_list_are_not_looked_up(monkeypatch, usernames):
 
     assert looked_up == []
     assert [m.name for m in found] == ["newname"]
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        (("@SomeCreator",), ["somecreator"]),
+        (("@@SomeCreator",), ["somecreator"]),
+        (("@first,@Second",), ["first", "second"]),
+        (("@ALL",), ["ALL"]),
+        (("@",), []),
+    ],
+)
+def test_username_parse_strips_leading_at(raw, expected):
+    assert set(UsernameParse(None, None, raw)) == set(expected)
+
+
+@pytest.mark.parametrize("daemon", [False, True], ids=["interactive", "daemon"])
+def test_at_prefixed_username_selects_creator(monkeypatch, daemon):
+    mm = _manager(monkeypatch, _parsed("@SomeCreator"), daemon, _fansly_models())
+    assert [m.name for m in mm._select_models_scraper()] == ["SomeCreator"]
+
+
+def test_empty_loaded_models_does_not_loop_into_filter_menu(monkeypatch):
+    mm = model_manager.ModelManager()
+    monkeypatch.setattr(
+        model_manager.settings,
+        "get_settings",
+        lambda: SimpleNamespace(usernames=["missing_creator"], daemon=False, anon=False),
+    )
+    entered_filter_menu = []
+    monkeypatch.setattr(mm, "setfilter", lambda: entered_filter_menu.append(True))
+
+    selected = mm._select_models_scraper()
+    assert selected == []
+    assert entered_filter_menu == []
+    assert mm._filter_and_prompt_for_selection() == {}
+    assert entered_filter_menu == []

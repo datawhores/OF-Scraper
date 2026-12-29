@@ -7,14 +7,19 @@ Account ids are compared as strings.
 """
 
 
+def strip_username_prefix(name: str) -> str:
+    """Remove leading ``@`` handles (e.g. ``@creator`` -> ``creator``)."""
+    return name.lstrip("@")
+
+
 def username_key(name) -> str:
     """The form a username is compared in."""
-    return str(name).lower()
+    return strip_username_prefix(str(name)).lower()
 
 
 def username_keys(names) -> set:
     """Comparison keys for a list of names or ids, skipping empty ones."""
-    return {username_key(x) for x in (names or []) if x}
+    return {key for x in (names or []) if x and (key := username_key(x))}
 
 
 def matches_username(name, keys) -> bool:

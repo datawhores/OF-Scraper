@@ -5,6 +5,7 @@ import cloup as click
 from ofscraper.utils.args.callbacks.parse.string import (
     StringSplitParse,
 )
+from ofscraper.utils.args.callbacks.parse.username import UsernameParse
 from ofscraper.utils.args.types.choice import MutuallyExclusiveMultichoice
 
 
@@ -131,7 +132,7 @@ mark_read_option = click.option(
     help="OnlyFans only, with --live-watch: mark these creators' chats as read as their messages arrive, paid messages and tips included. Comma- or space-separated usernames; other chats aren't touched",
     default=None,
     multiple=True,
-    callback=StringSplitParse,
+    callback=UsernameParse,
 )
 
 download_new_option = click.option(
@@ -139,7 +140,7 @@ download_new_option = click.option(
     help="OnlyFans only, with --live-watch: download these creators' new posts and messages as they arrive, with your usual filters. Comma- or space-separated usernames",
     default=None,
     multiple=True,
-    callback=StringSplitParse,
+    callback=UsernameParse,
 )
 
 refresh_users_option = click.option(

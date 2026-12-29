@@ -7,6 +7,7 @@ from ofscraper.utils.args.callbacks.parse.string import (
     StringSplitParse,
     StringSplitParseTitle,
 )
+from ofscraper.utils.args.callbacks.parse.username import UsernameParse
 from ofscraper.utils.args.types.choice import MultiChoice
 
 # check
@@ -66,7 +67,7 @@ user_option = click.option(
     help="Creators to scan, by username (name,name2).",
     default=None,
     multiple=True,
-    callback=StringSplitParse,
+    callback=UsernameParse,
 )
 force = click.option(
     "-fo",
