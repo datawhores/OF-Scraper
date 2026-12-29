@@ -124,7 +124,7 @@ def check_auth(include_main_menu=False):
             alerts.failing(alerts.LOGIN, f"{_site_label()} rejected the login; update the auth")
             try:
                 if sites.is_fansly():
-                    fansly_auth.make_auth()
+                    fansly_auth.make_auth(browser=True)
                     continue
                 console.get_other_console().print(
                     "\n[bold red]OnlyFans didn't accept the saved login[/bold red]\n"

@@ -69,6 +69,8 @@ class Chromium:
     the user closes the window: the whole browser, or (as on a Mac) only its
     last tab."""
 
+    page_url = "https://onlyfans.com/"
+
     def __init__(self, args, logs_in=True, quits=True, **_):
         self.args, self.logs_in, self.quits = args, logs_in, quits
         self.tabs = True
@@ -100,7 +102,7 @@ class Chromium:
                 return web.json_response([{"type": "service_worker", "url": "https://onlyfans.com/sw.js"}])
             return web.json_response([
                 {"type": "page", "url": "https://example.com/", "webSocketDebuggerUrl": f"ws://{base}/wrong"},
-                {"type": "page", "url": "https://onlyfans.com/", "webSocketDebuggerUrl": f"ws://{base}/page"},
+                {"type": "page", "url": self.page_url, "webSocketDebuggerUrl": f"ws://{base}/page"},
             ])
 
         async def devtools(request):
@@ -251,7 +253,7 @@ def test_firefox_is_read_after_its_window_closes(monkeypatch, kept, logged_in):
             e.close()
         write_firefox_profile(profile, COOKIES if logged_in else {"sess": "visitor"})
 
-    monkeypatch.setattr(browser_login.subprocess, "run", browser)
+    monkeypatch.setattr(browser_login, "_run", browser)
     if logged_in:
         assert browser_login.log_in("Firefox", "firefox") == LOGIN
         assert named(kept) == [SIGNER]
@@ -272,13 +274,13 @@ def test_a_firefox_that_restarts_itself_is_read_when_the_new_one_closes(monkeypa
         script = "import sys, time, pathlib; time.sleep(0.4); pathlib.Path(sys.argv[1], 'closed').touch()"
         children.append(subprocess.Popen([sys.executable, "-c", script, profile]))
 
-    def cookies(profile):
+    def cookies(profile, site):
         assert (profile / "closed").exists(), "read while the window was open"
         return COOKIES
 
-    monkeypatch.setattr(browser_login.subprocess, "run", browser)
+    monkeypatch.setattr(browser_login, "_run", browser)
     monkeypatch.setattr(browser_login, "_firefox_cookies", cookies)
-    monkeypatch.setattr(browser_login, "_firefox_token", lambda profile: None)
+    monkeypatch.setattr(browser_login, "_firefox_token", lambda profile, site: None)
     try:
         with pytest.raises(browser_login.LoginError):
             browser_login.log_in("Firefox", "firefox")
@@ -306,8 +308,8 @@ def test_firefox_quits_on_a_mac_once_its_window_is_closed(monkeypatch):
 
     prefs = browser_login.FIREFOX_PREFS + 'user_pref("dom.allow_scripts_to_close_windows", true);\n'
     monkeypatch.setattr(browser_login, "FIREFOX_PREFS", prefs)
-    monkeypatch.setattr(browser_login, "_firefox_cookies", lambda profile: COOKIES)
-    monkeypatch.setattr(browser_login, "_firefox_token", lambda profile: TOKEN)
+    monkeypatch.setattr(browser_login, "_firefox_cookies", lambda profile, site: COOKIES)
+    monkeypatch.setattr(browser_login, "_firefox_token", lambda profile, site: TOKEN)
     # so that a Firefox that stays open fails the test and doesn't hang it
     profiles, make_profile = [], browser_login.tempfile.mkdtemp
     monkeypatch.setattr(
@@ -318,7 +320,7 @@ def test_firefox_quits_on_a_mac_once_its_window_is_closed(monkeypatch):
     end.start()
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        monkeypatch.setattr(browser_login, "SITE", f"http://127.0.0.1:{server.server_port}/")
+        monkeypatch.setattr(browser_login, "ONLYFANS", browser_login.dataclasses.replace(browser_login.ONLYFANS, url=f"http://127.0.0.1:{server.server_port}/"))
         started = time.monotonic()
         try:
             login = browser_login.log_in("Firefox", browser_login.installed()["Firefox"])
@@ -340,7 +342,7 @@ def test_a_profile_still_in_use_is_deleted_later_or_reported(monkeypatch, caplog
         if holds and len(tries) > holds:
             real(path)
 
-    def firefox(path, profile, page):
+    def firefox(path, profile, page, site):
         profiles.append(profile)
         (profile / "cookies.sqlite").touch()
         return dict(LOGIN)
@@ -372,12 +374,12 @@ def safari(tmp_path):
 )
 def test_the_login_from_the_safari_window(monkeypatch, kept, safari, code, cookies, problem):
     def window(args, **options):
-        assert args[-3:] == ["https://onlyfans.com/", "bcTokenSha", "26.6.2"]
+        assert args[-4:] == ["https://onlyfans.com/", "bcTokenSha", "26.6.2", "OnlyFans"]
         assert options["input"] == browser_login.safari_window.SCRIPT.replace("PAGE_SCRIPTS", browser_login.SCRIPTS)
         found = json.dumps({"cookies": cookies, "token": TOKEN, "agent": AGENT, "scripts": SIGNER})
         return SimpleNamespace(returncode=code, stdout="" if code else found, stderr="execution error")
 
-    monkeypatch.setattr(browser_login.subprocess, "run", window)
+    monkeypatch.setattr(browser_login, "_run", window)
     if problem:
         with pytest.raises(browser_login.LoginError, match=problem):
             browser_login.log_in("Safari", safari)
@@ -432,7 +434,7 @@ def test_the_real_safari_window(monkeypatch, close):
     monkeypatch.setattr(browser_login.safari_window, "SCRIPT", script)
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        monkeypatch.setattr(browser_login, "SITE", f"http://127.0.0.1:{server.server_port}/")
+        monkeypatch.setattr(browser_login, "ONLYFANS", browser_login.dataclasses.replace(browser_login.ONLYFANS, url=f"http://127.0.0.1:{server.server_port}/"))
         try:
             login = browser_login.log_in("Safari", browser_login.SAFARI)
         finally:
@@ -473,7 +475,7 @@ def test_safari_prompt_notes_and_full_disk_access_hint(monkeypatch):
         lambda: SimpleNamespace(print=lambda text, **k: said.append(text)),
     )
     monkeypatch.setattr(browser_login, "installed", lambda: {"Safari": "/Applications/Safari.app", "Chrome": "chrome"})
-    monkeypatch.setattr(prompt.browser_login, "log_in", lambda name, path: dict(LOGIN))
+    monkeypatch.setattr(prompt.browser_login, "log_in", lambda name, path, site=None: dict(LOGIN))
 
     assert prompt.browser_window_login("Safari") == LOGIN
     assert "upload a file or use your camera" in said[-1]
@@ -513,13 +515,13 @@ def test_a_login_is_saved_and_a_failed_one_goes_back_to_the_menu(monkeypatch, tm
     monkeypatch.setattr(make.console_, "get_other_console", lambda: SimpleNamespace(print=lambda *a, **k: None))
     monkeypatch.setattr(browser_login, "installed", lambda: {"Edge": "edge"})
 
-    def failed(name, path):
+    def failed(name, path, site=None):
         raise browser_login.LoginError("closed")
 
     monkeypatch.setattr(prompt.browser_login, "log_in", failed)
     assert make._make_auth_attempt(None, "Log In With Edge") is None
     assert not file.exists()
-    monkeypatch.setattr(prompt.browser_login, "log_in", lambda name, path: dict(LOGIN))
+    monkeypatch.setattr(prompt.browser_login, "log_in", lambda name, path, site=None: dict(LOGIN))
     make._make_auth_attempt(None, "Log In With Edge")
     assert json.loads(file.read_text(encoding="utf-8")) == LOGIN
 
@@ -534,7 +536,7 @@ def test_a_profile_left_by_a_login_that_was_cut_off_is_deleted(monkeypatch, tmp_
         if not name.endswith("new"):
             os.utime(tmp_path / name, (old, old))
     monkeypatch.setattr(browser_login, "_using", lambda p: ["it"] if str(p).endswith("open") else [])
-    monkeypatch.setattr(browser_login, "_chromium", lambda path, profile, page: dict(LOGIN))
+    monkeypatch.setattr(browser_login, "_chromium", lambda path, profile, page, site: dict(LOGIN))
     assert browser_login.log_in("Edge", "edge") == LOGIN
     assert {p.name for p in tmp_path.iterdir()} == {"ofscraper-login-open", "ofscraper-login-new", "other"}
 
@@ -602,7 +604,7 @@ def test_a_browser_that_ignores_being_ended_is_killed(monkeypatch, tmp_path):
     KeyError("CFBundleShortVersionString"),
 ])
 def test_a_browser_that_cant_be_read_goes_back_to_the_menu(monkeypatch, error):
-    def fails(name, path):
+    def fails(name, path, site=None):
         raise error
 
     said = []
@@ -612,3 +614,196 @@ def test_a_browser_that_cant_be_read_goes_back_to_the_menu(monkeypatch, error):
                         lambda: SimpleNamespace(print=lambda text, **k: said.append(text)))
     assert prompt.browser_window_login("Edge") is None
     assert "couldn't be read" in said[-1]
+
+
+# ------------------------------------------------------------------- Fansly
+
+FANSLY_TOKEN = "fT0k3n" * 12
+FANSLY_SESSION = json.dumps({"id": "1", "accountId": "2", "token": FANSLY_TOKEN})
+FANSLY_LOGIN = {"authorization_token": FANSLY_TOKEN, "user_agent": AGENT}
+
+
+def snappy_literal(data: bytes) -> bytes:
+    """Raw Snappy data that holds ``data`` as one literal, as Firefox could write it."""
+    assert 60 < len(data) <= 256
+    return bytes([len(data), 60 << 2, len(data) - 1]) + data if len(data) < 128 else (
+        bytes([len(data) & 0x7F | 0x80, len(data) >> 7, 60 << 2, len(data) - 1]) + data
+    )
+
+
+@pytest.mark.parametrize(
+    "packed,unpacked",
+    [
+        (b"\x0b\x08abc\x11\x03", b"abcabcabcab"),  # a copy at a 1-byte offset, overlapping itself
+        (b"\x08\x08abc\x12\x03\x00", b"abcabcab"),  # at a 2-byte offset
+        (snappy_literal(FANSLY_SESSION.encode()), FANSLY_SESSION.encode()),
+    ],
+)
+def test_snappy_is_unpacked(packed, unpacked):
+    assert browser_login._unsnappy(packed) == unpacked
+
+
+@pytest.mark.parametrize(
+    "packed",
+    [
+        b"",
+        b"\x05\x08abc",
+        b"\x04\x08abc\x11\x09",
+        b"\x03\x08ab",
+        b"\x02\x08ab",
+        b"\x00\xf0",
+        b"\x04\x08abc\x02\x01",
+        b"\x04\x08abc\x03\x01\x00",
+    ],
+)
+def test_broken_snappy_is_a_value_error(packed):
+    with pytest.raises(ValueError):
+        browser_login._unsnappy(packed)
+
+
+@pytest.mark.parametrize(
+    "session",
+    [None, "not json", json.dumps({"token": "short"}), json.dumps(["x"]), json.dumps({"id": "1"})],
+)
+def test_a_fansly_page_without_a_session_isnt_a_login(session):
+    assert browser_login._fansly_auth({}, FANSLY_SESSION, AGENT) == FANSLY_LOGIN
+    assert browser_login._fansly_auth({}, session, AGENT) is None
+    assert browser_login._fansly_auth({}, FANSLY_SESSION, None) is None
+
+
+class FanslyChromium(Chromium):
+    """Fansly keeps its login in localStorage only: a session from the third look on."""
+
+    page_url = "https://fansly.com/home"
+
+    def answer(self, path, method):
+        if method == "Runtime.evaluate":
+            assert path == "/page"
+            session = FANSLY_SESSION if self.logs_in and self.looks > 2 else None
+            return {"result": {"value": json.dumps([session, AGENT, ""])}}
+        return super().answer(path, method)
+
+
+@pytest.mark.parametrize("logs_in", [True, False])
+def test_fansly_in_a_chromium_window(monkeypatch, chromium, kept, logs_in):
+    monkeypatch.setattr(sys.modules[__name__], "Chromium", FanslyChromium)
+    started = chromium(logs_in=logs_in)
+    if logs_in:
+        assert browser_login.log_in("Chrome", "chrome", browser_login.FANSLY) == FANSLY_LOGIN
+    else:
+        with pytest.raises(browser_login.LoginError, match="before you were logged in"):
+            browser_login.log_in("Chrome", "chrome", browser_login.FANSLY)
+    assert started[0].args[-1] == "https://fansly.com/"
+    assert kept == []  # OnlyFans' signing rule isn't read from Fansly
+
+
+@pytest.mark.parametrize("conversion", [0, 1], ids=["utf-16", "utf-8"])
+@pytest.mark.parametrize("compression", [0, 1], ids=["as is", "snappy"])
+def test_fansly_in_a_firefox_window(monkeypatch, kept, conversion, compression):
+    monkeypatch.setattr(browser_login, "_sleep", lambda seconds: time.sleep(min(seconds, 0.05)))
+    sent_to = []
+
+    def browser(args, **_):
+        profile = browser_login.pathlib.Path(args[args.index("-profile") + 1])
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+        try:
+            opener.open(urllib.request.Request(args[-1], headers={"User-Agent": AGENT}), timeout=10)
+        except urllib.error.HTTPError as e:
+            sent_to.append(e.headers["Location"])
+            e.close()
+        storage = profile / "storage" / "default" / "https+++fansly.com" / "ls"
+        storage.mkdir(parents=True)
+        encoding = "utf-8" if conversion else ("utf-16-le" if sys.byteorder == "little" else "utf-16-be")
+        value = FANSLY_SESSION.encode(encoding)
+        with contextlib.closing(sqlite3.connect(storage / "data.sqlite")) as db:
+            db.execute("CREATE TABLE data (key, conversion_type, compression_type, value)")
+            db.execute(
+                "INSERT INTO data VALUES ('session_active_session', ?, ?, ?)",
+                (conversion, compression, snappy_literal(value) if compression else value),
+            )
+            db.commit()
+
+    monkeypatch.setattr(browser_login, "_run", browser)
+    assert browser_login.log_in("Firefox", "firefox", browser_login.FANSLY) == FANSLY_LOGIN
+    assert sent_to == ["https://fansly.com/"]
+    assert kept == []
+
+
+def test_fansly_in_the_safari_window(monkeypatch, kept, safari):
+    def window(args, **options):
+        assert args[-4:] == ["https://fansly.com/", "session_active_session", "26.6.2", "Fansly"]
+        found = json.dumps({"cookies": {}, "token": FANSLY_SESSION, "agent": AGENT, "scripts": ""})
+        return SimpleNamespace(returncode=0, stdout=found, stderr="")
+
+    monkeypatch.setattr(browser_login, "_run", window)
+    assert browser_login.log_in("Safari", safari, browser_login.FANSLY) == FANSLY_LOGIN
+    assert kept == []
+
+
+def test_the_fansly_login_offers_a_browser_and_saves_its_login(monkeypatch, tmp_path):
+    import ofscraper.sites.fansly.auth as fansly_auth
+
+    file = tmp_path / "fansly_auth.json"
+    monkeypatch.setattr(fansly_auth, "auth_path", lambda: file)
+    monkeypatch.setattr(fansly_auth, "hide_token", lambda token: None)
+    monkeypatch.setattr(browser_login, "installed", lambda: {"Edge": "edge"})
+    monkeypatch.setattr(prompt.console, "get_other_console", lambda: SimpleNamespace(print=lambda *a, **k: None))
+    asked, opened = [], []
+    answers = iter(["Log In With Edge", "Log In With Edge"])
+
+    def choose(question):
+        asked.append(question["choices"])
+        return {"login": next(answers)}
+
+    def log_in(name, path, site=None):
+        opened.append((name, path, site))
+        if len(opened) == 1:
+            raise browser_login.LoginError(browser_login.CLOSED)
+        return dict(FANSLY_LOGIN)
+
+    import ofscraper.prompts.promptConvert as promptClasses
+
+    monkeypatch.setattr(promptClasses, "batchConverter", choose)
+    monkeypatch.setattr(browser_login, "log_in", log_in)
+    monkeypatch.setattr(fansly_auth, "token_prompt", lambda current: pytest.fail("asked for the token"))
+    saved = fansly_auth.make_auth(fansly_auth.empty(), browser=True)
+    # the first window was closed early: back to the choice, then saved
+    assert asked == [["Log In With Edge", fansly_auth.BY_HAND]] * 2
+    assert opened == [("Edge", "edge", browser_login.FANSLY)] * 2
+    assert saved["authorization_token"] == FANSLY_TOKEN
+    on_disk = json.loads(file.read_text(encoding="utf-8"))
+    assert (on_disk["authorization_token"], on_disk["user_agent"]) == (FANSLY_TOKEN, AGENT)
+
+
+def test_fansly_browser_login_can_be_cancelled_with_escape(monkeypatch, tmp_path):
+    import ofscraper.prompts.promptConvert as promptClasses
+    import ofscraper.sites as sites
+    import ofscraper.sites.fansly.auth as fansly_auth
+    from ofscraper.prompts.cancel import PromptCancelled, _can_cancel
+    from ofscraper.tui.settings_editor import _default_browser_login
+
+    file = tmp_path / "fansly_auth.json"
+    monkeypatch.setattr(sites, "is_fansly", lambda: True)
+    monkeypatch.setattr(fansly_auth, "auth_path", lambda: file)
+    monkeypatch.setattr(browser_login, "installed", lambda: {"Edge": "edge"})
+    monkeypatch.setattr(prompt.console, "get_other_console", lambda: SimpleNamespace(print=lambda *a, **k: None))
+    seen_cancel = []
+    answers = iter([fansly_auth.BY_HAND])
+
+    def choose(question):
+        seen_cancel.append(_can_cancel.get())
+        try:
+            return {"login": next(answers)}
+        except StopIteration:
+            raise PromptCancelled()
+
+    def cancel_token(current):
+        assert _can_cancel.get() is True
+        raise PromptCancelled()
+
+    monkeypatch.setattr(promptClasses, "batchConverter", choose)
+    monkeypatch.setattr(fansly_auth, "token_prompt", cancel_token)
+    _default_browser_login()
+    # Esc in manual entry returned to the browser choice; Esc there left without saving
+    assert seen_cancel == [True, True]
+    assert not file.exists()

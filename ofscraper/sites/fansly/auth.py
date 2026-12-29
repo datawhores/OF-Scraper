@@ -150,19 +150,13 @@ def store_device_id(device_id: str, path=None, now=None) -> dict:
     return auth
 
 
-def make_auth(auth=None) -> dict:
-    """Ask for the token and user agent, then save them."""
+BY_HAND = "Paste the token and user agent"
+
+
+def _manual_auth(auth: dict, console) -> dict:
+    """Prompt for the token and user agent by hand, validate, and save."""
     import ofscraper.prompts.prompts as prompts
-    import ofscraper.utils.console as console_
-    import ofscraper.utils.settings as settings
 
-    if settings.get_settings().auth_fail:
-        import ofscraper.main.close.exit_status as exit_status
-
-        log.info("auth failed quitting on error")
-        raise SystemExit(exit_status.AUTH)
-    auth = normalize(auth or read_auth())
-    console = console_.get_other_console()
     console.print(
         "Fansly needs your authorization token and the browser's user agent.\n"
         "Token: in the browser's devtools on fansly.com, Application (Firefox: Storage) > Local Storage >\n"
@@ -182,15 +176,69 @@ def make_auth(auth=None) -> dict:
     return auth
 
 
-def edit_auth() -> dict:
-    """Edit ``fansly_auth.json`` from the interactive menu."""
+def make_auth(auth=None, browser=False) -> dict:
+    """Get the token and user agent, then save them. With ``browser``, a
+    browser window is offered first, where one is installed."""
+    import ofscraper.prompts.promptConvert as promptClasses
+    import ofscraper.utils.auth.utils.browser_login as browser_login
+    import ofscraper.utils.auth.utils.prompt as auth_prompt
+    import ofscraper.utils.console as console_
+    import ofscraper.utils.settings as settings
+    from ofscraper.prompts.cancel import PromptCancelled, _can_cancel, cancel_scope
+
+    if settings.get_settings().auth_fail:
+        import ofscraper.main.close.exit_status as exit_status
+
+        log.info("auth failed quitting on error")
+        raise SystemExit(exit_status.AUTH)
+    auth = normalize(auth or read_auth())
+    console = console_.get_other_console()
+    windows = (
+        [f"{browser_login.CHOICE}{name}" for name in browser_login.installed()]
+        if browser
+        else []
+    )
+    while windows:
+        question = {
+            "type": "list",
+            "name": "login",
+            "message": "How do you want to log in to Fansly?",
+            "choices": [*windows, BY_HAND],
+        }
+        chosen = promptClasses.batchConverter(question)["login"]
+        if not chosen:
+            if _can_cancel.get():
+                raise PromptCancelled()
+            return _manual_auth(dict(auth), console)
+        if chosen == BY_HAND:
+            saved = None
+            with cancel_scope():
+                saved = _manual_auth(dict(auth), console)
+            if saved is not None:
+                return saved
+            continue
+        login = auth_prompt.browser_window_login(
+            chosen.removeprefix(browser_login.CHOICE), browser_login.FANSLY
+        )
+        if login:
+            auth.update(login)
+            path = write_auth(auth)
+            hide_token(auth.get("authorization_token"))
+            console.print(f"Your Fansly login is saved in {path}", style="yellow")
+            return auth
+    return _manual_auth(auth, console)
+
+
+def edit_auth(browser=False) -> dict:
+    """Edit ``fansly_auth.json`` from the interactive menu; ``browser`` offers
+    a browser window first."""
     import ofscraper.utils.console as console_
 
     try:
         current = read_auth()
     except (ValueError, OSError):
         current = empty()
-    updated = make_auth(current)
+    updated = make_auth(current, browser=browser)
     # make_auth returns only after saving; cancelled or failed edits keep the cache.
     import ofscraper.utils.profiles.data as profile_data
 
@@ -241,5 +289,5 @@ def load() -> dict:
         raise SystemExit(exit_status.AUTH)
     if problems(auth):
         log.info("Fansly auth is missing or incomplete")
-        auth = make_auth(auth)
+        auth = make_auth(auth, browser=True)
     return auth

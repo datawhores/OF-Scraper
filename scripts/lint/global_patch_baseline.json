@@ -2,7 +2,7 @@
   "test/test_async_run_stdin.py": 2,
   "test/test_browser_cookie_helper.py": 2,
   "test/test_browser_cookies_without_lz4.py": 1,
-  "test/test_browser_login.py": 8,
+  "test/test_browser_login.py": 5,
   "test/test_ca_certs_fallback.py": 2,
   "test/test_cache_safe_disk.py": 1,
   "test/test_check_cart_and_refresh.py": 1,
