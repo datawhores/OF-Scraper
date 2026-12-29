@@ -207,6 +207,89 @@ def test_run_control_pause_resume_skip_and_cancel():
 # --- Textual Pilot tests ---
 
 
+def test_the_logs_tab_shows_styled_lines_not_their_tags():
+    shared_logger = logging.getLogger("shared")
+    lines = {
+        "styled": r"[bold]\[a_creator][Action Download][/bold] ([bold]4.91 GB[/bold])",
+        "broken": "a stray [/bold] tag",
+    }
+
+    def _worker(_control: RunControl) -> None:
+        for line in lines.values():
+            shared_logger.warning(line)
+
+    async def _exercise():
+        app = RunMonitorApp(creators=["a_creator"], snapshot=_sample_snapshot(), worker_fn=_worker)
+        async with app.run_test(size=(160, 36)) as pilot:
+            screen = app.screen
+            if screen._worker_thread is not None:
+                await asyncio.to_thread(screen._worker_thread.join, 5.0)
+            screen.flush_now()
+            screen.query_one("#rm_tabs").active = "tab_logs"
+            await pilot.pause()
+            await pilot.pause()  # the log draws its lines once it has a size
+            rich_log = screen.query_one("#rm_log_view", RichLog)
+            shown = [line.text for line in rich_log.lines]
+            styled = next(line for line in rich_log.lines if "4.91 GB" in line.text)
+            assert styled.text == "[WARNING] [a_creator][Action Download] (4.91 GB)"
+            assert any(seg.style and seg.style.bold for seg in styled if "4.91" in seg.text)
+            # a line Rich can't read is still shown, as it was written
+            assert "[WARNING] a stray [/bold] tag" in shown
+
+    asyncio.run(_exercise())
+
+
+def test_synthetic_log_lines_keep_rich_tag_names_and_color_usernames():
+    shared_logger = logging.getLogger("shared")
+
+    def _worker(_control: RunControl) -> None:
+        media_ok = _FakeMedia("violet", "1", "10", "Videos")
+        events.emit_sync(
+            "item_downloaded",
+            ele=media_ok,
+            path="/downloads/violet/clip [b] [s] [c].mp4",
+        )
+        media_fail = _FakeMedia("violet", "2", "11", "Images")
+        events.emit_sync(
+            "item_finished",
+            ele=media_fail,
+            username="violet",
+            result="failed",
+            reason="error in [c]conceal and [b]bold[/b]",
+        )
+        shared_logger.warning("[bold]styled warning[/bold]")
+
+    async def _exercise():
+        app = RunMonitorApp(creators=["violet"], snapshot=_sample_snapshot(), worker_fn=_worker)
+        async with app.run_test(size=(160, 36)) as pilot:
+            screen = app.screen
+            if screen._worker_thread is not None:
+                await asyncio.to_thread(screen._worker_thread.join, 5.0)
+            screen.flush_now()
+            screen.query_one("#rm_tabs").active = "tab_logs"
+            await pilot.pause()
+            await pilot.pause()
+            rich_log = screen.query_one("#rm_log_view", RichLog)
+            shown = [line.text for line in rich_log.lines]
+            assert (
+                "[INFO] Downloaded [violet] /downloads/violet/clip [b] [s] [c].mp4"
+                in shown
+            )
+            assert (
+                "[WARNING] Failed [violet] 2: error in [c]conceal and [b]bold[/b]"
+                in shown
+            )
+            styled = next(line for line in rich_log.lines if "styled warning" in line.text)
+            assert styled.text == "[WARNING] styled warning"
+            assert any(
+                seg.style and seg.style.bold
+                for seg in styled
+                if "styled warning" in seg.text
+            )
+
+    asyncio.run(_exercise())
+
+
 def test_run_monitor_500_events_preserves_cursor_and_streams_shared_logs():
     worker_done = threading.Event()
     retried: list[list[FailedItem]] = []

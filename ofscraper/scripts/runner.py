@@ -12,6 +12,7 @@ import traceback
 
 import ofscraper.utils.dry_run as dry_run
 import ofscraper.utils.of_env.of_env as env
+from ofscraper.utils.logs.once import log_once
 from ofscraper.utils.system.subprocess import async_run, run
 
 log = logging.getLogger("shared")
@@ -32,7 +33,8 @@ def script_ready(script_path, name, skip_in_dry_run=True, dry_run_level=logging.
     for every media item stays at DEBUG."""
     script_path = _resolve_script_path(script_path)
     if not script_path:
-        log.debug(f"{name.capitalize()} is disabled; skipping execution")
+        # asked for every media item; saying it once is enough
+        log_once(log, logging.DEBUG, f"{name.capitalize()} is disabled; skipping execution")
         return False
     if skip_in_dry_run and dry_run.active():
         log.log(dry_run_level, f"Dry run: not running the {name}")

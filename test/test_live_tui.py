@@ -122,6 +122,27 @@ def test_compose_sets_max_lines_on_log_widgets(tui_env):
     asyncio.run(run())
 
 
+def test_long_log_and_chat_lines_wrap_inside_their_panes(tui_env):
+    # RichLog lays a line out at least min_width (78) wide, so in a narrower
+    # pane the right of every long line was cut off
+    message = " ".join(f"word{i}" for i in range(60))
+
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test(size=(100, 40)) as pilot:
+            for widget in (app.query_one("#live_console", LiveConsole), app.query_one("#live_chat_log", RichLog)):
+                widget.write(message)
+                await pilot.pause()
+                width = widget.scrollable_content_region.width
+                assert 0 < width < 78
+                assert all(line.cell_length <= width for line in widget.lines), widget.id
+                assert " ".join(line.text.strip() for line in widget.lines).endswith("word59")
+            if app._live_thread:
+                app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
 def test_live_console_write_suppresses_no_active_app_error(monkeypatch):
     widget = LiveConsole()
     monkeypatch.setattr(LiveConsole, "is_mounted", property(lambda self: True))

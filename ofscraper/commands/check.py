@@ -32,6 +32,7 @@ import ofscraper.utils.console as console_
 import ofscraper.utils.const as const
 import ofscraper.utils.live.screens as progress_utils
 import ofscraper.utils.live.updater as progress_updater
+import ofscraper.utils.logs.once as once
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 import ofscraper.utils.system.network as network
@@ -486,6 +487,7 @@ def checker(menu=False):
         if not menu:
             raise SystemExit(1)  # a usage error, like other refused commands
         return
+    once.forget()
     with stop.interrupt_handler():
         try:
             _checker()

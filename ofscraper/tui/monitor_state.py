@@ -81,6 +81,7 @@ class LogEntry:
 
     level: str
     message: str
+    markup: bool = False
 
 
 class RunControl:
@@ -283,11 +284,11 @@ class RunMonitorState:
         if prog.total < prog.completed:
             prog.total = prog.completed
 
-    def add_log(self, level: str, message: str) -> None:
+    def add_log(self, level: str, message: str, *, markup: bool = False) -> None:
         norm = str(level).upper()
         if norm not in LOG_LEVEL_ORDER:
             norm = "INFO"
-        self.logs.append(LogEntry(level=norm, message=str(message)))
+        self.logs.append(LogEntry(level=norm, message=str(message), markup=markup))
 
     @property
     def failed_items(self) -> list[FailedItem]:

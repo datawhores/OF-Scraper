@@ -81,10 +81,16 @@ def compose_live_tui():
     with Horizontal(id="bottom_split"):
         with Vertical(id="log_pane", classes="pane_box"):
             yield Static("Activity & Scraper Logs", classes="pane_title")
-            yield LiveConsole(id="live_console", wrap=True, highlight=True, markup=False, max_lines=1000)
+            # min_width=0: RichLog's default (78) lays lines out wider than a
+            # narrow pane and cuts off their right
+            yield LiveConsole(
+                id="live_console", wrap=True, min_width=0, highlight=True, markup=False, max_lines=1000
+            )
         with Vertical(id="chat_pane", classes="pane_box"):
             yield Static("Live Chat", id="chat_pane_title", classes="pane_title")
-            yield RichLog(id="live_chat_log", wrap=True, highlight=False, markup=False, max_lines=1000)
+            yield RichLog(
+                id="live_chat_log", wrap=True, min_width=0, highlight=False, markup=False, max_lines=1000
+            )
 
     yield Static(
         "[bold cyan]\\[s][/bold cyan] Stop  "

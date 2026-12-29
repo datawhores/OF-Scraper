@@ -44,6 +44,7 @@ from ofscraper.tui.monitor_state import (
 from ofscraper.tui.state import StatusSnapshot, collect_status_snapshot
 from ofscraper.tui.theme import SHARED_TUI_CSS
 from ofscraper.tui.widgets import ConfirmModal, StatusBar
+from ofscraper.utils.logs.classes.classes import markup_text
 
 RUN_MONITOR_CSS = (
     SHARED_TUI_CSS
@@ -175,7 +176,11 @@ def _format_creator_status(status: str) -> Text:
 def _format_log_line(entry: LogEntry) -> Text:
     line = Text()
     line.append(f"[{entry.level}] ", style=_LOG_STYLES.get(entry.level, "white"))
-    line.append(entry.message)
+    if entry.markup:
+        # shared logger messages carry Rich tags such as [bold]: show the styling, not the tags
+        line.append_text(markup_text(entry.message))
+    else:
+        line.append(entry.message)
     return line
 
 
@@ -279,7 +284,10 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
                                 allow_blank=False,
                                 id="rm_log_level",
                             )
-                        yield RichLog(id="rm_log_view", max_lines=MAX_LOG_ENTRIES, markup=False)
+                        # wrap at the pane's width (RichLog's min_width is 78)
+                        yield RichLog(
+                            id="rm_log_view", max_lines=MAX_LOG_ENTRIES, markup=False, wrap=True, min_width=0
+                        )
 
         yield Footer()
 
@@ -312,7 +320,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             events.subscribe("creator_finished", self._on_event_creator_finished)
 
         if self._attach_logger:
-            handler = _MonitorLogHandler(self._enqueue_log)
+            handler = _MonitorLogHandler(self._enqueue_shared_log)
             handler.setFormatter(logging.Formatter("%(message)s"))
             logging.getLogger("shared").addHandler(handler)
             self._log_handler = handler
@@ -345,10 +353,13 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
 
     # --- Thread-safe state ingestion (O(1), coalesced by timer) ---
 
-    def _enqueue_log(self, level: str, message: str) -> None:
+    def _enqueue_log(self, level: str, message: str, *, markup: bool = False) -> None:
         with self._state_lock:
-            self._state.add_log(level, message)
+            self._state.add_log(level, message, markup=markup)
             self._pending_logs.append(self._state.logs[-1])
+
+    def _enqueue_shared_log(self, level: str, message: str) -> None:
+        self._enqueue_log(level, message, markup=True)
 
     def _on_event_creator_started(self, *, username: str = "", total: int = 0) -> None:
         uname = str(username or "unknown")

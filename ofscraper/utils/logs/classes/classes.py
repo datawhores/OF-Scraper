@@ -45,14 +45,19 @@ def keep_brackets(t: str) -> str:
     return re.sub(r"(\\*)\[([a-z#/@][^\[]*?)\]", escaped, t)
 
 
-def strip_markup(t: str) -> str:
-    """Plain text of a Rich-markup string; the text as is (escapes removed) if
-    the markup is broken (e.g. a stray closing tag), so the line is still
-    logged."""
+def markup_text(t: str) -> Text:
+    """Styled text of a Rich-markup string; the text as is (escapes removed)
+    if the markup is broken (e.g. a stray closing tag), so the line is still
+    shown."""
     try:
-        return Text.from_markup(keep_brackets(t)).plain
+        return Text.from_markup(keep_brackets(t))
     except MarkupError:
-        return _unescape(t)
+        return Text(_unescape(t))
+
+
+def strip_markup(t: str) -> str:
+    """Plain text of a Rich-markup string, as :func:`markup_text` reads it."""
+    return markup_text(t).plain
 
 
 class SafeRichHandler(RichHandler):

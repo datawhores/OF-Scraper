@@ -12,6 +12,7 @@ r"""
 """
 
 import asyncio
+import logging
 import pathlib
 import traceback
 from functools import partial
@@ -36,6 +37,7 @@ from ofscraper.db.operations_.media import (
     update_media_table_via_api_batch,
 )
 from ofscraper.sites.fansly import video as fansly_video
+from ofscraper.utils.logs.once import log_once
 
 
 class MetaDataManager:
@@ -52,8 +54,11 @@ class MetaDataManager:
             return "skipped"
 
     async def _change_metadata(self, c, ele, username, model_id, placeholderObj=None):
-        common_globals.log.info(
-            f"{get_medialog(ele)} skipping adding download to disk because metadata is on"
+        # true of every media item in the run: say it once
+        log_once(
+            common_globals.log,
+            logging.INFO,
+            "Metadata mode is on: media files aren't downloaded, only their records are updated",
         )
         placeholderObj = placeholderObj or await self._placeholderObjHelper(c, ele)
         await placeholderObj.init(create=False)
