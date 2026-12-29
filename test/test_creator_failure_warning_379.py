@@ -501,8 +501,8 @@ def test_a_failed_scrape_gives_one_warning_and_the_next_creator_runs(
 def test_a_scrape_with_no_errors_shows_nothing_new(logs, monkeypatch):
     collection = scrape_areas(monkeypatch, failing=set())
     assert collection is not None
-    # the one line main shows here too, and nothing else
-    assert logs.normal.messages() == ["Initialized PostCollection for first"]
+    # internal PostCollection initialization is debug-only; normal output stays quiet
+    assert logs.normal.messages() == []
 
 
 def test_no_errors_logs_no_warning(logs, monkeypatch):

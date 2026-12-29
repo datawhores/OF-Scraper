@@ -36,7 +36,6 @@ def printStartValues():
 def printEndValues():
     print_system_log(info_level=logging.DEBUG)
     print_start_message()
-    print_latest_version()
 
 
 def print_system_log(info_level=logging.INFO):
@@ -125,9 +124,9 @@ def print_latest_version():
         log.info("OF-Scraper up to date")
     else:
         log.warning(
-            f"[bold yellow]new version of OF-Scraper available[/bold yellow]: [bold]{new_version}[/bold]"
+            f"[bold yellow]New version of OF-Scraper available[/bold yellow]: [bold]{new_version}[/bold]"
         )
-        log.warning(f"[bold yellow]project url: {url}[/bold yellow]")
+        log.warning(f"[bold yellow]Project URL: {url}[/bold yellow]")
 
 
 def discord_warning():

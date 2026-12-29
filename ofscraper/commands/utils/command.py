@@ -232,7 +232,7 @@ class CommandManager:
         area_suffix = f" — {areas_text}" if areas_text else ""
         log.info(rf"\[{count + 1}/{length}] {username} ({sub_info}){area_suffix}")
         if of_env.getattr("SHOW_AVATAR") and avatar:
-            log.info(avatar_str.format(avatar=avatar))
+            log.debug(avatar_str.format(avatar=avatar))
 
     def _avatar_helper(self, ele):
         avatar = ele.avatar
@@ -241,7 +241,7 @@ class CommandManager:
             and avatar
             and settings.get_settings().userfirst
         ):
-            log.info(avatar_str.format(avatar=avatar))
+            log.debug(avatar_str.format(avatar=avatar))
 
     @property
     def run_action(self):

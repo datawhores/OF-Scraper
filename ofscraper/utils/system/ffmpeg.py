@@ -263,7 +263,7 @@ def _run_checks(path: str) -> bool:
                 _crashed.append(path)
                 return False
 
-            log.info(f"Validation successful: Found valid FFmpeg binary at '{path}'")
+            log.debug(f"Validation successful: Found valid FFmpeg binary at '{path}'")
             return True
         else:
             log.info(

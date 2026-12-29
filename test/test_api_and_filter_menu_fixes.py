@@ -163,7 +163,7 @@ def no_profile_cache(monkeypatch):
     monkeypatch.setattr(profile.cache, "set", lambda *a, **k: None)
     quiet = lambda *a, **k: None  # noqa: E731
     monkeypatch.setattr(
-        profile, "log", SimpleNamespace(trace=quiet, info=quiet, traceback_=quiet)
+        profile, "log", SimpleNamespace(trace=quiet, debug=quiet, info=quiet, traceback_=quiet)
     )
 
 

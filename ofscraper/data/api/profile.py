@@ -112,7 +112,7 @@ async def scrape_profile_helper_async(c, username: Union[int, str]):
         return data
     try:
 
-        log.info(f"getting {username} with {url}")
+        log.debug(f"Fetching {username} from {url}")
         async with c.requests_async(url) as r:
             if r.status == 404:
                 return {"username": of_env.getattr("DELETED_MODEL_PLACEHOLDER")}

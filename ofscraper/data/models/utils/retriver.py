@@ -130,7 +130,7 @@ async def get_via_individual():
         return []
     models_objects = await _exclude_list_members(models_objects)
     for model in models_objects:
-        logging.getLogger("shared").info(f"Successfully resolved target: [bold]{model.name}[/bold] (ID: {model.id})")
+        logging.getLogger("shared").debug(f"Resolved target: [bold]{model.name}[/bold] (ID: {model.id})")
     return models_objects
 
 

@@ -131,7 +131,7 @@ class ProfileManager:
         site = sites.current_site()
         key = (profile, site)
         if key not in self.model_managers:
-            log.info(f"Creating new ModelManager for profile: '{profile}' ({site})")
+            log.debug(f"Creating new ModelManager for profile: '{profile}' ({site})")
             self.model_managers[key] = ModelManager()
         return self.model_managers[key]
 

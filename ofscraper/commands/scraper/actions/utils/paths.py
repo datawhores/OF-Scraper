@@ -244,7 +244,7 @@ def set_time(path, timestamp):
 
 def setDirectoriesDate(log=None):
     log = log or common_globals.log
-    log.info("Setting Date for modified directories")
+    log.debug("Setting date for modified directories")
     output = set()
     # resolved the same way as dirSet so is_relative_to compares like with like
     # (resolve() can turn a mapped drive letter into a UNC path)

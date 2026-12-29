@@ -35,7 +35,7 @@ def create_backup_transition(model_id=None, username=None, db_path=None, **kwarg
         len(get_group_difference(model_id=model_id, username=username, db_path=db_path))
         > 0
     ):
-        log.info("creating a backup before transition")
+        log.debug("Creating a database backup before transition")
         backup_name = (
             f"old_schema_{model_id}_{arrow.now().float_timestamp}_db_backup.db"
             if model_id
@@ -44,7 +44,7 @@ def create_backup_transition(model_id=None, username=None, db_path=None, **kwarg
         new_backup_path = create_backup(
             model_id, username, backup=backup_name, db_path=db_path
         )
-        log.info(f"transition backup created at {new_backup_path}")
+        log.debug(f"Transition backup created at {new_backup_path}")
         return new_backup_path
 
 

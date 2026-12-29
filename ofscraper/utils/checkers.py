@@ -98,7 +98,7 @@ def _need_login():
 
 def check_auth(include_main_menu=False):
     status = None
-    log.info("checking auth status")
+    log.info("Checking auth status...")
     if sites.is_fansly():
         import ofscraper.sites.fansly.auth as fansly_auth
 

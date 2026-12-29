@@ -323,7 +323,7 @@ def final_media_sort(media):
 def previous_download_filter(medialist, username=None, model_id=None, left_out=None):
     """Leave out media the database marks as downloaded. ``left_out``, a
     dict, gets how many under "already downloaded"."""
-    log.info("Reading database to retrieve previous downloads")
+    log.debug("Reading database to retrieve previous downloads")
 
     # sort to key order same
     medialist = sorted(
@@ -403,7 +403,7 @@ def downloaded_media_ids(username=None, model_id=None):
             f"Number of unique media ids in database for {username}: {len(media_ids)}"
         )
     else:
-        log.info("Downloading unique media across all models")
+        log.debug("Downloading unique media across all models")
         media_ids = set(
             get_media_ids_downloaded(
                 model_id=model_id, username=username, without_permanent_skips=retry
@@ -553,7 +553,7 @@ def seperate_self(media):
     my_id = me_util.get_id()
     initial_length = len(media)
 
-    log.info("Filtering out media created by your own account...")
+    log.debug("Filtering out media created by your own account...")
 
     # Keep only media where the poster's ID does not match your own ID
     filtered_data = list(filter(lambda x: x.post.fromuser != my_id, media))
