@@ -4,14 +4,24 @@ import ofscraper.commands.tools as tools
 import ofscraper.commands.verbs as verbs
 import ofscraper.main.open.load as load
 
+# the global options that take a value ("Program Options"), which may come
+# before a verb or run as they may before any other command
+LEADING = ("-cg", "--config", "-r", "--profile", "--site", "--env-files")
 
-def _leading_config(args):
-    """a --config given before run (--config X, --config=X, -cg X)"""
-    if args and args[0].startswith("--config="):
-        return args[:1]
-    if len(args) > 1 and args[0] in ("--config", "-cg"):
-        return args[:2]
-    return []
+
+def _leading_options(args):
+    """the global options given before the verb or run (--profile X,
+    --config=X, -cg X, ...), any number of them"""
+    i = 0
+    while i < len(args):
+        name, eq, _value = args[i].partition("=")
+        if eq and name.startswith("--") and name in LEADING:
+            i += 1
+        elif args[i] in LEADING and i + 1 < len(args):
+            i += 2
+        else:
+            break
+    return args[:i]
 
 
 def main(argv=None):
@@ -22,9 +32,9 @@ def main(argv=None):
     # arguments, so a tool name right after it can't be one of its values
     if len(args) > 1 and args[0] == "db" and args[1] in tools.DB_TOOLS:
         return tools.run(tools.DB_TOOLS[args[1]], args[2:], prog=f"ofscraper db {args[1]}")
-    lead = _leading_config(args)
+    lead = _leading_options(args)
     verb = args[len(lead)] if len(args) > len(lead) else None
-    # only the first word, after a --config, is a verb: in -u live, live is
+    # only the first word, after the global options, is a verb: in -u live, live is
     # a creator's name
     if verb in verbs.VERBS:
         return verbs.main(verb, args[len(lead) + 1 :], start=load.main, lead=lead)
