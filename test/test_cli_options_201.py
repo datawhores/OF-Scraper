@@ -16,7 +16,39 @@ def _parse(args):
 
 def test_block_ads_is_accepted():
     assert _parse(["--block-ads"])["block_ads"] is True
-    assert _parse([])["block_ads"] is False
+    assert _parse(["--no-block-ads"])["block_ads"] is False
+    # left out: content_filter_options.block_ads decides
+    assert _parse([])["block_ads"] is None
+
+
+def _merged(monkeypatch, argv, getter, config_value, attr):
+    """the run's setting for argv, with config.json's value from getter"""
+    import ofscraper.utils.config.data as config_data
+    from ofscraper.utils.args.main import AutoDotDict
+
+    args = AutoDotDict(_parse(argv))
+    args.command = "OF-Scraper"
+    monkeypatch.setattr(settings.read_args, "retriveArgs", lambda *a, **k: args)
+    monkeypatch.setattr(config_data, getter, lambda *a, **k: config_value)
+    return getattr(settings.merged_settings(), attr)
+
+
+@pytest.mark.parametrize(
+    ("getter", "attr", "on", "off"),
+    [
+        ("get_block_ads", "block_ads", "--block-ads", "--no-block-ads"),
+        ("get_show_downloadprogress", "download_bars", "--download-bars", "--no-download-bars"),
+        # --original turns truncation off, --truncate on
+        ("get_truncation", "trunicate", "--truncate", "--original"),
+    ],
+)
+def test_a_flag_config_json_turns_on_can_be_turned_off_for_a_run(monkeypatch, getter, attr, on, off):
+    # left out, config.json decides
+    assert bool(_merged(monkeypatch, [], getter, True, attr)) is True
+    assert bool(_merged(monkeypatch, [], getter, False, attr)) is False
+    # given, it decides for the run
+    assert bool(_merged(monkeypatch, [off], getter, True, attr)) is False
+    assert bool(_merged(monkeypatch, [on], getter, False, attr)) is True
 
 
 def test_length_filters_take_plain_seconds():

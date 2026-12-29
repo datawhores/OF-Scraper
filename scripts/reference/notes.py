@@ -26,7 +26,7 @@ CLI = {
     "nfo": "After each creator's downloads, writes an `.nfo` file next to each of the creator's downloaded videos that has none, for Jellyfin, Kodi and Emby. It holds the post's caption (the start of it as the title, or the file name when there's no caption), its date and the creator's name. It is read from the creator's database, so videos saved by earlier runs get one too. An `.nfo` already there is kept. Photos are skipped. Nothing is written in a dry run or after a stop. `download_options.nfo` turns it on for every run.",
     "self_media_only": "Works whatever `FILTER_SELF_MEDIA` (`OFSC_FILTER_SELF_MEDIA`) says, on OnlyFans and Fansly. The chosen areas are still scanned, so `--download-area Messages` saves time. Files already downloaded are skipped as usual. `--text` still writes the text of the creator's posts too.",
     "text_only": "Also turns on `--text`. Text files are written and media is skipped.",
-    "original": "Turns off file name truncation for the run, whatever `file_options.truncation_default` says.",
+    "original": "`--original` turns off file name truncation for the run and `--truncate` turns it on, whatever `file_options.truncation_default` says. Left out, the config value decides.",
     "no_auto_resume": "Turns `download_options.auto_resume` off for the run.",
     "no_cache": "Disables both the general cache and the API cache for the run, and turns off incremental downloads. Setting `advanced_options.cache-mode` to `disabled` in `config.json` does the same.",
     "no_api_cache": "Disables only the API response cache. Setting `advanced_options.cache-mode` to `api_disabled` does the same.",

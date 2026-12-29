@@ -173,8 +173,11 @@ def test_a_database_that_cant_be_read_does_not_stop_the_run(tmp_path):
     )
 
 
-@pytest.mark.parametrize("argv, expected", [([], False), (["--nfo"], True)])
-def test_the_nfo_option_sets_the_setting(argv, expected, monkeypatch):
+# left out, None: download_options.nfo decides
+@pytest.mark.parametrize(
+    "argv, expected, setting", [([], None, False), (["--nfo"], True, True), (["--no-nfo"], False, False)]
+)
+def test_the_nfo_option_sets_the_setting(argv, expected, setting, monkeypatch):
     import ofscraper.utils.args.parse.arguments.post_content as post_content
     import cloup as click
 
@@ -188,7 +191,7 @@ def test_the_nfo_option_sets_the_setting(argv, expected, monkeypatch):
     args.nfo = expected
     monkeypatch.setattr(settings, "get_args", lambda copy=False: args)
     monkeypatch.setattr(settings.read_args, "retriveArgs", lambda: args)
-    assert settings.merged_settings().nfo is expected
+    assert settings.merged_settings().nfo is setting
 
 
 # ---------------------------------------------------------------- after a creator's downloads
@@ -353,6 +356,9 @@ def _merged_nfo(monkeypatch, argv, config_value):
         ([], "false", False),
         (["--nfo"], False, True),
         (["--nfo"], True, True),
+        # --no-nfo turns it off for one run, whatever config.json says
+        (["--no-nfo"], True, False),
+        (["--no-nfo"], "true", False),
     ],
 )
 def test_download_options_nfo_turns_it_on_for_every_run(
