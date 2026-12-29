@@ -19,6 +19,7 @@ from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Footer, Static
 
 from ofscraper.tui.arrow_keys import ArrowKeysApp
+from ofscraper.tui.errors import LogCrashesMixin
 from ofscraper.tui.guard import require_tui
 from ofscraper.tui.run_builder import (
     RUN_BUILDER_CSS,
@@ -582,7 +583,7 @@ class HomeScreen(Screen[ShellAction]):
             self.action_quit_shell()
 
 
-class OFScraperApp(ArrowKeysApp, App[ShellAction | None]):
+class OFScraperApp(LogCrashesMixin, ArrowKeysApp, App[ShellAction | None]):
     """Unified Textual application shell for ``ofscraper`` with no arguments."""
 
     CSS = HOME_SHELL_CSS
