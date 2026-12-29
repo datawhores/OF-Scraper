@@ -7,7 +7,6 @@ drops them.
 
 import asyncio
 import datetime
-import os
 import uuid
 
 import pytest
@@ -23,8 +22,9 @@ import ofscraper.sites as sites
 from ofscraper.db.difference import ALL_FLAGS
 from test.db_scenario import plain
 from test.import_files import current_file, file_2023, sql, without_the_dates
+from test.postgres_live_db import ensure_worker_postgres_url
 
-URL = os.environ.get("OFSC_TEST_POSTGRES_URL", "")
+URL = ensure_worker_postgres_url()
 if not URL:
     pytest.skip(
         "needs a PostgreSQL server: set OFSC_TEST_POSTGRES_URL", allow_module_level=True

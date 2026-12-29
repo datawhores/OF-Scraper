@@ -362,7 +362,7 @@ SOURCE = ["-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=3",
 
 def ffmpeg_make(args, cwd, source=None):
     cmd = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *(source or SOURCE),
-           "-c:v", "mpeg4", "-g", "10", "-c:a", "aac", "-shortest", *args]
+           "-threads", "1", "-c:v", "mpeg4", "-g", "10", "-c:a", "aac", "-shortest", *args]
     subprocess.run(cmd, cwd=cwd, check=True, capture_output=True)
 
 
@@ -500,6 +500,7 @@ def test_empty_master_fails_clearly_and_saves_nothing(env, caplog):
 
 # ------------------------------------------------------------------ DoD 3
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_hls_stream_is_copied_into_one_playable_mp4(env, tmp_path):
     seg_dir = tmp_path / "segments"
@@ -572,6 +573,7 @@ def test_protected_dash_is_reported_and_writes_no_file(env, caplog):
     assert not video.dash_is_protected(PROTECTED_MPD.replace("ContentProtection", "SupplementalProperty"))
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_unprotected_dash_merges_video_and_audio(env, tmp_path):
     raw = drop_variant(raw_media(), video.HLS_MIME)
@@ -644,13 +646,22 @@ def media_playlist(names):
     return (body + "#EXT-X-ENDLIST\n").encode()
 
 
+_SEGMENT_CACHE = {}
+
+
 def make_segments(tmp_path, name, *args, source=None):
     """{file name: bytes} of 1-second MPEG-TS segments made by ffmpeg."""
+    key = (name, args, tuple(source) if source is not None else None)
+    cached = _SEGMENT_CACHE.get(key)
+    if cached is not None:
+        return dict(cached)
     seg_dir = tmp_path / name
     seg_dir.mkdir()
     ffmpeg_make([*args, "-f", "segment", "-segment_time", "1", "-segment_format", "mpegts",
                  f"{name}-%d.ts"], seg_dir, source)
-    return {p.name: p.read_bytes() for p in sorted(seg_dir.glob(f"{name}-*.ts"))}
+    result = {p.name: p.read_bytes() for p in sorted(seg_dir.glob(f"{name}-*.ts"))}
+    _SEGMENT_CACHE[key] = result
+    return dict(result)
 
 
 def serve_hls(srv, raw, master, playlists):
@@ -738,6 +749,7 @@ def test_stalled_stream_fails_in_bounded_time_and_leaves_no_part(env, tmp_path, 
     assert env.ffmpeg_procs[0].proc.poll() is not None
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_cancelled_download_stops_ffmpeg_and_removes_the_part(env, tmp_path, monkeypatch):
     ffmpeg_only(monkeypatch)
@@ -765,6 +777,7 @@ def test_cancelled_download_stops_ffmpeg_and_removes_the_part(env, tmp_path, mon
     assert env.ffmpeg_procs[0].proc.poll() is not None
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_separate_audio_rendition_is_downloaded_with_the_video(env, tmp_path):
     video_segments = make_segments(tmp_path, "v", "-an", "-bsf:v", "dump_extra=freq=keyframe")
@@ -793,6 +806,7 @@ def test_separate_audio_rendition_is_downloaded_with_the_video(env, tmp_path):
     assert not any("http" in str(a) for a in join)
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_audio_inside_the_video_is_used_and_the_copy_is_not_fetched(env, tmp_path):
     # Fansly's playlists list an audio track the CDN refuses for some older
@@ -812,6 +826,7 @@ def test_audio_inside_the_video_is_used_and_the_copy_is_not_fetched(env, tmp_pat
     assert join.count("-i") == 1 and "-map" not in join
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_video_without_the_audio_its_playlist_lists_is_saved_and_logged(env, tmp_path, caplog):
     # the playlist says the segments carry sound but they don't: keep the
@@ -916,15 +931,24 @@ def test_a_refused_video_segment_gets_new_links_then_the_direct_file(
 
 # ------------------------------------------------------------------ sound from the direct file
 
+_DIRECT_MP4_CACHE = {}
+
+
 def serve_direct(srv, raw, tmp_path, *args, path=None):
     """Serve a direct MP4 made by ffmpeg (``args`` before its name) at the
     direct file's path, or at ``path``. Returns the path."""
-    folder = tmp_path / f"direct{len(srv.files)}"
-    folder.mkdir()
-    ffmpeg_make([*args, "direct.mp4"], folder)
     loc = next(loc for loc in raw["media"]["locations"] if str(loc["locationId"]) == "1")
     path = path or urlparse(loc["location"]).path
-    srv.files[path] = (folder / "direct.mp4").read_bytes()
+    cacheable = not any(str(tmp_path) in str(a) for a in args)
+    data = _DIRECT_MP4_CACHE.get(args) if cacheable else None
+    if data is None:
+        folder = tmp_path / f"direct{len(srv.files)}"
+        folder.mkdir()
+        ffmpeg_make([*args, "direct.mp4"], folder)
+        data = (folder / "direct.mp4").read_bytes()
+        if cacheable:
+            _DIRECT_MP4_CACHE[args] = data
+    srv.files[path] = data
     return path
 
 
@@ -1051,14 +1075,23 @@ def test_a_copy_with_the_direct_sound_that_fails_the_check_is_discarded(env, tmp
     assert files_in(env.out, env.temp) == [run.out.name]
 
 
+_DIRECT_BYTES_CACHE = {}
+
+
 def direct_bytes(tmp_path, *args):
     """A direct file made by ffmpeg from ``args`` (inputs and options)."""
+    cacheable = not any(str(tmp_path) in str(a) for a in args)
+    if cacheable and args in _DIRECT_BYTES_CACHE:
+        return _DIRECT_BYTES_CACHE[args]
     folder = tmp_path / "custom-direct"
     folder.mkdir(exist_ok=True)
     out = folder / "direct.mp4"
-    subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *args, str(out)],
+    subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-threads", "1", *args, str(out)],
                    check=True)
-    return out.read_bytes()
+    data = out.read_bytes()
+    if cacheable:
+        _DIRECT_BYTES_CACHE[args] = data
+    return data
 
 
 def with_direct(data):
@@ -1350,6 +1383,7 @@ def test_the_wait_for_a_new_direct_link_keeps_to_the_time_limit(monkeypatch, tmp
     assert asyncio.run(go()) < 5
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_a_sound_copy_left_by_a_killed_run_is_removed(env, tmp_path):
     video_segments = make_segments(tmp_path, "v", "-an", "-bsf:v", "dump_extra=freq=keyframe")
@@ -1427,6 +1461,7 @@ def test_any_failure_while_adding_the_sound_saves_the_silent_copy(
     assert files_in(env.out, env.temp) == [run.out.name]
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_segments_without_their_listed_sound_take_it_from_the_direct_file(env, tmp_path, caplog):
     segments = make_segments(tmp_path, "v", "-an", "-bsf:v", "dump_extra=freq=keyframe")
@@ -1485,6 +1520,7 @@ def test_a_video_with_its_sound_from_the_direct_file_is_not_flagged(
     assert sound_marks == [("clear", run.ele.id)]
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_segments_without_their_listed_sound_are_not_flagged(env, tmp_path, sound_marks):
     # nothing can be fetched later: a check could never succeed
@@ -1595,6 +1631,7 @@ def test_a_copy_with_sound_that_a_filter_skips_leaves_the_silent_copy_and_its_ro
     assert "skipped" in run.ele.not_kept
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_a_silent_copy_moved_away_with_its_folder_gets_the_copy_with_sound_there(
         env, tmp_path, caplog, sound_marks):
@@ -1622,6 +1659,7 @@ def test_the_audio_check_tries_a_file_that_carries_sound():
     assert video.first_media_url(files[:2]) is None
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_the_audio_check_is_not_answered_by_a_setup_file(env, tmp_path):
     # the init segment is served, the sound itself is refused
@@ -1702,6 +1740,7 @@ def test_the_audio_check_asks_for_the_playlist_and_its_first_file(env, tmp_path,
         assert requested.count(first) == 1
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_audio_track_that_fails_for_another_reason_still_fails_the_file(env, tmp_path, monkeypatch):
     # a 404 or a dropped connection may work next run: don't save it silent
@@ -1869,13 +1908,20 @@ def test_a_refused_playlist_is_fetched_again_with_new_links(env, monkeypatch, re
 
 # ------------------------------------------------------------------ skipped segments (re-review)
 
+_CLIP_SEGMENT_CACHE = {}
+
+
 def make_clip_segments(tmp_path, name, rate, vf=None):
     """1-second MPEG-TS segments of a 3-second clip at ``rate``, optionally filtered."""
+    key = (name, rate, vf)
+    if key in _CLIP_SEGMENT_CACHE:
+        return dict(_CLIP_SEGMENT_CACHE[key])
     seg_dir = tmp_path / name
     seg_dir.mkdir()
     cmd = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
            "-f", "lavfi", "-i", f"testsrc=size=160x120:rate={rate}:duration=3",
-           "-f", "lavfi", "-i", "sine=frequency=440:duration=3"]
+           "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+           "-threads", "1"]
     if vf:
         # keep the filter's timestamps: the encoder would round them to the rate
         cmd += ["-vf", vf, "-fps_mode", "passthrough", "-enc_time_base:v", "filter"]
@@ -1883,7 +1929,9 @@ def make_clip_segments(tmp_path, name, rate, vf=None):
             "-bsf:v", "dump_extra=freq=keyframe", "-f", "segment", "-segment_time", "1",
             "-segment_format", "mpegts", f"{name}-%d.ts"]
     subprocess.run(cmd, cwd=seg_dir, check=True, capture_output=True)
-    return {p.name: p.read_bytes() for p in sorted(seg_dir.glob(f"{name}-*.ts"))}
+    result = {p.name: p.read_bytes() for p in sorted(seg_dir.glob(f"{name}-*.ts"))}
+    _CLIP_SEGMENT_CACHE[key] = result
+    return dict(result)
 
 
 @pytest.mark.slow
@@ -2178,18 +2226,26 @@ def test_unusable_stream_falls_back_to_an_mp4_variant(env, monkeypatch):
 
 # ------------------------------------------------------------------ parallel segments (#292)
 
+_MANY_SEGMENT_CACHE = {}
+
+
 def make_many_segments(tmp_path, name, seconds=6, step=0.5):
     """MPEG-TS segments of ``step`` seconds (keyframe every step) of a ``seconds`` clip."""
+    key = (name, seconds, step)
+    if key in _MANY_SEGMENT_CACHE:
+        return dict(_MANY_SEGMENT_CACHE[key])
     seg_dir = tmp_path / name
     seg_dir.mkdir()
     cmd = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
            "-f", "lavfi", "-i", f"testsrc=size=160x120:rate=10:duration={seconds}",
            "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
-           "-c:v", "mpeg4", "-g", str(int(step * 10)), "-c:a", "aac", "-shortest",
+           "-threads", "1", "-c:v", "mpeg4", "-g", str(int(step * 10)), "-c:a", "aac", "-shortest",
            "-bsf:v", "dump_extra=freq=keyframe", "-f", "segment", "-segment_time", str(step),
            "-segment_format", "mpegts", f"{name}-%02d.ts"]
     subprocess.run(cmd, cwd=seg_dir, check=True, capture_output=True)
-    return {p.name: p.read_bytes() for p in sorted(seg_dir.glob(f"{name}-*.ts"))}
+    result = {p.name: p.read_bytes() for p in sorted(seg_dir.glob(f"{name}-*.ts"))}
+    _MANY_SEGMENT_CACHE[key] = result
+    return dict(result)
 
 
 def probe_streams(path):
@@ -2233,6 +2289,7 @@ def test_segments_are_fetched_in_parallel_within_the_limit_and_match_ffmpeg(env,
     assert list(env.temp.iterdir()) == []
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_a_segment_that_fails_once_is_retried_and_the_file_downloads(env, tmp_path, monkeypatch):
     fast_retries(monkeypatch, attempts=3)
@@ -2250,6 +2307,7 @@ def test_a_segment_that_fails_once_is_retried_and_the_file_downloads(env, tmp_pa
     assert list(env.temp.iterdir()) == [] and len(env.marks) == 1
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_a_segment_that_fails_every_retry_fails_the_file_and_keeps_the_segments(env, tmp_path, monkeypatch):
     fast_retries(monkeypatch, attempts=3)
@@ -2266,6 +2324,7 @@ def test_a_segment_that_fails_every_retry_fails_the_file_and_keeps_the_segments(
     assert env.marks == [] and env.ffmpeg_runs == []
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_cancelled_parallel_download_keeps_the_segments(env, tmp_path):
     segments = make_many_segments(tmp_path, "segment")
@@ -2309,6 +2368,7 @@ def test_a_trickling_segment_hits_the_overall_time_limit(env, tmp_path, monkeypa
     assert list(env.out.iterdir()) == [] and len(list(env.temp.iterdir())) == 1
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_fmp4_init_segment_and_order_are_kept(env, tmp_path, monkeypatch):
     monkeypatch.setattr(stream_mod, "segment_limit", lambda: 4)
@@ -2427,6 +2487,7 @@ def test_segment_limit_comes_from_the_environment(monkeypatch):
 
 # ------------------------------------------------------------------ review fixes (#295)
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_join_works_when_the_folder_name_has_a_hash(env, tmp_path, monkeypatch):
     # ffmpeg's HLS reader resolves segment names against the playlist path as
@@ -2475,6 +2536,7 @@ def test_the_join_gets_only_the_time_left(env, tmp_path, monkeypatch):
     assert timeout <= 30 - 0.9  # the fetch took at least a second of the 30
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 def test_not_enough_space_for_the_join_fails_clearly(env, tmp_path, monkeypatch, caplog):
     segments = make_segments(tmp_path, "segment", "-bsf:v", "dump_extra=freq=keyframe")
@@ -2973,6 +3035,7 @@ def packet_hashes(path):
                            '-f', 'streamhash', '-hash', 'sha256', '-'], capture_output=True, check=True).stdout
 
 
+@pytest.mark.slow
 @needs_ffmpeg
 @pytest.mark.parametrize('kind', ['aes', 'ranges', 'dash'])
 def test_more_streams_join_locally_with_real_ffmpeg(env, tmp_path, monkeypatch, kind):
@@ -3109,6 +3172,7 @@ CRASH = (
 )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "code,said",
     [
@@ -3131,6 +3195,7 @@ def test_a_silent_ffmpeg_failure_says_how_it_ended(env, code, said):
     assert said in message
 
 
+@pytest.mark.slow
 def test_a_crash_after_a_message_says_both(env):
     import sys
 

@@ -1844,6 +1844,7 @@ LOADED = (
 )
 
 
+@pytest.mark.slow
 def test_given_a_file_the_driver_isnt_loaded(one_creator):
     result = run_tool(
         "import sys\n"
@@ -1859,6 +1860,7 @@ def test_given_a_file_the_driver_isnt_loaded(one_creator):
     assert result.stderr.startswith("warning: PostgreSQL is on")
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("apply", [False, True])
 def test_working_on_postgresql_doesnt_load_the_scraper(tmp_path, apply):
     """Nor does a setting the scraper would stop on stop it."""

@@ -8,7 +8,6 @@ a PostgreSQL container. Each test works in a schema of its own and drops it.
 import asyncio
 import contextlib
 import logging
-import os
 import sqlite3
 import urllib.parse
 import uuid
@@ -41,11 +40,13 @@ from test.db_scenario import (
     post,
     record_names,
     scenario,
+    stateful_differential_scenario,
     table_rows,
 )
+from test.postgres_live_db import ensure_worker_postgres_url
 from test.test_db_postgres import sqlite_columns
 
-URL = os.environ.get("OFSC_TEST_POSTGRES_URL", "")
+URL = ensure_worker_postgres_url()
 if not URL:
     pytest.skip(
         "needs a PostgreSQL server: set OFSC_TEST_POSTGRES_URL", allow_module_level=True
@@ -677,3 +678,33 @@ def test_sqlite_files_are_untouched_by_a_database_url(pg, tmp_path):
         assert conn.execute("SELECT COUNT(*) FROM medias").fetchone() == (0,)
     with pytest.raises(wrapper.DatabaseMissing):
         table_rows("medias", read_only=True, **CREATOR)
+
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_stateful_differential_scenario_matches_sqlite(tmp_path, monkeypatch, seed):
+    with monkeypatch.context() as patch:
+        path = tmp_path / f"user_data_{seed}.db"
+        patch.delenv(postgres.URL_KEY, raising=False)
+        patch.setattr(
+            placeholder.databasePlaceholder,
+            "databasePathHelper",
+            lambda self, model_id, model_username: path,
+        )
+        on_sqlite = asyncio.run(stateful_differential_scenario(seed))
+
+    schema = new_schema()
+    try:
+        with monkeypatch.context() as patch:
+            patch.setenv(postgres.URL_KEY, URL)
+            patch.setattr(sites, "current_site", lambda: schema)
+            on_postgres = asyncio.run(stateful_differential_scenario(seed))
+    finally:
+        drop(schema)
+
+    different = {
+        key: (on_sqlite[key], on_postgres[key])
+        for key in on_sqlite
+        if on_sqlite[key] != on_postgres[key]
+    }
+    assert different == {}

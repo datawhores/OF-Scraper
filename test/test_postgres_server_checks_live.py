@@ -26,8 +26,9 @@ import ofscraper.db.operations_.profile as profile
 import ofscraper.db.postgres as postgres
 import ofscraper.sites as sites
 from ofscraper.commands.scraper.actions.download.download import HASH_MEDIA_TYPES
+from test.postgres_live_db import ensure_worker_postgres_url
 
-URL = os.environ.get("OFSC_TEST_POSTGRES_URL", "")
+URL = ensure_worker_postgres_url()
 if not URL:
     pytest.skip(
         "needs a PostgreSQL server: set OFSC_TEST_POSTGRES_URL", allow_module_level=True

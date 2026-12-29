@@ -184,12 +184,17 @@ def test_every_environment_default_is_read_or_marked_unused(build, notes, enviro
     )
     dynamic = dynamically_read_keys()
     unused = unused_notes(build, notes)
+    identifiers = set(re.findall(r"[A-Za-z0-9_]+", code))
     unread = sorted(
         key
         for key in build.env_sources()
         if key not in unused
         and key not in dynamic
-        and not re.search(r"(?<![A-Za-z0-9_])" + re.escape(key) + r"(?![A-Za-z0-9_])", code)
+        and (
+            key not in identifiers
+            if re.fullmatch(r"[A-Za-z0-9_]+", key)
+            else not re.search(r"(?<![A-Za-z0-9_])" + re.escape(key) + r"(?![A-Za-z0-9_])", code)
+        )
     )
     assert unread == [], 'defaults nothing reads: say "Defined but not read anywhere." in their description'
 

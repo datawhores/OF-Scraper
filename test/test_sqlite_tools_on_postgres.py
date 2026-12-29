@@ -180,6 +180,7 @@ def test_the_tool_is_left_as_it_was(monkeypatch, capsys):
     assert sys.path == path
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("tool", TOOLS)
 def test_each_tool_says_so_and_still_runs(folder, tool):
     off = run_tool(tool, folder, **{postgres.URL_KEY: None})
@@ -193,6 +194,7 @@ def test_each_tool_says_so_and_still_runs(folder, tool):
     assert on.stdout == off.stdout != ""
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("tool", TOOLS)
 @pytest.mark.parametrize("url", [None, URL])
 def test_a_setting_the_scraper_cant_read_doesnt_stop_a_tool(folder, tool, url):
@@ -207,6 +209,7 @@ def test_a_setting_the_scraper_cant_read_doesnt_stop_a_tool(folder, tool, url):
     assert result.stderr == ("warning: " + said_by(tool) + "\n" if url else "")
 
 
+@pytest.mark.slow
 def test_the_tools_dont_load_the_scraper(folder):
     """Its settings and console change what a process does (the environment,
     how stdout is written), and take most of a second to load."""

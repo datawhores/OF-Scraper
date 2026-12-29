@@ -37,6 +37,7 @@ def test_health_and_multi_profile_share_the_parser():
     assert health.parse_utc is multi_profile.parse_utc is parse_utc
 
 
+@pytest.mark.slow
 def test_health_imports_without_settings():
     code = (
         "import sys, ofscraper.commands.health;"

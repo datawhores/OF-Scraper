@@ -10,7 +10,6 @@ a row meanwhile, and what its column types take.
 """
 
 import json
-import os
 import urllib.parse
 import uuid
 
@@ -22,8 +21,9 @@ import ofscraper.db.postgres as postgres
 from ofscraper.commands import recover_collisions
 from ofscraper.commands.recover_collisions import on_postgres, recover
 from ofscraper.db.difference import ALL_FLAGS
+from test.postgres_live_db import ensure_worker_postgres_url
 
-URL = os.environ.get("OFSC_TEST_POSTGRES_URL", "")
+URL = ensure_worker_postgres_url()
 if not URL:
     pytest.skip(
         "needs a PostgreSQL server: set OFSC_TEST_POSTGRES_URL", allow_module_level=True
