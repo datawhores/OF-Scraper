@@ -35,6 +35,8 @@ live_once_option = click.option(
 def live_tui_args(func):
     @click.command(
         "live_tui",
+        # opened with ofscraper live --tui; it still works by this name
+        hidden=True,
         short_help="Interactive TUI dashboard for monitoring and recording livestreams",
         help=(
             "Open an interactive terminal dashboard (TUI) to monitor and record "
