@@ -185,7 +185,7 @@ def problems():
     args = settings.get_args()
     if isinstance(merged.text_length, int) and merged.text_length < 0:
         setting = (
-            "--textlength" if args.textlength is not None else "file_options.textlength"
+            "--text-length" if args.textlength is not None else "file_options.textlength"
         )
         out.append(
             f"{setting} is {merged.text_length}; a negative length is"

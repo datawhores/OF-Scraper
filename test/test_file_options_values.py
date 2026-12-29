@@ -185,7 +185,7 @@ def test_a_good_space_replacer_on_the_command_line_wins(config_json, logged):
 def test_a_negative_textlength_on_the_command_line_names_the_option(config_json, logged):
     config_json(cli={"textlength": -1}, textlength=5)
     load.checkFileOptions()
-    assert logged == ["--textlength is -1; a negative length is read as 0, no limit"]
+    assert logged == ["--text-length is -1; a negative length is read as 0, no limit"]
 
 
 def test_a_text_type_on_the_command_line_wins(config_json):

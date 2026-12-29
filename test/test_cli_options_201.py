@@ -32,6 +32,34 @@ def test_length_filters_reject_anything_but_whole_seconds(value):
         _parse(["--length-max", value])
 
 
+# Kebab-case is the main spelling of each option; the old spellings still work.
+@pytest.mark.parametrize("new, old, args, dest, value", [
+    ("--user-list", "--user_list", ["a"], "userlist", ["a"]),
+    ("--black-list", "--black_list", ["a"], "blacklist", ["a"]),
+    ("--download-bars", "--downloadbars", [], "downloadbars", True),
+    ("--download-sem", "--downloadsem", ["3"], "download_sem", 3),
+    ("--text-length", "--textlength", ["7"], "textlength", 7),
+    ("--media-type", "--mediatype", ["Images"], "mediatypes", ["Images"]),
+])
+def test_kebab_and_old_spellings_set_the_same_value(new, old, args, dest, value):
+    assert _parse([new, *args])[dest] == _parse([old, *args])[dest] == value
+
+
+def _commands(cmd):
+    yield cmd
+    for sub in getattr(cmd, "commands", {}).values():
+        yield from _commands(sub)
+
+
+def test_every_option_is_named_in_kebab_case_first():
+    # the first long name is the one help and reference/cli.md show
+    for cmd in _commands(program):
+        for param in cmd.params:
+            longs = [o for o in getattr(param, "opts", []) if o.startswith("--")]
+            if longs:
+                assert "_" not in longs[0], (cmd.name, longs)
+
+
 @pytest.fixture
 def loaded(monkeypatch):
     calls = []

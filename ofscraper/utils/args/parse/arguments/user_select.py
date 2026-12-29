@@ -34,8 +34,8 @@ def _list_names(text):
 
 user_list_option = click.option(
     "-ul",
-    "--user_list",
     "--user-list",
+    "--user_list",
     "--userlist",
     "--userlists",
     "--user-lists",
@@ -59,11 +59,11 @@ user_list_option = click.option(
 
 black_list_option = click.option(
     "-bl",
+    "--black-list",
     "--black_list",
     "--black-lists",
     "--blacklist",
     "--blacklists",
-    "--black-list",
     "blacklist",
     help="Remove all users from selected list. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OnlyFans or Fansly (on Fansly, a list is matched by its name, case ignored)",
     default=None,
