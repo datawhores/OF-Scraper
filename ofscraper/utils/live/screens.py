@@ -2,6 +2,7 @@ import contextlib
 from typing import List, Union
 
 import ofscraper.utils.console as console_
+import ofscraper.utils.interactive as interactive
 import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.utils.live.clear import clear_tasks_by_name
 from ofscraper.utils.live.groups import (
@@ -46,6 +47,31 @@ def stop_live_screen(clear=False):
             start_live(renderable, refresh=True)
             if clear:
                 clear_tasks_by_name(clear)
+
+
+@contextlib.contextmanager
+def quiet_while_tui_runs(quiet=True):
+    """Run app code while a Textual screen owns the terminal.
+
+    The shared console is quieted and prompts are refused (quiet=False leaves
+    both as they are, for code run while the TUI is suspended), and a live
+    display the code starts is stopped on the way out, so its refresh thread
+    doesn't draw over the TUI. quiet is put back as it was set, not as it
+    reads: unset follows the output options.
+    """
+    shared = console_.get_shared_console()
+    # a plain Console (update_shared, tests) has only its quiet flag
+    before = getattr(shared, "_quiet_override", shared.quiet)
+    if quiet:
+        shared.quiet = True
+    try:
+        with interactive.tui_owns_terminal() if quiet else contextlib.nullcontext():
+            yield
+    finally:
+        try:
+            stop_live()
+        finally:
+            shared.quiet = before
 
 
 SCREENS = {

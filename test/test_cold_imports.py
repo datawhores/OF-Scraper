@@ -44,6 +44,7 @@ print("imported, args parsed:", global_args.args is not None)
         "ofscraper.tui.state",
         "ofscraper.tui.run_config",
         "ofscraper.tui.settings_model",
+        "ofscraper.tui.tools_model",
     ],
 )
 def test_module_imports_cold(module):

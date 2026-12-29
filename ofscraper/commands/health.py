@@ -48,10 +48,11 @@ def _running_daemon(path):
     return isinstance(data, dict) and data.get("mode") == "daemon" and data.get("state") != "stopped"
 
 
-def default_status_path():
+def default_status_path(config_home=None):
     """OFSC_STATUS_FILE; else, of the multi-profile daemon's status.json in
     the config folder and the main profile's, a running daemon's, then the
-    newer one: the main profile's one-off child doesn't hide its parent."""
+    newer one: the main profile's one-off child doesn't hide its parent.
+    ``config_home`` is the config folder (default: the standard one)."""
     override = (os.getenv("OFSC_STATUS_FILE") or "").strip()
     if override:
         return pathlib.Path(override)
@@ -59,7 +60,9 @@ def default_status_path():
     from ofscraper.utils.of_env.values.path.files import load_file_paths_config
 
     paths = load_file_paths_config()
-    config_home = pathlib.Path.home() / paths["configPath"]
+    if config_home is None:
+        config_home = pathlib.Path.home() / paths["configPath"]
+    config_home = pathlib.Path(config_home)
     candidates = [
         config_home / "status.json",
         config_home / _main_profile(config_home, paths) / "status.json",
