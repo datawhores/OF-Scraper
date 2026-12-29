@@ -603,6 +603,88 @@ def test_settings_editor_auth_and_profiles_tab():
     asyncio.run(_exercise())
 
 
+@pytest.mark.parametrize("button", ["#se_btn_browser_login", "#se_btn_manual_auth"])
+def test_login_buttons_can_show_the_classic_terminal_prompts(button):
+    # the login flows ask with InquirerPy, a prompt_toolkit app that starts
+    # its own event loop; inside the TUI's loop that failed, so no browser
+    # window or question ever appeared
+    from prompt_toolkit.application import Application
+    from prompt_toolkit.input import DummyInput
+    from prompt_toolkit.output import DummyOutput
+
+    answers: list[str] = []
+
+    def _runner() -> None:
+        prompt = Application(input=DummyInput(), output=DummyOutput())
+        answers.append(prompt.run(pre_run=lambda: prompt.exit(result="picked")))
+
+    async def _exercise():
+        app = SettingsEditorApp(
+            initial_tab="tab_auth",
+            snapshot=_sample_snapshot(),
+            config_loader=_base_config,
+            config_saver=lambda _cfg: None,
+            auth_loader=_sample_auth_summary,
+            browser_login_runner=_runner,
+            manual_auth_runner=_runner,
+            env={},
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.click(button)
+            await pilot.pause()
+            status = app.screen.query_one("#se_status_msg", Static)
+            assert answers == ["picked"]
+            assert not status.has_class("-error")
+
+    asyncio.run(_exercise())
+
+
+def test_login_error_still_resumes_suspend_context_cleanly(monkeypatch):
+    # Textual's App.suspend() only calls resume_application_mode() after yield
+    # when the `with` block exits normally (exc_type is None); catching outside
+    # the `with` block would leave a real terminal wedged.
+    exit_exc_types: list[type[BaseException] | None] = []
+    resumed = False
+
+    class _RealLikeSuspend:
+        def __enter__(self) -> None:
+            return None
+
+        def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+            nonlocal resumed
+            exit_exc_types.append(exc_type)
+            if exc_type is None:
+                resumed = True
+
+    def _failing_runner() -> None:
+        raise RuntimeError("browser launch failed")
+
+    async def _exercise():
+        app = SettingsEditorApp(
+            initial_tab="tab_auth",
+            snapshot=_sample_snapshot(),
+            config_loader=_base_config,
+            config_saver=lambda _cfg: None,
+            auth_loader=_sample_auth_summary,
+            browser_login_runner=_failing_runner,
+            env={},
+        )
+        monkeypatch.setattr(SettingsEditorApp, "is_headless", property(lambda _self: False))
+        monkeypatch.setattr(app, "suspend", _RealLikeSuspend)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.click("#se_btn_browser_login")
+            await pilot.pause()
+            status = app.screen.query_one("#se_status_msg", Static)
+            assert status.has_class("-error")
+            assert "browser launch failed" in str(status.render())
+
+    asyncio.run(_exercise())
+    assert exit_exc_types == [None]
+    assert resumed is True
+
+
 # --- Review fixes: profile writes, legacy keys, failed profile actions, preview list ---
 
 
