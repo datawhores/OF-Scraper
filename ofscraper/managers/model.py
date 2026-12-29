@@ -395,8 +395,18 @@ class ModelManager:
         if is_daemon and existing_selection and not usernames:
             return list(existing_selection)
 
+        # Nothing was loaded (e.g. -u named an unknown creator and the user
+        # declined to rescan): don't trap them in the filter menu claiming
+        # filters removed everyone.
+        if not self._all_subs_dict:
+            if usernames and "ALL" not in usernames:
+                return self._select_by_usernames([], usernames, filtered=False)
+            return []
+
         # Apply standard filters to the raw list before making decisions
         filtered_models = self._filter_and_prompt_for_selection()
+        if not filtered_models:
+            return []
 
         if "ALL" in usernames:
             return list(filtered_models.values())
@@ -466,6 +476,8 @@ class ModelManager:
         to adjust the filters before proceeding.
         """
         while True:
+            if not self.all_subs:
+                return {}
             filtered_models = self._filtered_models()
             if filtered_models:
                 return filtered_models
@@ -538,6 +550,8 @@ class ModelManager:
         """
         while True:
             self.setfilter()
+            if not self.all_subs:
+                return {}
             filtered_models = self._apply_filters()
             sorted_models = sort.sort_models_helper(filtered_models)
             if sorted_models:
