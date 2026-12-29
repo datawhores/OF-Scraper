@@ -41,6 +41,7 @@ from ofscraper.classes.live_tui.state import (
 )
 from ofscraper.classes.table.sections.table import DataTableExtended
 from ofscraper.tui.arrow_keys import ArrowKeysApp
+from ofscraper.tui.errors import LogCrashesMixin
 
 log = logging.getLogger("shared")
 
@@ -133,7 +134,7 @@ def _open_in_vscode(folder: pathlib.Path) -> bool:
     return True
 
 
-class LiveStreamApp(ArrowKeysApp, App):
+class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
     CSS = LIVE_CSS
     BINDINGS: ClassVar[list] = [
         Binding("p", "poll_now", "Poll Now"),

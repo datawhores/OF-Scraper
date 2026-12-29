@@ -700,6 +700,138 @@ def test_login_error_still_resumes_suspend_context_cleanly(monkeypatch):
     assert resumed is True
 
 
+@pytest.fixture
+def shared_log_records():
+    # the shared logger doesn't propagate, so caplog can't see it
+    import logging
+
+    records: list[logging.LogRecord] = []
+
+    class _Keep(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            records.append(record)
+
+    handler = _Keep(level=logging.DEBUG)
+    logger = logging.getLogger("shared")
+    old_level = logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    try:
+        yield records
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(old_level)
+
+
+def _logged_traceback(records, error_name: str) -> bool:
+    # an error line naming the error, and its traceback at TRACEBACK_
+    import logging
+
+    lines = [(r.levelno, r.getMessage()) for r in records]
+    return any(level == logging.ERROR and error_name in text for level, text in lines) and any(
+        level == logging.TRACEBACK_ and "Traceback" in text and error_name in text
+        for level, text in lines
+    )
+
+
+def test_an_unexpected_login_error_is_logged_and_the_screen_stays_open(shared_log_records):
+    def _runner() -> None:
+        raise AttributeError("'dict' object has no attribute 'strip'")
+
+    async def _exercise():
+        app = SettingsEditorApp(
+            initial_tab="tab_auth",
+            snapshot=_sample_snapshot(),
+            config_loader=_base_config,
+            config_saver=lambda _cfg: None,
+            auth_loader=_sample_auth_summary,
+            browser_login_runner=_runner,
+            env={},
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.click("#se_btn_browser_login")
+            await pilot.pause()
+            assert app.is_running
+            status = app.screen.query_one("#se_status_msg", Static)
+            assert status.has_class("-error")
+            assert "AttributeError" in str(status.render())
+
+    asyncio.run(_exercise())
+    assert _logged_traceback(shared_log_records, "AttributeError")
+
+
+def test_a_crash_inside_the_app_reaches_the_log(shared_log_records):
+    def _broken_loader() -> dict:
+        raise KeyError("config_value")
+
+    async def _exercise():
+        app = SettingsEditorApp(
+            snapshot=_sample_snapshot(),
+            config_loader=_broken_loader,
+            config_saver=lambda _cfg: None,
+            auth_loader=_sample_auth_summary,
+            env={},
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+
+    # Textual raises the crash again when a test's run ends
+    with pytest.raises(KeyError):
+        asyncio.run(_exercise())
+    assert _logged_traceback(shared_log_records, "KeyError")
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        ValueError("bad [/red] [unclosed"),
+        AttributeError("bad [/red] [unclosed"),
+    ],
+)
+def test_login_errors_resume_suspend_cleanly_and_escape_markup(monkeypatch, exc):
+    exit_exc_types: list[type[BaseException] | None] = []
+    resumed = False
+
+    class _RealLikeSuspend:
+        def __enter__(self) -> None:
+            return None
+
+        def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+            nonlocal resumed
+            exit_exc_types.append(exc_type)
+            if exc_type is None:
+                resumed = True
+
+    def _failing_runner() -> None:
+        raise exc
+
+    async def _exercise():
+        app = SettingsEditorApp(
+            initial_tab="tab_auth",
+            snapshot=_sample_snapshot(),
+            config_loader=_base_config,
+            config_saver=lambda _cfg: None,
+            auth_loader=_sample_auth_summary,
+            browser_login_runner=_failing_runner,
+            env={},
+        )
+        monkeypatch.setattr(SettingsEditorApp, "is_headless", property(lambda _self: False))
+        monkeypatch.setattr(app, "suspend", _RealLikeSuspend)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.click("#se_btn_browser_login")
+            await pilot.pause()
+            assert app.is_running
+            status = app.screen.query_one("#se_status_msg", Static)
+            assert status.has_class("-error")
+            assert "bad [/red] [unclosed" in str(status.render())
+
+    asyncio.run(_exercise())
+    assert exit_exc_types == [None]
+    assert resumed is True
+
+
 # --- Review fixes: profile writes, legacy keys, failed profile actions, preview list ---
 
 

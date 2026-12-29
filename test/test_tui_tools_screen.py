@@ -9,6 +9,7 @@ import sqlite3
 import threading
 from contextlib import closing
 
+import pytest
 from textual.widgets import Button, Checkbox, Input, Select, Static, TextArea
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
@@ -418,3 +419,75 @@ def test_tools_screen_manual_urls_download():
             await pilot.pause()
 
     asyncio.run(_exercise())
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        ValueError("bad [/red] [unclosed"),
+        AttributeError("bad [/red] [unclosed"),
+    ],
+)
+def test_tools_screen_merge_and_manual_errors_resume_suspend_and_escape_markup(monkeypatch, exc):
+    exit_exc_types: list[type[BaseException] | None] = []
+    resumes = 0
+
+    class _RealLikeSuspend:
+        def __enter__(self) -> None:
+            return None
+
+        def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+            nonlocal resumes
+            exit_exc_types.append(exc_type)
+            if exc_type is None:
+                resumes += 1
+
+    def _failing_merge() -> None:
+        raise exc
+
+    def _failing_manual(_urls, _mts) -> None:
+        raise exc
+
+    async def _exercise():
+        app = ToolsDiagnosticsApp(
+            initial_tab="tab_maintenance",
+            snapshot=_sample_snapshot(),
+            merge_runner=_failing_merge,
+            manual_runner=_failing_manual,
+            auto_run_doctor=False,
+        )
+        monkeypatch.setattr(ToolsDiagnosticsApp, "is_headless", property(lambda _self: False))
+        monkeypatch.setattr(app, "suspend", _RealLikeSuspend)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+
+            # Merge failure: resumes suspend cleanly and displays raw markup safely
+            screen.query_one("#td_tool_select", Select).value = "merge"
+            await pilot.pause()
+            await pilot.click("#td_btn_maint_apply")
+            await pilot.pause()
+            await pilot.click("#modal_confirm")
+            await pilot.pause()
+            assert app.is_running
+            maint_status = screen.query_one("#td_maint_status", Static)
+            assert maint_status.has_class("-error")
+            assert "bad [/red] [unclosed" in str(maint_status.render())
+
+            # Manual download failure: resumes suspend cleanly and displays raw markup safely
+            screen.query_one("#td_tabs").active = "tab_manual"
+            await pilot.pause()
+            screen.query_one("#td_manual_urls", TextArea).load_text("onlyfans.com/111/a_creator")
+            await pilot.click("#td_btn_manual_download")
+            await pilot.pause()
+            assert app.is_running
+            manual_status = screen.query_one("#td_manual_status", Static)
+            assert manual_status.has_class("-error")
+            assert "bad [/red] [unclosed" in str(manual_status.render())
+
+            await pilot.click("#td_btn_close")
+            await pilot.pause()
+
+    asyncio.run(_exercise())
+    assert exit_exc_types == [None, None]
+    assert resumes == 2

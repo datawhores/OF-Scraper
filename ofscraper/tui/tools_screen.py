@@ -31,6 +31,7 @@ from textual.widgets import (
 
 from ofscraper.classes.table.sections.table import DataTableExtended
 from ofscraper.tui.arrow_keys import ArrowKeysApp
+from ofscraper.tui.errors import LogCrashesMixin, log_unexpected
 from ofscraper.tui.guard import require_tui
 from ofscraper.tui.run_config import MEDIATYPE_CHOICES
 from ofscraper.tui.state import StatusSnapshot, collect_status_snapshot
@@ -572,11 +573,16 @@ class ToolsDiagnosticsScreen(Screen[None]):
 
         # Interactive merge_runner MUST suspend Textual on the main thread (never run in worker)
         if tool_name == "merge" and apply:
-            try:
-                with self._suspend_context():
+            error_message: str | None = None
+            with self._suspend_context():
+                try:
                     self._merge_runner()
-            except (OSError, ValueError, RuntimeError) as exc:
-                self._set_status("#td_maint_status", f"Merge failed: {exc}", level="error")
+                except (OSError, ValueError, RuntimeError) as exc:
+                    error_message = f"Merge failed: {exc}"
+                except Exception as exc:  # noqa: BLE001 - logged with its traceback by log_unexpected
+                    error_message = log_unexpected("Merge", exc)
+            if error_message is not None:
+                self._set_status("#td_maint_status", error_message, level="error")
                 return
             self._set_status("#td_maint_status", "Merge Databases completed.", level="ok")
             self.query_one("#td_maint_output", Static).update("Merge Databases completed.")
@@ -697,11 +703,16 @@ class ToolsDiagnosticsScreen(Screen[None]):
             self._set_status("#td_manual_status", "Select at least one media type.", level="error")
             return
 
-        try:
-            with self._suspend_context():
+        error_message: str | None = None
+        with self._suspend_context():
+            try:
                 self._manual_runner(valid, mts)
-        except (OSError, ValueError, RuntimeError) as exc:
-            self._set_status("#td_manual_status", f"Manual download failed: {exc}", level="error")
+            except (OSError, ValueError, RuntimeError) as exc:
+                error_message = f"Manual download failed: {exc}"
+            except Exception as exc:  # noqa: BLE001 - logged with its traceback by log_unexpected
+                error_message = log_unexpected("Manual download", exc)
+        if error_message is not None:
+            self._set_status("#td_manual_status", error_message, level="error")
             return
         self._set_status(
             "#td_manual_status",
@@ -713,7 +724,7 @@ class ToolsDiagnosticsScreen(Screen[None]):
 
     def _set_status(self, selector: str, message: str, *, level: str = "info") -> None:
         widget = self.query_one(selector, Static)
-        widget.update(message)
+        widget.update(Text(message))
         widget.set_class(level == "error", "-error")
         widget.set_class(level == "ok", "-ok")
 
@@ -767,7 +778,7 @@ class ToolsDiagnosticsScreen(Screen[None]):
         self.dismiss(None)
 
 
-class ToolsDiagnosticsApp(ArrowKeysApp, App[None]):
+class ToolsDiagnosticsApp(LogCrashesMixin, ArrowKeysApp, App[None]):
     """Standalone Textual App hosting :class:`ToolsDiagnosticsScreen`."""
 
     CSS = TOOLS_SCREEN_CSS

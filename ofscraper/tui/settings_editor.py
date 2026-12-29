@@ -31,6 +31,7 @@ from textual.widgets import (
 )
 
 from ofscraper.tui.arrow_keys import ArrowKeysApp
+from ofscraper.tui.errors import LogCrashesMixin, log_unexpected
 from ofscraper.tui.guard import require_tui
 from ofscraper.tui.settings_model import (
     HASH_MODE_LABELS,
@@ -741,7 +742,7 @@ class SettingsEditorScreen(Screen[bool]):
 
     def _set_status(self, message: str, *, level: str = "info") -> None:
         widget = self.query_one("#se_status_msg", Static)
-        widget.update(message)
+        widget.update(Text(message))
         widget.set_class(level == "error", "-error")
         widget.set_class(level == "ok", "-ok")
 
@@ -1085,6 +1086,9 @@ class SettingsEditorScreen(Screen[bool]):
                 _run_outside_event_loop(runner)
             except (OSError, ValueError, RuntimeError) as exc:
                 error_message = f"Auth update failed: {exc}"
+            except Exception as exc:  # noqa: BLE001 - logged with its traceback by log_unexpected
+                # a bug in a login flow: keep the screen open and log it
+                error_message = log_unexpected("Auth update", exc)
         if error_message is not None:
             self._set_status(error_message, level="error")
             return
@@ -1275,7 +1279,7 @@ class SettingsEditorScreen(Screen[bool]):
         )
 
 
-class SettingsEditorApp(ArrowKeysApp, App[bool]):
+class SettingsEditorApp(LogCrashesMixin, ArrowKeysApp, App[bool]):
     """Standalone Textual App hosting :class:`SettingsEditorScreen`."""
 
     CSS = SETTINGS_EDITOR_CSS
