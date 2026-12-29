@@ -506,6 +506,9 @@ def parse_as_started(argv):
         ("download a_creator --action download", "--action download -u a_creator"),
         ("download", "--action download"),
         ("download -- a_creator", "--action download -u a_creator"),
+        # one-letter options run together or with the value attached, as click reads them
+        ("download a_creator -eo timeline", "--action download -u a_creator -e -o timeline"),
+        ("download a_creator -otimeline b_creator", "--action download -u a_creator,b_creator -o timeline"),
         ("--config x.json download a_creator", "--config x.json --action download -u a_creator"),
         ("download a_creator --config=x.json", "--config x.json --action download -u a_creator"),
         ("live a_creator", "--live-watch -u a_creator"),
@@ -548,6 +551,8 @@ def test_a_creator_named_like_a_verb_is_a_normal_run(argv):
     [
         ("download a_creator --action like", "--action like doesn't go with download"),
         ("download a_creator -a download,unlike", "--action unlike doesn't go with download"),
+        ("download a_creator -alike", "--action like doesn't go with download"),
+        ("download a_creator -ealike", "--action like doesn't go with download"),
         ("live --once --live-watch a_creator", "--once doesn't go with --live-watch"),
     ],
 )
