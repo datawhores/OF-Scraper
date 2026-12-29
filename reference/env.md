@@ -137,6 +137,7 @@ Defined in `ofscraper/utils/of_env/values/general.py`.
 | <a id="buf_size"></a>`OFSC_BUF_SIZE`<br>Key: `BUF_SIZE` | **Default:** `1048576`. Read buffer size, in bytes, used when hashing files (including the duplicate check before a download is moved into place). |
 | <a id="skip_unavailable_default"></a>`OFSC_SKIP_UNAVAILABLE_DEFAULT`<br>Key: `SKIP_UNAVAILABLE_DEFAULT` | **Default:** `True`. Default for `advanced_options.skip_unavailable_content`. |
 | <a id="expired_grace_default"></a>`OFSC_EXPIRED_GRACE_DEFAULT`<br>Key: `EXPIRED_GRACE_DEFAULT` | **Default:** `1`. Grace period, in days, after a subscription's expiry during which the creator is still treated as active for filtering and scanning. |
+| <a id="classic_menu"></a>`OFSC_CLASSIC_MENU`<br>Key: `CLASSIC_MENU` | **Default:** `False`. Set to `1`, `true`, `yes` or `on` (any case) to opt out of the interactive Textual TUI workspace and use the classic InquirerPy prompt menus instead. |
 
 ## Config defaults, dates and paths
 
