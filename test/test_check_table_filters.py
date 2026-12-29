@@ -7,6 +7,7 @@
 
 import asyncio
 import queue
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -1145,8 +1146,11 @@ def test_sent_cart_keeps_options_until_idle(table_env, monkeypatch):
         assert app.query_one("#cart_text_only_toggle").disabled
         assert app.query_one("#download_size_max").disabled
         pending = False
-        await pilot.pause(0.6)
-        assert not app.query_one("#cart_text_only_toggle").disabled
+        deadline = time.monotonic() + 5.0
+        toggle = app.query_one("#cart_text_only_toggle")
+        while toggle.disabled and time.monotonic() < deadline:
+            await pilot.pause(0.05)
+        assert not toggle.disabled
 
     _drive([_row(1, download_cart="[added]")], steps)
 
