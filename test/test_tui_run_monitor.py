@@ -7,7 +7,9 @@ import logging
 import threading
 from unittest.mock import AsyncMock, create_autospec
 
+import pytest
 from textual.widgets import Button, RichLog, Select
+from textual.widgets.data_table import ColumnKey
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
 import ofscraper.commands.scraper.actions.download.download as download_mod
@@ -158,6 +160,135 @@ def test_command_manager_honors_run_control_pause_skip_and_emits_creator_events(
     assert ("creator_finished", {"username": "a_creator", "status": "done"}) in recorded_events
     assert ("creator_finished", {"username": "skip_me", "status": "skipped"}) in recorded_events
     assert ("creator_finished", {"username": "b_creator", "status": "done"}) in recorded_events
+
+
+def test_a_creator_whose_posts_are_being_read_shows_scanning(monkeypatch):
+    # reading a creator's posts can take minutes (Fansly), and the row said
+    # Running or Queued with nothing to show for it
+    reading = threading.Event()
+    read_done = threading.Event()
+    seen: dict[str, str] = {}
+
+    async def _read_posts(ele, c=None):
+        reading.set()
+        await asyncio.to_thread(read_done.wait, 5.0)
+        return None  # nothing found: the turn ends
+
+    monkeypatch.setattr(command_mod, "post_media_process", _read_posts)
+    monkeypatch.setattr(command_mod.progress_updater.activity, "update_user", lambda **_kw: None)
+
+    class _Manager(command_mod.CommandManager):
+        def _data_helper(self, user):
+            pass
+
+    def _worker(_control: RunControl) -> None:
+        asyncio.run(
+            _Manager()._process_users_normal(
+                [_FakeCreator("a_creator")], _FakeAsyncSession(), lambda **_k: None
+            )
+        )
+
+    async def _exercise():
+        app = RunMonitorApp(
+            creators=["a_creator", "b_creator"],
+            snapshot=_sample_snapshot(),
+            worker_fn=_worker,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            screen = app.screen
+            assert await asyncio.to_thread(reading.wait, 5.0)
+            screen.flush_now()
+            await pilot.pause()
+            seen["reading"] = screen.monitor_state.creators["a_creator"].status
+            seen["waiting"] = screen.monitor_state.creators["b_creator"].status
+            seen["header"] = str(screen.query_one("#rm_active_transfer").render())
+            seen["cell"] = str(
+                screen.query_one("#rm_creator_table", DataTableExtended).get_row("a_creator")
+            )
+            read_done.set()
+            await asyncio.to_thread(screen._worker_thread.join, 5.0)
+            screen.flush_now()
+            await pilot.pause()
+            seen["after"] = screen.monitor_state.creators["a_creator"].status
+
+    asyncio.run(_exercise())
+    assert seen["reading"] == "scanning"
+    assert "Scanning" in seen["cell"]
+    assert "Scanning a_creator" in seen["header"]
+    assert seen["waiting"] == "queued"
+    assert seen["after"] == "done"
+
+
+def test_the_first_download_ends_scanning():
+    # a Fansly page downloads as it is read: Running from the first item
+    state = RunMonitorState(["a_creator"])
+    state.set_creator_status("a_creator", "scanning")
+    state.record_item_finished("a_creator", media_id="1", result="downloaded")
+    assert state.creators["a_creator"].status == "running"
+
+
+def test_the_header_names_each_step_before_the_creators_start(monkeypatch, patch_settings):
+    # the login check, the purchases scan and getting the creator list took
+    # minutes in all, and the monitor showed only "Starting run..."
+    import contextlib
+
+    import ofscraper.commands.scraper.scraper as scraper_mod
+
+    patch_settings(scrape_paid=True, users_first=False, actions=["download"])
+    steps = {name: threading.Event() for name in ("login", "purchases", "creators")}
+    go_on = {name: threading.Event() for name in steps}
+
+    def _step(name, result=None):
+        def _held(*_a, **_k):
+            steps[name].set()
+            go_on[name].wait(5.0)
+            return result
+
+        return _held
+
+    monkeypatch.setattr(scraper_mod, "check_auth", _step("login"))
+    monkeypatch.setattr(scraper_mod.live, "once_enabled", lambda: False)
+    monkeypatch.setattr(scraper_mod, "scrape_context_manager", contextlib.nullcontext)
+    monkeypatch.setattr(scraper_mod.progress_utils, "stop_live_screen", lambda **_k: contextlib.nullcontext())
+    monkeypatch.setattr(scraper_mod.progress_utils, "setup_live", lambda *_a, **_k: contextlib.nullcontext())
+    monkeypatch.setattr(scraper_mod, "scrape_paid_all", _step("purchases"))
+    monkeypatch.setattr(scraper_mod, "prepare", _step("creators", ([], None)))
+    monkeypatch.setattr(scraper_mod, "final_action", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        scraper_mod.scraperManager, "_process_users_actions_normal", lambda self, *_a: None
+    )
+
+    def _worker(_control: RunControl) -> None:
+        scraper_mod.scraperManager()._runner(menu=True, prebuilt=True)
+
+    seen: dict[str, str] = {}
+
+    async def _exercise():
+        app = RunMonitorApp(creators=["a_creator"], snapshot=_sample_snapshot(), worker_fn=_worker)
+        async with app.run_test(size=(120, 36)) as pilot:
+            screen = app.screen
+            for name in steps:
+                assert await asyncio.to_thread(steps[name].wait, 5.0)
+                screen.flush_now()
+                await pilot.pause()
+                seen[name] = str(screen.query_one("#rm_active_transfer").render())
+                go_on[name].set()
+            await asyncio.to_thread(screen._worker_thread.join, 5.0)
+            screen.flush_now()
+            await pilot.pause()
+            seen["end"] = str(screen.query_one("#rm_active_transfer").render())
+
+    try:
+        asyncio.run(_exercise())
+    finally:
+        for event in go_on.values():
+            event.set()
+    assert seen == {
+        "login": "Checking your login...",
+        "purchases": "Scanning your purchases...",
+        "creators": "Getting the creators to scrape...",
+        "end": "Run complete.",
+    }
 
 
 # --- Pure-Python unit tests ---
@@ -320,6 +451,37 @@ def test_run_monitor_pause_skip_and_cancel_controls():
             await pilot.click("#rm_btn_cancel")
             await pilot.pause()
             assert ctrl.cancelled is True
+
+            await pilot.click("#rm_btn_close")
+            await pilot.pause()
+
+    asyncio.run(_exercise())
+
+
+@pytest.mark.parametrize("status", ["running", "done", "failed", "skipped", "cancelled"])
+def test_the_status_column_fits_every_status(status):
+    # the column took the width of "Queued", the first value, and a later
+    # longer one ("Running") was cut off
+    async def _exercise():
+        app = RunMonitorApp(
+            creators=["a_creator"],
+            snapshot=_sample_snapshot(),
+            control=RunControl(wire_download_stop=False),
+            subscribe_events=False,
+            attach_logger=False,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            screen._on_event_creator_started(username="a_creator", total=3)
+            if status != "running":
+                screen._on_event_creator_finished(username="a_creator", status=status)
+            screen.flush_now()
+            await pilot.pause()
+            table = screen.query_one("#rm_creator_table", DataTableExtended)
+            column = table.columns[ColumnKey("status")]
+            room = column.get_render_width(table) - 2 * table.cell_padding
+            assert room >= len(status.title())
 
             await pilot.click("#rm_btn_close")
             await pilot.pause()
@@ -581,6 +743,70 @@ def test_user_first_data_phase_honors_skip_pause_and_cancel(monkeypatch):
     assert ("creator_started", {"username": "a_creator", "total": 0}) in recorded
     assert ("creator_finished", {"username": "b_creator", "status": "cancelled"}) in recorded
     assert all(kw["username"] != "b_creator" for name, kw in recorded if name == "creator_started")
+
+
+def test_user_first_phase1_failure_stays_failed_after_mark_finished(monkeypatch):
+    # a creator that raises during --users-first Phase-1 gathering never enters
+    # Phase 2; it must be marked "failed" so mark_finished() does not turn it
+    # into green "Done"
+    monkeypatch.setattr(command_mod.progress_updater.activity, "update_user", lambda **_kw: None)
+    monkeypatch.setattr(command_mod.progress_updater.activity, "update_overall", lambda **_kw: None)
+    monkeypatch.setattr(command_mod, "log_user_failure", lambda *_a, **_k: None)
+
+    class _TestCommandManager(command_mod.CommandManager):
+        def _data_helper(self, user):
+            pass
+
+        def _avatar_helper(self, ele):
+            pass
+
+    async def _data_func(_c, ele):
+        if ele.name == "a_creator":
+            raise RuntimeError("boom during scan")
+        return {ele.name: {"ele": ele, "postcollection": object()}}
+
+    async def _action_func(**_kw):
+        pass
+
+    def _worker(_control: RunControl) -> None:
+        async def _run():
+            cm = _TestCommandManager()
+            users = [_FakeCreator("a_creator"), _FakeCreator("b_creator")]
+            data = await cm._gather_user_first_data(
+                users, _FakeResettableSession(), _data_func
+            )
+            await cm._execute_user_first_actions(data, _action_func)
+
+        asyncio.run(_run())
+
+    async def _exercise():
+        app = RunMonitorApp(
+            creators=["a_creator", "b_creator"],
+            snapshot=_sample_snapshot(),
+            worker_fn=_worker,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            screen = app.screen
+            assert screen._worker_thread is not None
+            await asyncio.to_thread(screen._worker_thread.join, 5.0)
+            screen.flush_now()
+            await pilot.pause()
+
+            assert screen.monitor_state.finished is True
+            assert screen.monitor_state.creators["a_creator"].status == "failed"
+            assert screen.monitor_state.creators["b_creator"].status == "done"
+
+            table = screen.query_one("#rm_creator_table", DataTableExtended)
+            failed_cell = table.get_cell("a_creator", "status")
+            done_cell = table.get_cell("b_creator", "status")
+            assert failed_cell.plain == "Failed"
+            assert "red" in str(failed_cell.style)
+            assert done_cell.plain == "Done"
+
+            await pilot.click("#rm_btn_close")
+            await pilot.pause()
+
+    asyncio.run(_exercise())
 
 
 # --- Menu wiring: the monitor really opens for a monitored scrape ---

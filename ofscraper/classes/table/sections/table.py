@@ -2,10 +2,11 @@ import logging
 import re
 from typing import ClassVar
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.coordinate import Coordinate
 from textual.widgets import DataTable
-from textual.widgets.data_table import CellDoesNotExist
+from textual.widgets.data_table import CellDoesNotExist, ColumnKey
 
 from ofscraper.classes.table.utils.lock import mutex
 from ofscraper.classes.table.utils.names import get_col_names, get_post_col_names
@@ -14,12 +15,45 @@ log = logging.getLogger("shared")
 
 
 class DataTableExtended(DataTable):
+    # Only widen auto-width columns when the new text exceeds content_width:
+    # passing update_width=True unconditionally makes Textual rescan every row
+    # in the column whenever a narrower value is written (O(N^2) on large tables).
+    def _needs_widen(self, col_key, text: Text) -> bool:
+        column = self.columns.get(
+            ColumnKey(col_key) if isinstance(col_key, str) else col_key
+        )
+        if column is None or not column.auto_width:
+            return False
+        lines = text.plain.splitlines()
+        width = max((cell_len(line) for line in lines), default=0)
+        return width > column.content_width
+
+    def _column_key_at(self, coord):
+        if not self.is_valid_coordinate(coord):
+            return None
+        return self._column_locations.get_key(coord[1])
+
     def update_cell_at_coord(self, coords, value):
-        self._update_cells(coords, value, self.update_cell_at)
+        self._update_cells(
+            coords,
+            value,
+            lambda coord, text: self.update_cell_at(
+                coord,
+                text,
+                update_width=self._needs_widen(self._column_key_at(coord), text),
+            ),
+        )
 
     def update_cell_at_key(self, keys, col_key, value):
         self._update_cells(
-            keys, value, lambda key, text: self.update_cell(key, col_key, text)
+            keys,
+            value,
+            lambda key, text: self.update_cell(
+                key,
+                col_key,
+                text,
+                update_width=self._needs_widen(col_key, text),
+            ),
         )
 
     def _update_cells(self, targets, value, update):

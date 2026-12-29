@@ -21,6 +21,7 @@ import ofscraper.utils.config.data as data
 import ofscraper.utils.console as console
 import ofscraper.utils.context.exit as exit
 import ofscraper.utils.dry_run as dry_run
+import ofscraper.utils.events as events
 import ofscraper.utils.interactive as interactive
 import ofscraper.utils.live.screens as progress_utils
 import ofscraper.utils.live.turns as turns
@@ -35,7 +36,11 @@ from ofscraper.commands.scraper.actions.download.download import downloader
 from ofscraper.commands.scraper.utils.jobqueue import jobqueue
 from ofscraper.commands.scraper.utils.prepare import prepare
 from ofscraper.commands.scraper.utils.schedule import DaemonWakeup, set_schedule
-from ofscraper.commands.utils.command import CommandManager, log_user_failure
+from ofscraper.commands.utils.command import (
+    CommandManager,
+    log_user_failure,
+    scanning,
+)
 from ofscraper.commands.utils.scrape_context import scrape_context_manager
 from ofscraper.data.posts.post import post_media_process
 from ofscraper.data.posts.scrape_paid import scrape_paid_all
@@ -48,6 +53,8 @@ from ofscraper.utils.checkers import LoginRejected, check_auth
 from ofscraper.utils.context.run_async import run as run_async
 
 log = logging.getLogger("shared")
+
+_GETTING_CREATORS = "Getting the creators to scrape..."
 
 ACTION_SCRIPTS = {
     "like": after_like_action_script,
@@ -70,6 +77,9 @@ class scraperManager(CommandManager):
                     raise SystemExit(130)
 
     def _runner(self, menu=False, prebuilt=False):
+        # the Run Monitor's header says which step the run is on before
+        # the first creator starts (each can take a minute or more)
+        events.emit_sync("run_stage", text="Checking your login...")
         check_auth(include_main_menu=menu)
         if live.once_enabled():
             # --live: record who is live now, then do the other actions
@@ -80,16 +90,18 @@ class scraperManager(CommandManager):
             with progress_utils.stop_live_screen(clear="all"):
                 with progress_utils.setup_live("main_activity"):
                     if settings.get_settings().scrape_paid:
+                        events.emit_sync("run_stage", text="Scanning your purchases...")
                         scrape_paid_all()
 
                     if not self.run_action:
                         pass
 
                     elif settings.get_settings().users_first:
+                        events.emit_sync("run_stage", text=_GETTING_CREATORS)
                         userdata, session = prepare(menu=menu, prebuilt=prebuilt)
                         self._process_users_actions_user_first(userdata, session)
                     else:
-
+                        events.emit_sync("run_stage", text=_GETTING_CREATORS)
                         userdata, session = prepare(menu=menu, prebuilt=prebuilt)
                         self._process_users_actions_normal(userdata, session)
 
@@ -99,13 +111,15 @@ class scraperManager(CommandManager):
         # Fansly downloads each page as it is scanned (sites/fansly/pipeline.py)
         if fansly_pipeline.applies():
             self._data_helper(ele)
-            collection = None
-            if fansly_pipeline.ordered():
-                # the whole list first; links are fetched again per chunk
-                collection = await post_media_process(ele, c=c)
-                if collection is None:
-                    return
-            await fansly_pipeline.run(ele, c, collection)
+            # pages download as they are read: the first download ends Scanning
+            async with scanning(ele.name):
+                collection = None
+                if fansly_pipeline.ordered():
+                    # the whole list first; links are fetched again per chunk
+                    collection = await post_media_process(ele, c=c)
+                    if collection is None:
+                        return
+                await fansly_pipeline.run(ele, c, collection)
             return
         await super()._process_user(ele, c, action_func)
 
