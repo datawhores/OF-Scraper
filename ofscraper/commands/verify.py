@@ -32,6 +32,7 @@ from ofscraper.commands.recover_collisions import (
     _undo_folder,
 )
 from ofscraper.commands.stash_sync import map_path
+from ofscraper.commands.tools import typed_prog
 from ofscraper.commands.utils.db_cli import from_another_system
 from ofscraper.utils.digest import file_hash
 from ofscraper.utils.paths.spelling import Spellings
@@ -797,7 +798,7 @@ def _done_before(error):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="ofscraper verify", description=__doc__)
+    parser = argparse.ArgumentParser(prog=typed_prog("ofscraper verify"), description=__doc__)
     parser.add_argument("databases", type=Path, nargs="*", help="user_data.db files, or folders (e.g. a profile's .data) to search for them")
     parser.add_argument("--apply", action="store_true", help="Mark missing and empty files as not downloaded, so the next run downloads them again; writes an undo file first")
     parser.add_argument("--reset-size-differs", action="store_true", help="With --apply, also reset files whose size isn't the recorded one (moved aside with .bad added)")

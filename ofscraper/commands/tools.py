@@ -121,22 +121,64 @@ TOOLS = {
 }
 
 
-def run(name, argv):
-    """Run offline tool ``name`` with ``argv`` and return its exit code (or None)."""
+# ``ofscraper db <name>``: the database tools by short name -> their TOOLS
+# name. The TOOLS names keep working on their own.
+DB_TOOLS = {
+    "verify": "verify",
+    "import-ofdl": "import_ofdl",
+    "move": "move_creator_files",
+    "rename": "rename_to_format",
+    "recover-collisions": "recover_collisions",
+    "creator-names": "creator_names",
+    "postgres-import": "postgres_import",
+    "postgres-export": "postgres_export",
+    "stash-sync": "stash_sync",
+}
+
+SETUP_TOOLS = ("doctor", "health")
+
+
+def run(name, argv, prog=None):
+    """Run offline tool ``name`` with ``argv`` and return its exit code (or None).
+
+    ``prog`` is the command as typed, for the tool's usage line.
+    """
     loader, _summary = TOOLS[name]
     entry = loader()
     saved_argv = sys.argv
-    sys.argv = [f"ofscraper {name}", *argv]
+    sys.argv = [prog or f"ofscraper {name}", *argv]
     try:
         return entry(list(argv))
     finally:
         sys.argv = saved_argv
 
 
+def typed_prog(default):
+    """The command as typed, which run() puts in ``sys.argv[0]``
+    (``ofscraper verify`` or ``ofscraper db verify``); ``default`` when the
+    tool runs another way, such as ``python -m``."""
+    return sys.argv[0] if sys.argv[0].startswith("ofscraper ") else default
+
+
+def _rows(names):
+    names = list(names)
+    width = max(len(name) for name, _tool in names) + 2
+    return [f"  {name:<{width}}{TOOLS[tool][1]}" for name, tool in names]
+
+
+def db_help_section():
+    """Return the tools section for ``ofscraper db --help``."""
+    lines = ["\b", "Database tools (run as: ofscraper db <tool> [OPTIONS]):"]
+    lines += _rows(DB_TOOLS.items())
+    return "\n".join(lines)
+
+
 def help_section():
     """Return the Offline tools section for ``ofscraper --help``."""
-    width = max(len(name) for name in TOOLS) + 2
-    lines = ["\b", "Offline tools (run as: ofscraper <tool> [OPTIONS]):"]
-    for name, (_loader, summary) in TOOLS.items():
-        lines.append(f"  {name:<{width}}{summary}")
+    lines = [db_help_section(), "", "\b", "Setup checks (run as: ofscraper <tool> [OPTIONS]):"]
+    lines += _rows((name, name) for name in SETUP_TOOLS)
+    lines += [
+        "",
+        "The old names (verify, import_ofdl, move_creator_files, ...) still work.",
+    ]
     return "\n".join(lines)

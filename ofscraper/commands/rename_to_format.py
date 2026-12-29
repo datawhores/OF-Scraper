@@ -58,6 +58,7 @@ import ofscraper.db.postgres as postgres
 import ofscraper.sites as sites
 from ofscraper.commands import move_creator_files as mover
 from ofscraper.commands.recover_collisions import _unconfirmed
+from ofscraper.commands.tools import typed_prog
 from ofscraper.utils.paths.spelling import Spellings
 
 FILES_NOTICE = mover.FILES_NOTICE.replace("move_creator_files", "rename_to_format").replace(
@@ -1064,7 +1065,7 @@ def undo(undo_file, apply=False):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="ofscraper rename_to_format", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(prog=typed_prog("ofscraper rename_to_format"), description=__doc__.split("\n\n")[0])
     parser.add_argument("database", type=Path, nargs="?", help="One creator's user_data.db")
     parser.add_argument("--apply", action="store_true", help="Rename the files and change the rows; writes an undo file first. Without it, only report")
     parser.add_argument("--username", metavar="NAME", help="The recorded name to build {model_username} from (default: the name seen last)")

@@ -76,7 +76,7 @@ def test_help_lists_only_everyday_options_and_points_to_help_all(monkeypatch, ca
         assert flag not in out, flag
     assert "ofscraper --help-all" in out
     # commands and offline tools are still listed
-    assert "manual" in out and "Offline tools" in out
+    assert "manual" in out and "Database tools" in out
     assert out.count("\n") < _help_output(monkeypatch, capsys, "--help-all").count("\n") / 3
 
 
@@ -86,7 +86,7 @@ def test_help_all_lists_every_option(monkeypatch, capsys):
     assert len(flags) > 100
     for flag in flags:
         assert flag in out, flag
-    assert "Offline tools" in out
+    assert "Database tools" in out
 
 
 def test_options_left_out_of_help_still_parse():
