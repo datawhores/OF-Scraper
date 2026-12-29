@@ -196,6 +196,37 @@ def test_tools_screen_doctor_offline_online_runs_in_worker_and_auth_button():
     asyncio.run(_exercise())
 
 
+def test_doctor_arrow_keys_go_to_the_control_that_way():
+    # from Copy Redacted Report, left went to the tab bar and down to the
+    # results panel (nothing to scroll, so nothing looked selected): both
+    # were judged by their middles, which for something that wide is far off
+    async def _exercise():
+        app = ToolsDiagnosticsApp(
+            initial_tab="tab_doctor",
+            snapshot=_sample_snapshot(),
+            doctor_runner=lambda online: ([], ""),
+            auto_run_doctor=False,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            went = {}
+            for key in ("left", "right", "up", "down"):
+                screen.query_one("#td_btn_doc_copy").focus()
+                await pilot.pause()
+                await pilot.press(key)
+                await pilot.pause()
+                went[key] = app.focused.id or type(app.focused).__name__
+            assert went == {
+                "left": "td_btn_doc_auth",
+                "right": "td_btn_doc_copy",  # nothing that way: it stays
+                "up": "ContentTabs",
+                "down": "td_btn_close",
+            }
+
+    asyncio.run(_exercise())
+
+
 def test_tools_screen_verify_preview_apply_and_undo_with_real_sqlite(tmp_path):
     db = _make_verify_db(tmp_path)
 

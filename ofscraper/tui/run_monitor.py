@@ -31,6 +31,7 @@ from textual.widgets import (
 import ofscraper.main.close.exit_status as exit_status
 import ofscraper.utils.events as events
 from ofscraper.classes.table.sections.table import DataTableExtended
+from ofscraper.tui.arrow_keys import ArrowKeysApp
 from ofscraper.tui.guard import require_tui
 from ofscraper.tui.monitor_state import (
     LOG_LEVEL_ORDER,
@@ -291,7 +292,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
                             id="rm_log_view", max_lines=MAX_LOG_ENTRIES, markup=False, wrap=True, min_width=0
                         )
 
-        yield Footer()
+        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
 
     def on_mount(self) -> None:
         creator_table = self.query_one("#rm_creator_table", DataTableExtended)
@@ -719,7 +720,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             self.action_close_screen()
 
 
-class RunMonitorApp(App[list[FailedItem]]):
+class RunMonitorApp(ArrowKeysApp, App[list[FailedItem]]):
     """Standalone Textual App hosting :class:`RunMonitorScreen`."""
 
     CSS = RUN_MONITOR_CSS

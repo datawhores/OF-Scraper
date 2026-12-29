@@ -18,6 +18,7 @@ from textual.events import Resize
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Footer, Static
 
+from ofscraper.tui.arrow_keys import ArrowKeysApp
 from ofscraper.tui.guard import require_tui
 from ofscraper.tui.run_builder import (
     RUN_BUILDER_CSS,
@@ -99,7 +100,9 @@ HOME_SHELL_CSS = (
 }
 
 .home_card {
-    height: auto;
+    /* fill the grid cell: the row is as tall as its tallest card, and a
+       card with a shorter description would otherwise be shorter */
+    height: 100%;
     min-height: 5;
     padding: 1;
     border: solid $panel;
@@ -159,6 +162,7 @@ class HelpModal(ModalScreen[None]):
                 "  s       Switch active site (session or profile default)\n"
                 "  p       Switch active profile\n"
                 "  r       Refresh creators list\n"
+                "  Arrows  Move between buttons and fields (Tab works too)\n"
                 "  ?       Show / hide this help dialog\n"
                 "  q       Quit OF-Scraper\n\n"
                 "Screens:\n"
@@ -314,7 +318,7 @@ class HomeScreen(Screen[ShellAction]):
             yield Button("Help", id="home_btn_help", compact=True)
             yield Button("Quit", id="home_btn_quit", compact=True)
 
-        yield Footer()
+        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
 
     def on_mount(self) -> None:
         self._sync_compact(self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH))
@@ -578,7 +582,7 @@ class HomeScreen(Screen[ShellAction]):
             self.action_quit_shell()
 
 
-class OFScraperApp(App[ShellAction | None]):
+class OFScraperApp(ArrowKeysApp, App[ShellAction | None]):
     """Unified Textual application shell for ``ofscraper`` with no arguments."""
 
     CSS = HOME_SHELL_CSS

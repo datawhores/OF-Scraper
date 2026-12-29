@@ -20,6 +20,7 @@ from textual.screen import Screen
 from textual.widgets import Button, Checkbox, DataTable, Footer, Input, Select, Static
 
 from ofscraper.classes.table.sections.table import DataTableExtended
+from ofscraper.tui.arrow_keys import ArrowKeysApp
 from ofscraper.tui.guard import require_tui
 from ofscraper.tui.run_config import (
     ACTION_CHOICES,
@@ -529,7 +530,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                     yield Button("Load Preset", id="rb_btn_load_preset", compact=True)
                     yield Button("Cancel", id="rb_btn_cancel", compact=True)
 
-        yield Footer()
+        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
 
     def on_mount(self) -> None:
         table = self.query_one("#rb_creator_table", DataTableExtended)
@@ -931,7 +932,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         )
 
 
-class RunBuilderApp(App[RunBuilderResult | None]):
+class RunBuilderApp(ArrowKeysApp, App[RunBuilderResult | None]):
     """Standalone Textual App hosting :class:`RunBuilderScreen`."""
 
     CSS = RUN_BUILDER_CSS

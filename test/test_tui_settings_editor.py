@@ -221,6 +221,21 @@ def test_auth_summary_reads_the_fansly_auth_file_the_app_writes(monkeypatch, pat
     assert [key for key, _ in summary.masked_fields] == ["authorization_token", "user_agent"]
 
 
+def test_the_status_bar_shows_the_login_state_on_every_screen(monkeypatch, patch_settings, tmp_path):
+    # screens other than Settings > Auth built the bar without it: "Auth: Unknown"
+    from ofscraper.tui.state import AUTH_OK, AUTH_WARN, collect_status_snapshot
+
+    full = {"sess": "s" * 20, "auth_id": "123", "user_agent": "Mozilla/5.0 " + "x" * 40, "x-bc": "b" * 20}
+    _real_auth_summary(monkeypatch, patch_settings, tmp_path, "onlyfans", "auth.json", full)
+    snap = collect_status_snapshot()
+    assert (snap.auth_status, snap.auth_level) == ("Configured", AUTH_OK)
+    assert "Auth: Configured" in snap.full_text()
+
+    (tmp_path / "auth.json").unlink()
+    snap = collect_status_snapshot()
+    assert (snap.auth_status, snap.auth_level) == ("Missing", AUTH_WARN)
+
+
 def test_incomplete_auth_is_not_ready_to_scrape(monkeypatch, patch_settings, tmp_path):
     from ofscraper.tui.settings_model import auth_ready
 

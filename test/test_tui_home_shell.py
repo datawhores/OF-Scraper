@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import contextlib
 
 import pytest
@@ -147,6 +148,149 @@ def test_home_shell_opens_in_scrape_and_escape_shows_the_launcher():
             await pilot.press("q")
             await pilot.pause()
         assert app.return_value == ShellAction(kind="quit")
+
+    asyncio.run(_exercise())
+
+
+@pytest.mark.parametrize("size", [(120, 36), (100, 30), (80, 24), (160, 45)])
+def test_home_arrow_keys_move_along_the_card_row(size):
+    # right from card 5 went to the screen's scroll container (no highlight:
+    # the selection seemed to vanish) or to a footer button further down
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+        )
+        async with app.run_test(size=size) as pilot:
+            await app.workers.wait_for_complete()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, HomeScreen)
+            app.screen.query_one("#nav_tools").focus()
+            # focusing it scrolls it into view on a small screen, after the
+            # next refresh: let that come before waiting for the scroll
+            await pilot.pause()
+            await pilot.wait_for_scheduled_animations()
+            await pilot.press("right")
+            await pilot.pause()
+            assert app.focused.id == "nav_settings"
+            await pilot.press("left", "left")
+            await pilot.pause()
+            assert app.focused.id == "nav_manual"
+
+            await pilot.press("q")
+            await pilot.pause()
+
+    asyncio.run(_exercise())
+
+
+def test_home_launcher_arrow_keys_follow_the_card_grid_to_the_footer():
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await app.workers.wait_for_complete()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, HomeScreen)
+            app.screen.query_one("#nav_scrape").focus()
+            await pilot.pause()
+            start = app.focused.region
+
+            await pilot.press("right")
+            await pilot.pause()
+            assert app.focused.id.startswith("nav_")
+            assert app.focused.region.x > start.x and app.focused.region.y == start.y
+
+            await pilot.press("left", "down")
+            await pilot.pause()
+            assert app.focused.id.startswith("nav_")
+            assert app.focused.region.y > start.y and app.focused.region.x == start.x
+
+            for _ in range(10):
+                await pilot.press("down")
+            await pilot.pause()
+            assert app.focused.id.startswith("home_btn_")
+
+            await pilot.press("q")
+            await pilot.pause()
+
+    asyncio.run(_exercise())
+
+
+def test_home_footer_keys_are_not_covered():
+    # Textual pins "^p palette" to the footer's right edge, drawn over the
+    # last key ("q Quit" showed as "q Qu")
+    from textual.widgets._footer import FooterKey
+
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await app.workers.wait_for_complete()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, HomeScreen)
+            keys = [key for key in app.screen.query(FooterKey) if key.region.area]
+            assert "quit_shell" in {key.action for key in keys}
+            for key in keys:
+                assert key.region.right <= app.size.width, key.action
+            for one, other in itertools.combinations(keys, 2):
+                assert not one.region.overlaps(other.region), (one.action, other.action)
+
+            await pilot.press("q")
+            await pilot.pause()
+
+    asyncio.run(_exercise())
+
+
+@pytest.mark.parametrize("size", [(120, 40), (150, 45), (200, 50), (80, 30)])
+def test_home_cards_in_a_row_are_the_same_height(size):
+    # each card was as tall as its own description: a one-line one
+    # (Livestreams) was shorter than the two-line ones beside it
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+        )
+        async with app.run_test(size=size) as pilot:
+            await app.workers.wait_for_complete()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, HomeScreen)
+            rows: dict[int, set[int]] = {}
+            for card in app.screen.query(".home_card"):
+                rows.setdefault(card.region.y, set()).add(card.region.height)
+            assert len(rows) > 1
+            for y, heights in rows.items():
+                assert len(heights) == 1, (y, heights)
+
+            await pilot.press("q")
+            await pilot.pause()
 
     asyncio.run(_exercise())
 
