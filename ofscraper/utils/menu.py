@@ -4,10 +4,12 @@ import traceback
 import ofscraper.managers.manager as manager
 import ofscraper.prompts.prompts as prompts
 import ofscraper.sites as sites
+import ofscraper.tui as tui
 import ofscraper.utils.actions as actions
 import ofscraper.utils.auth.file as auth_file
 import ofscraper.utils.checkers as checkers
 import ofscraper.utils.config.menu as config_menu
+import ofscraper.utils.dry_run as dry_run
 import ofscraper.utils.interactive as interactive
 import ofscraper.utils.merge as merge
 import ofscraper.utils.of_env.of_env as of_env
@@ -45,19 +47,22 @@ def main_menu_action():
             result_main_prompt = prompts.main_prompt()
             with cancel_scope():
                 if result_main_prompt == "action":
-                    while True:
-                        saved_args = settings.get_args(copy=True)
-                        action_result_prompt = prompts.action_prompt()
-                        if action_result_prompt == "quit":
-                            return True
-                        elif action_result_prompt == "main":
-                            break
-                        with cancel_scope(restore_args=True, saved_args=saved_args):
-                            if action_result_prompt == prompts.CHECK_TABLE:
-                                run_check_table()
-                            else:
-                                scapingManager.runner(menu=True)
-                            break
+                    if tui.can_run_tui():
+                        run_action_builder(scapingManager)
+                    else:
+                        while True:
+                            saved_args = settings.get_args(copy=True)
+                            action_result_prompt = prompts.action_prompt()
+                            if action_result_prompt == "quit":
+                                return True
+                            elif action_result_prompt == "main":
+                                break
+                            with cancel_scope(restore_args=True, saved_args=saved_args):
+                                if action_result_prompt == prompts.CHECK_TABLE:
+                                    run_check_table()
+                                else:
+                                    scapingManager.runner(menu=True)
+                                break
 
                 elif result_main_prompt == "live":
                     run_livestreams()
@@ -139,6 +144,61 @@ def run_livestreams():
         live.run_blocking(watch=True, menu=True)
     finally:
         settings.update_args(saved)
+
+
+def _execute_run_builder_result(scraping_manager, result):
+    """Apply a confirmed ``RunBuilderResult`` onto Click-parsed args and execute it."""
+    config = result.config
+    if config.mode == "check":
+        import ofscraper.commands.check as check_cmd
+        import ofscraper.commands.check_menu as check_menu
+
+        command = tui.CHECK_AREA_TO_COMMAND[config.check_area]
+        with check_menu.check_table_session(command, list(config.usernames)):
+            check_cmd.reset_table_data()
+            check_cmd.checker(menu=True)
+        return
+
+    saved_args = settings.get_args(copy=True)
+    new_args = tui.apply_run_config_to_args(saved_args, config)
+    settings.update_args(new_args)
+
+    # Clear leftover queues/cancel state from any earlier run so prepare_scraper_activity()
+    # never pops up reset_username_prompt() and always processes the newly selected creators.
+    model_manager = manager.Manager.current_model_manager
+    model_manager.clear_scrape_queues()
+    model_manager._ticked_on_cancel = []
+    try:
+        with cancel_scope(restore_args=True, saved_args=saved_args):
+            if config.mode == "metadata":
+                import ofscraper.commands.metadata.metadata as metadata_cmd
+
+                metadata_cmd.process_selected_areas()
+            else:
+                import ofscraper.data.api.common.scan_range as scan_range
+
+                scan_range.mark_actions_prompted()
+                scraping_manager.runner(menu=True, prebuilt=True)
+                if dry_run.active():
+                    dry_run.finish()
+    finally:
+        settings.update_args(saved_args)
+
+
+def run_action_builder(scraping_manager):
+    """Launch the Textual Run Builder TUI and hand the confirmed args to the runner."""
+    from ofscraper.tui.run_builder import launch_run_builder
+
+    checkers.check_auth(include_main_menu=True)
+    model_manager = manager.Manager.current_model_manager
+    if not model_manager.all_subs:
+        model_manager._load_subs_for_pass()
+    creator_rows = [tui.creator_row_from_model(m) for m in model_manager.all_subs]
+
+    result = launch_run_builder(creator_rows, is_fansly=sites.is_fansly())
+    if result is None:
+        return
+    _execute_run_builder_result(scraping_manager, result)
 
 
 def run_check_table():

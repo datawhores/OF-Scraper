@@ -189,7 +189,7 @@ def test_first_interrupt_returns_or_exits_without_downloading(monkeypatch, pages
     monkeypatch.setattr(post.settings, "get_settings", lambda: build_settings(post_id=[], system_free_min=0))
     monkeypatch.setattr(scraper, "final_action", final)
 
-    def runner(self, menu=False):
+    def runner(self, menu=False, prebuilt=False):
         async def go():
             # Exercise the real area wrapper: it must never reach set_after_checks.
             await post.process_messages(1, "a creator", None)
@@ -270,7 +270,7 @@ def test_daemon_fetch_stop_shuts_down_scheduler(monkeypatch, pages):
     generator, closed = pages
     call = fetch(monkeypatch, "paid", generator)
     manager = scraper.scraperManager()
-    monkeypatch.setattr(manager, "_runner", lambda menu=False: run_fetch(call))
+    monkeypatch.setattr(manager, "_runner", lambda menu=False, prebuilt=False: run_fetch(call))
     from settings_helpers import build_settings
 
     monkeypatch.setattr(scraper, "final_action", create_autospec(scraper.final_action, spec_set=True))

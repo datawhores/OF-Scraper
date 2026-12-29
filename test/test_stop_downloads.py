@@ -161,7 +161,7 @@ def test_first_interrupt_stops_then_returns_or_exits_130(monkeypatch, stop_signa
     final = Mock()
     monkeypatch.setattr(scraper, "final_action", final)
 
-    def runner(self, menu=False):
+    def runner(self, menu=False, prebuilt=False):
         async def go():
             media = SimpleNamespace()
             with stop.transfer(media):
