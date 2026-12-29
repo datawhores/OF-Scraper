@@ -15,7 +15,7 @@ import aiohttp
 import arrow
 import click
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
 from multidict import CIMultiDict, CIMultiDictProxy
@@ -653,6 +653,8 @@ def _range_case(i):
 
 @FAST_SETTINGS
 @given(case=st.sampled_from(range(len(_RANGES))).flatmap(_range_case))
+@example(case=("--size", "--size-min", "--size-max", ("size_min", "size_max"), "5", "0"))
+@example(case=("--length", "--length-min", "--length-max", ("length_min", "length_max"), "30", "0"))
 def test_range_parses_like_the_min_and_max_options(case):
     flag, low_flag, high_flag, names, low, high = case
     old = []
@@ -662,7 +664,9 @@ def test_range_parses_like_the_min_and_max_options(case):
         old += [high_flag, high]
     old = _cli(old)
     value = f"{low or ''}..{high or ''}"
-    if low is not None and high is not None and old[names[0]] > old[names[1]]:
+    # 0 is no limit as the top of a size or length range (--size 10mb..0)
+    no_limit = flag != "--date" and high is not None and old[names[1]] == 0
+    if low is not None and high is not None and old[names[0]] > old[names[1]] and not no_limit:
         # a range whose ends are the wrong way round is refused; the old
         # options still take them
         with pytest.raises(click.BadParameter, match=f"{re.escape(low)} is .* {re.escape(high)}"):

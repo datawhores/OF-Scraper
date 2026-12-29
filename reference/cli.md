@@ -529,9 +529,9 @@ Filter by media type (Videos, Audios, Images)
 
 **Type:** text · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`
 
-Keep files in this size range, e.g. 10mb..1gb; either end can be left out (sets --size-min and --size-max)
+Keep files in this size range, e.g. 10mb..1gb; either end can be left out, and a maximum of 0 is no limit (sets --size-min and --size-max)
 
-Each end is read as `--size-min` and `--size-max` read it, and either end can be left out (`10mb..`, `..1gb`). A left-out end is unset, so `content_filter_options.file_size_min` or `file_size_max` still applies; `0` means no limit. Using it with `--size-min` or `--size-max` is an error. So is a first end bigger than the last; equal ends are fine.
+Each end is read as `--size-min` and `--size-max` read it, and either end can be left out (`10mb..`, `..1gb`). A left-out end is unset, so `content_filter_options.file_size_min` or `file_size_max` still applies; `0` means no limit. Using it with `--size-min` or `--size-max` is an error. So is a first end bigger than the last, unless the last is `0`: `10mb..0` sets a minimum and turns off `file_size_max`. Equal ends are fine.
 
 **Dest:** `size`
 
@@ -555,9 +555,9 @@ Filter out files smaller than the given size (bytes or human-readable, e.g., 10m
 
 **Type:** text · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`
 
-Keep videos in this duration range in seconds, e.g. 30..600; either end can be left out (sets --length-min and --length-max)
+Keep videos in this duration range in seconds, e.g. 30..600; either end can be left out, and a maximum of 0 is no limit (sets --length-min and --length-max)
 
-Each end is read as `--length-min` and `--length-max` read it, and either end can be left out (`30..`, `..600`). A left-out end is unset, so `content_filter_options.length_min` or `length_max` still applies; `0` means no limit. Using it with `--length-min` or `--length-max` is an error. So is a first end bigger than the last; equal ends are fine.
+Each end is read as `--length-min` and `--length-max` read it, and either end can be left out (`30..`, `..600`). A left-out end is unset, so `content_filter_options.length_min` or `length_max` still applies; `0` means no limit. Using it with `--length-min` or `--length-max` is an error. So is a first end bigger than the last, unless the last is `0`: `30..0` sets a minimum and turns off `length_max`. Equal ends are fine.
 
 **Dest:** `length`
 
