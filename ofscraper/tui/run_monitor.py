@@ -58,26 +58,41 @@ RUN_MONITOR_CSS = (
     height: auto;
     width: 100%;
     padding: 0 1;
-    margin-top: 1;
+    margin-top: 0;
     layout: vertical;
 }
 
+#rm_status_row {
+    height: 1;
+    width: 100%;
+    layout: horizontal;
+}
+
 #rm_active_transfer {
-    height: auto;
+    width: 1fr;
+    height: 1;
+    overflow: hidden;
     color: $accent;
-    margin-bottom: 1;
+    margin-right: 1;
+}
+
+#rm_progress_summary {
+    width: auto;
+    height: 1;
+    color: $text-muted;
 }
 
 #rm_overall_bar {
     width: 100%;
-    margin-bottom: 1;
+    margin-bottom: 0;
 }
 
 #rm_control_bar {
     height: auto;
     width: 100%;
     layout: horizontal;
-    margin-bottom: 1;
+    margin-top: 1;
+    margin-bottom: 0;
 }
 
 #rm_control_bar Button {
@@ -143,9 +158,23 @@ class _MonitorLogHandler(logging.Handler):
         self._sink(level, self.format(record))
 
 
+_CREATOR_STATUS_STYLES: dict[str, str] = {
+    "queued": "dim",
+    "running": "bold cyan",
+    "done": "green",
+    "skipped": "yellow",
+    "cancelled": "red",
+}
+
+
+def _format_creator_status(status: str) -> Text:
+    style = _CREATOR_STATUS_STYLES.get(status.lower(), "white")
+    return Text(status.title(), style=style)
+
+
 def _format_log_line(entry: LogEntry) -> Text:
     line = Text()
-    line.append(f"[{entry.level:<7}] ", style=_LOG_STYLES.get(entry.level, "white"))
+    line.append(f"[{entry.level}] ", style=_LOG_STYLES.get(entry.level, "white"))
     line.append(entry.message)
     return line
 
@@ -210,7 +239,9 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
 
         with Vertical(id="rm_root"):
             with Vertical(id="rm_header_panel"):
-                yield Static(self._state.active_transfer, id="rm_active_transfer")
+                with Horizontal(id="rm_status_row"):
+                    yield Static(self._state.active_transfer, id="rm_active_transfer")
+                    yield Static("", id="rm_progress_summary")
                 yield ProgressBar(total=100, show_eta=False, id="rm_overall_bar")
                 with Horizontal(id="rm_control_bar"):
                     yield Button("Pause", id="rm_btn_pause", compact=True)
@@ -227,7 +258,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
                             cursor_type="row",
                             zebra_stripes=True,
                         )
-                with TabPane("Failed Items", id="tab_failed"):
+                with TabPane("Failed", id="tab_failed"):
                     with Vertical(classes="rm_tab_body"):
                         yield DataTableExtended(
                             id="rm_failed_table",
@@ -239,9 +270,10 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
                         with Horizontal(id="rm_log_bar"):
                             yield Select(
                                 [
-                                    ("Level: INFO", "INFO"),
-                                    ("Level: WARNING", "WARNING"),
-                                    ("Level: DEBUG", "DEBUG"),
+                                    ("Debug", "DEBUG"),
+                                    ("Info+", "INFO"),
+                                    ("Warnings+", "WARNING"),
+                                    ("Errors", "ERROR"),
                                 ],
                                 value="INFO",
                                 allow_blank=False,
@@ -266,10 +298,10 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
         failed_table = self.query_one("#rm_failed_table", DataTableExtended)
         for key, label in (
             ("username", "Creator"),
-            ("media_id", "Media ID"),
-            ("post_id", "Post ID"),
             ("media_type", "Type"),
             ("reason", "Reason"),
+            ("media_id", "Media ID"),
+            ("post_id", "Post ID"),
         ):
             failed_table.add_column(label, key=key)
 
@@ -326,7 +358,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
                 self._state.set_creator_status(uname, "running")
             if total:
                 self._state.set_creator_total(uname, int(total))
-            self._state.active_transfer = f"Scanning / processing {uname}..."
+            self._state.active_transfer = f"Scanning {uname}..."
             self._dirty_creators.add(uname)
             self._header_dirty = True
 
@@ -399,7 +431,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             elif exc.code not in (0, None):
                 error = f"The run stopped (exit code {exc.code})."
         except Exception as exc:  # noqa: BLE001 - shown on the screen; otherwise the run would read as complete
-            error = f"Worker failed: {exc}"
+            error = f"Run failed: {exc}"
         finally:
             # always: a Close waiting for the run to stop is waiting on this
             self.mark_finished(error=error)
@@ -467,30 +499,44 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             self._header_dirty = False
             active_transfer = self._state.active_transfer
             completed, total = self._state.overall_progress()
+            total_saved = sum(p.downloaded for p in self._state.creators.values())
+            total_failed = sum(p.failed for p in self._state.creators.values())
+            failed_count = len(self._state.failed_items)
             finished = self._state.finished
-            has_failures = bool(self._state.failed_items)
+            has_failures = bool(failed_count)
             new_logs = list(self._pending_logs)
             self._pending_logs.clear()
 
         if header_dirty:
             self.query_one("#rm_active_transfer", Static).update(active_transfer)
+            self.query_one("#rm_progress_summary", Static).update(
+                f"{completed}/{total} • {total_saved} saved • {total_failed} fail"
+            )
             bar = self.query_one("#rm_overall_bar", ProgressBar)
             bar.update(total=max(total, 1), progress=completed)
             retry_btn = self.query_one("#rm_btn_retry", Button)
             retry_btn.disabled = not (finished and has_failures)
             pause_btn = self.query_one("#rm_btn_pause", Button)
             pause_btn.label = "Resume" if self._control.paused else "Pause"
+            pause_btn.disabled = finished
+            self.query_one("#rm_btn_skip", Button).disabled = finished
+            self.query_one("#rm_btn_cancel", Button).disabled = finished
+            tabs = self.query_one("#rm_tabs", TabbedContent)
+            tabs.get_tab("tab_failed").label = (
+                f"Failed ({failed_count})" if failed_count else "Failed"
+            )
 
         if creator_snapshots:
             creator_table = self.query_one("#rm_creator_table", DataTableExtended)
             for uname, (status, downloaded, skipped, failed, row_total) in creator_snapshots.items():
+                status_text = _format_creator_status(status)
                 dl_text = Text(str(downloaded), style="bold green" if downloaded else "dim")
                 sk_text = Text(str(skipped), style="yellow" if skipped else "dim")
                 fl_text = Text(str(failed), style="bold red" if failed else "dim")
                 if uname not in self._creator_row_keys:
                     creator_table.add_row(
                         uname,
-                        status,
+                        status_text,
                         dl_text,
                         sk_text,
                         fl_text,
@@ -500,7 +546,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
                     self._creator_row_keys.add(uname)
                 else:
                     # In-place O(1) cell updates preserve cursor and scroll position
-                    creator_table.update_cell_at_key(uname, "status", status)
+                    creator_table.update_cell_at_key(uname, "status", status_text)
                     creator_table.update_cell_at_key(uname, "downloaded", dl_text)
                     creator_table.update_cell_at_key(uname, "skipped", sk_text)
                     creator_table.update_cell_at_key(uname, "failed", fl_text)
@@ -512,10 +558,10 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             for item in failed_snapshot:
                 failed_table.add_row(
                     item.username,
-                    item.media_id,
-                    item.post_id,
                     item.media_type,
                     Text(item.reason, style="red"),
+                    item.media_id,
+                    item.post_id,
                 )
 
         if new_logs:
@@ -536,14 +582,18 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
     # --- Controls & events ---
 
     def action_toggle_pause(self) -> None:
-        paused = self._control.toggle_pause()
-        self._enqueue_log("INFO", "Queue paused." if paused else "Queue resumed.")
         with self._state_lock:
+            if self._state.finished:
+                return
+            paused = self._control.toggle_pause()
             self._header_dirty = True
+        self._enqueue_log("INFO", "Run paused." if paused else "Run resumed.")
         self.flush_now()
 
     def action_skip_creator(self) -> None:
         with self._state_lock:
+            if self._state.finished:
+                return
             target = self._state.active_creator
             if not target:
                 return
@@ -555,10 +605,12 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
         self.flush_now()
 
     def action_cancel_run(self) -> None:
-        self._control.request_cancel()
-        self._enqueue_log("WARNING", "Graceful cancel requested.")
         with self._state_lock:
+            if self._state.finished:
+                return
+            self._control.request_cancel()
             self._header_dirty = True
+        self._enqueue_log("WARNING", "Cancelling run...")
         self.flush_now()
 
     def action_close_screen(self) -> None:
@@ -569,9 +621,9 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             return  # already stopping; it closes when the run has stopped
         self.app.push_screen(
             ConfirmModal(
-                "Stop the run?",
-                "The run is still going. Stop it and close the monitor once it has stopped?",
-                confirm_label="Stop and close",
+                "Cancel run?",
+                "A run is in progress. Cancel it and close?",
+                confirm_label="Cancel & close",
                 cancel_label="Keep running",
                 destructive=True,
             ),
@@ -590,7 +642,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
         if not self._control.cancelled:
             self.action_cancel_run()
         with self._state_lock:
-            self._state.active_transfer = "Stopping the run; the monitor closes when it has stopped..."
+            self._state.active_transfer = "Cancelling run; closing when stopped..."
             self._header_dirty = True
         self.flush_now()
 

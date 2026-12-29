@@ -18,17 +18,24 @@ from ofscraper.tui.run_config import MEDIATYPE_CHOICES
 
 # Every offline DB tool in ofscraper/commands/tools.py (DB_TOOLS) + health + merge
 MAINTENANCE_TOOLS: tuple[tuple[str, str], ...] = (
-    ("import_ofdl", "Import from OF-DL (db import-ofdl)"),
-    ("move_creator_files", "Move Creator Files (db move)"),
-    ("rename_to_format", "Rename to Format (db rename)"),
-    ("recover_collisions", "Recover Collisions (db recover-collisions)"),
-    ("creator_names", "Creator Names (db creator-names)"),
-    ("postgres_import", "PostgreSQL Import (db postgres-import)"),
-    ("postgres_export", "PostgreSQL Export (db postgres-export)"),
-    ("stash_sync", "Stash Sync (db stash-sync)"),
-    ("health", "Daemon Health Check (health)"),
-    ("merge", "Merge Databases (interactive)"),
+    ("import_ofdl", "Import from OF-DL"),
+    ("move_creator_files", "Move Creator Files"),
+    ("rename_to_format", "Rename to Format"),
+    ("recover_collisions", "Recover Collisions"),
+    ("creator_names", "Creator Names"),
+    ("postgres_import", "PostgreSQL Import"),
+    ("postgres_export", "PostgreSQL Export"),
+    ("stash_sync", "Stash Sync"),
+    ("health", "Daemon Health Check"),
+    ("merge", "Merge Databases"),
 )
+
+TOOL_LABELS: dict[str, str] = dict(MAINTENANCE_TOOLS)
+
+
+def _plural(count: int, singular: str, plural: str | None = None) -> str:
+    word = singular if count == 1 else (plural or f"{singular}s")
+    return f"{count} {word}"
 
 TOOL_TO_DB_SUBCOMMAND: dict[str, str] = {
     "verify": "verify",
@@ -194,7 +201,7 @@ def run_verify_tool(
     total_empty = sum(r.empty for r in rows)
     mode = "apply" if apply else "preview"
     summary = (
-        f"Verify ({mode}): {len(rows)} creator(s), "
+        f"Verify ({mode}): {_plural(len(rows), 'creator')}, "
         f"{total_missing} missing, {total_empty} empty."
     )
     return ToolRunResult(
@@ -281,15 +288,34 @@ def run_import_ofdl_tool(
             ok=False,
             summary=f"Import OF-DL failed: {exc}",
         )
-    creators_count = len(report.get("creators") or [])
-    skipped_count = len(report.get("skipped") or [])
+    creators = report.get("creators") or []
+    skipped = report.get("skipped") or []
+    lines = [
+        f"OF-DL Import ({mode.title()})",
+        f"  Creators matched: {len(creators)}",
+        f"  Skipped: {len(skipped)}",
+    ]
+    for entry in creators[:10]:
+        if isinstance(entry, dict):
+            name = entry.get("creator") or entry.get("username") or "unknown"
+            imported = entry.get("imported", entry.get("media", entry.get("rows", "")))
+            suffix = f" ({imported} items)" if imported != "" else ""
+            lines.append(f"  - {name}{suffix}")
+        else:
+            lines.append(f"  - {entry}")
+    if len(creators) > 10:
+        lines.append(f"  ... and {len(creators) - 10} more")
+    if skipped:
+        preview_skip = ", ".join(str(s) for s in skipped[:5])
+        more = f" (+{len(skipped) - 5} more)" if len(skipped) > 5 else ""
+        lines.append(f"  Skipped items: {preview_skip}{more}")
     return ToolRunResult(
         tool="import_ofdl",
         mode=mode,
         ok=True,
-        summary=f"OF-DL import ({mode}): {creators_count} creator(s), {skipped_count} skipped.",
+        summary=f"OF-DL import ({mode}): {_plural(len(creators), 'creator')}, {len(skipped)} skipped.",
         data=report,
-        output=json.dumps(report, indent=2),
+        output="\n".join(lines),
     )
 
 
@@ -325,18 +351,19 @@ def run_maintenance_tool(
             tool="merge",
             mode="preview",
             ok=True,
-            summary="Merge Databases is interactive; click Apply to launch it cleanly with TUI suspended.",
-            output="Ready to merge SQLite databases via ofscraper.utils.merge.merge_runner().",
+            summary="Merge Databases is interactive. Select Launch Merge to open it.",
+            output="Ready to launch the interactive database merge tool.",
         )
 
     import ofscraper.commands.tools as tools_mod
 
+    tool_label = TOOL_LABELS.get(tool_name, tool_name.replace("_", " ").title())
     if tool_name not in tools_mod.TOOLS:
         return ToolRunResult(
             tool=tool_name,
             mode=mode,
             ok=False,
-            summary=f"Unknown tool: {tool_name}",
+            summary=f"Unknown tool: {tool_label}",
         )
 
     argv: list[str] = []
@@ -363,11 +390,11 @@ def run_maintenance_tool(
 
     ok = status == 0
     if message:
-        summary = f"{tool_name} ({mode}) failed: {message}"
+        summary = f"{tool_label} ({mode}) failed: {message}"
     elif ok:
-        summary = f"{tool_name} ({mode}) completed."
+        summary = f"{tool_label} ({mode}) completed."
     else:
-        summary = f"{tool_name} ({mode}) exited with status {status}."
+        summary = f"{tool_label} ({mode}) exited with status {status}."
     return ToolRunResult(tool=tool_name, mode=mode, ok=ok, summary=summary)
 
 

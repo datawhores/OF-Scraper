@@ -12,6 +12,7 @@ import threading
 from collections import deque
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 MAX_LOG_ENTRIES = 1000
 
@@ -207,7 +208,7 @@ class RunMonitorState:
         self._failed_by_key: dict[tuple[str, str], FailedItem] = {}
         self.logs: deque[LogEntry] = deque(maxlen=MAX_LOG_ENTRIES)
         self.active_creator: str | None = next(iter(self.creators), None)
-        self.active_transfer: str = "Waiting for transfers..."
+        self.active_transfer: str = "Starting run..."
         self.finished: bool = False
 
     def ensure_creator(self, username: str) -> CreatorProgress:
@@ -232,7 +233,11 @@ class RunMonitorState:
         if prog.status == "queued":
             prog.status = "running"
         self.active_creator = username
-        self.active_transfer = f"{username}: saved {path}"
+        filename = Path(path).name if path else ""
+        label = f"{username}: saved {filename}" if filename else f"{username}: saved"
+        if len(label) > 80:
+            label = label[:77] + "..."
+        self.active_transfer = label
         self.add_log("INFO", f"Downloaded [{username}] {path}")
 
     def record_item_finished(
@@ -251,6 +256,7 @@ class RunMonitorState:
         self.active_creator = username
         key = (username, str(media_id))
 
+        item_part = f" {media_id}" if media_id else ""
         if result == "downloaded":
             prog.downloaded += 1
             self._failed_by_key.pop(key, None)
@@ -258,7 +264,7 @@ class RunMonitorState:
             prog.skipped += 1
             self._failed_by_key.pop(key, None)
             if reason:
-                self.add_log("DEBUG", f"Skipped [{username}] {media_id}: {reason}")
+                self.add_log("DEBUG", f"Skipped [{username}]{item_part}: {reason}")
         elif result == "failed":
             prog.failed += 1
             reason_text = str(reason or "Unknown failure")
@@ -269,10 +275,10 @@ class RunMonitorState:
                 media_type=str(media_type),
                 reason=reason_text,
             )
-            self.add_log("WARNING", f"Failed [{username}] {media_id}: {reason_text}")
+            self.add_log("WARNING", f"Failed [{username}]{item_part}: {reason_text}")
         elif result == "stopped":
             prog.stopped += 1
-            self.add_log("INFO", f"Stopped [{username}] {media_id}")
+            self.add_log("INFO", f"Stopped [{username}]{item_part}")
 
         if prog.total < prog.completed:
             prog.total = prog.completed

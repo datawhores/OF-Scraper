@@ -719,3 +719,30 @@ def test_an_auth_check_that_could_not_run_shows_as_an_error_not_a_finished_run()
             assert "Couldn't check the auth" in screen.monitor_state.active_transfer
 
     asyncio.run(_exercise())
+
+
+def test_finished_run_ignores_pause_skip_cancel_hotkeys():
+    def _worker(_control):
+        events.emit_sync("creator_started", username="a_creator", total=1)
+        events.emit_sync("creator_finished", username="a_creator", status="done")
+
+    async def _exercise():
+        app = RunMonitorApp(creators=["a_creator"], snapshot=_sample_snapshot(), worker_fn=_worker)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            if screen._worker_thread is not None:
+                await asyncio.to_thread(screen._worker_thread.join, 5.0)
+            screen.flush_now()
+            await pilot.pause()
+            assert screen.monitor_state.finished is True
+
+            screen.action_toggle_pause()
+            screen.action_skip_creator()
+            screen.action_cancel_run()
+            await pilot.pause()
+            assert screen._control.paused is False
+            assert screen._control.cancelled is False
+            assert screen.monitor_state.creators["a_creator"].status == "done"
+
+    asyncio.run(_exercise())

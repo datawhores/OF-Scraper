@@ -6,6 +6,7 @@ during cold CLI imports.
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, ClassVar
@@ -29,6 +30,7 @@ from ofscraper.tui.run_config import (
     CreatorFilterState,
     CreatorRow,
     RunConfig,
+    build_cli_argv,
     build_cli_command,
     filter_and_sort_creators,
     load_presets,
@@ -153,7 +155,7 @@ RUN_BUILDER_CSS = (
 }
 
 .rb_filter_btn {
-    min-width: 8;
+    min-width: 4;
     margin-left: 1;
 }
 
@@ -178,7 +180,7 @@ RUN_BUILDER_CSS = (
 }
 
 .rb_bulk_btn {
-    min-width: 9;
+    min-width: 5;
     margin-left: 1;
 }
 
@@ -198,6 +200,8 @@ RUN_BUILDER_CSS = (
 
 #rb_cmd_preview {
     height: auto;
+    max-height: 2;
+    overflow: hidden;
     width: 100%;
     padding: 0 1;
     margin-top: 1;
@@ -239,7 +243,7 @@ _ACTION_LABELS: dict[str, str] = {
 _AREA_LABELS: dict[str, str] = {
     "Timeline": "Timeline",
     "Messages": "Messages",
-    "Purchased": "Paid",
+    "Purchased": "Purchased",
     "Stories": "Stories",
     "Highlights": "Highlights",
     "Pinned": "Pinned",
@@ -249,27 +253,34 @@ _AREA_LABELS: dict[str, str] = {
 }
 
 _MODE_OPTIONS: list[tuple[str, str]] = [
-    ("Mode: Scrape (Download / Like)", "scrape"),
-    ("Mode: Metadata", "metadata"),
-    ("Mode: Check Table", "check"),
+    ("Scrape", "scrape"),
+    ("Metadata", "metadata"),
+    ("Check Table", "check"),
 ]
 
 _METADATA_MODE_OPTIONS: list[tuple[str, str]] = [
-    (f"Metadata: {m}", m) for m in METADATA_MODE_CHOICES
+    (m.title(), m) for m in METADATA_MODE_CHOICES
 ]
 
+_CHECK_AREA_LABELS: dict[str, str] = {
+    "posts": "Posts",
+    "messages": "Messages",
+    "stories": "Stories",
+    "paid": "Purchased",
+}
+
 _CHECK_AREA_OPTIONS: list[tuple[str, str]] = [
-    (f"Check Area: {a.title()}", a) for a in CHECK_AREA_CHOICES
+    (_CHECK_AREA_LABELS.get(a, a.title()), a) for a in CHECK_AREA_CHOICES
 ]
 
 _RESTRICTED_OPTIONS: list[tuple[str, str]] = [
-    ("Restricted: Any", "any"),
-    ("Restricted: Skip", "skip"),
-    ("Restricted: Only", "only"),
+    ("Any", "any"),
+    ("Skip", "skip"),
+    ("Only", "only"),
 ]
 
 _TABLE_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("selected", "Sel"),
+    ("selected", "✓"),
     ("username", "Username"),
     ("status", "Status"),
     ("price", "Price"),
@@ -277,6 +288,30 @@ _TABLE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("restricted", "Restricted"),
     ("lists", "Lists"),
 )
+
+
+def _format_cmd_preview(cfg: RunConfig) -> str:
+    argv = build_cli_argv(cfg)
+    if not argv:
+        return "ofscraper"
+    if len(cfg.usernames) <= 3:
+        return "ofscraper " + " ".join(shlex.quote(tok) for tok in argv)
+    short_users = f"{','.join(cfg.usernames[:3])} (+{len(cfg.usernames) - 3} more)"
+    parts: list[str] = []
+    if cfg.mode == "scrape":
+        replaced = False
+        for tok in argv:
+            if tok.startswith("--usernames="):
+                if not replaced:
+                    parts.append(f"--usernames={short_users}")
+                    replaced = True
+                continue
+            parts.append(shlex.quote(tok))
+    else:
+        full_users = ",".join(cfg.usernames)
+        for tok in argv:
+            parts.append(short_users if tok == full_users else shlex.quote(tok))
+    return "ofscraper " + " ".join(parts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -316,6 +351,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         self._preset_saver = preset_saver
 
         self._selected_usernames: set[str] = set(self._initial_config.usernames)
+        self._dry_run: bool = self._initial_config.dry_run
         self._filter_state = CreatorFilterState(
             restricted_mode=self._initial_config.restricted
         )
@@ -354,15 +390,24 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                     with Vertical(id="rb_grp_scrape_actions", classes="rb_mode_group"):
                         yield Static("Actions", classes="rb_section_title")
                         with Horizontal(classes="rb_checkbox_row"):
-                            for act in ACTION_CHOICES:
-                                yield Checkbox(
-                                    _ACTION_LABELS[act],
-                                    value=act in self._initial_config.actions,
-                                    id=f"rb_act_{act}",
-                                )
+                            yield Checkbox(
+                                _ACTION_LABELS["download"],
+                                value="download" in self._initial_config.actions,
+                                id="rb_act_download",
+                            )
+                            yield Checkbox(
+                                _ACTION_LABELS["like"],
+                                value="like" in self._initial_config.actions,
+                                id="rb_act_like",
+                            )
                         with Horizontal(classes="rb_checkbox_row"):
                             yield Checkbox(
-                                "Scrape Paid",
+                                _ACTION_LABELS["unlike"],
+                                value="unlike" in self._initial_config.actions,
+                                id="rb_act_unlike",
+                            )
+                            yield Checkbox(
+                                "All Paid",
                                 value=self._initial_config.scrape_paid,
                                 id="rb_opt_scrape_paid",
                             )
@@ -405,16 +450,16 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                                     id=f"rb_mt_{mt.lower()}",
                                 )
 
-                        yield Static("Date Range", classes="rb_section_title")
+                        yield Static("Date Range (YYYY-MM-DD)", classes="rb_section_title")
                         with Horizontal(classes="rb_input_row"):
                             yield Input(
                                 value=self._initial_config.after,
-                                placeholder="After (YYYY-MM-DD)",
+                                placeholder="After",
                                 id="rb_input_after",
                             )
                             yield Input(
                                 value=self._initial_config.before,
-                                placeholder="Before (YYYY-MM-DD)",
+                                placeholder="Before",
                                 id="rb_input_before",
                             )
 
@@ -427,7 +472,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                                 id="rb_opt_block_ads",
                             )
                             yield Checkbox(
-                                "NFO",
+                                "Write NFO",
                                 value=self._initial_config.nfo,
                                 id="rb_opt_nfo",
                             )
@@ -438,16 +483,11 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                                 id="rb_opt_allow_dupes",
                             )
                             yield Checkbox(
-                                "Self Media",
+                                "Own Media",
                                 value=self._initial_config.self_media_only,
                                 id="rb_opt_self_media_only",
                             )
-                        with Horizontal(classes="rb_checkbox_row"):
-                            yield Checkbox(
-                                "Dry Run",
-                                value=self._initial_config.dry_run,
-                                id="rb_opt_dry_run",
-                            )
+                        yield Static("Restricted", classes="rb_section_title")
                         yield Select(
                             _RESTRICTED_OPTIONS,
                             value=self._initial_config.restricted,
@@ -458,19 +498,19 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                 with Vertical(id="rb_right_pane"):
                     with Horizontal(id="rb_filter_bar"):
                         yield Input(
-                            placeholder="Search creators (/ to focus)...",
+                            placeholder="Search creators...",
                             id="rb_search",
                         )
-                        yield Button("Active", id="rb_flt_active", classes="rb_filter_btn")
-                        yield Button("Free", id="rb_flt_free", classes="rb_filter_btn")
-                        yield Button("Paid", id="rb_flt_paid", classes="rb_filter_btn")
-                        yield Button("Renew On", id="rb_flt_renew", classes="rb_filter_btn")
+                        yield Button("Active", id="rb_flt_active", classes="rb_filter_btn", compact=True)
+                        yield Button("Free", id="rb_flt_free", classes="rb_filter_btn", compact=True)
+                        yield Button("Paid", id="rb_flt_paid", classes="rb_filter_btn", compact=True)
+                        yield Button("Renew On", id="rb_flt_renew", classes="rb_filter_btn", compact=True)
 
                     with Horizontal(id="rb_bulk_bar"):
                         yield Static("", id="rb_selection_count")
-                        yield Button("Select All", id="rb_sel_all", classes="rb_bulk_btn")
-                        yield Button("Invert", id="rb_sel_invert", classes="rb_bulk_btn")
-                        yield Button("Clear", id="rb_sel_clear", classes="rb_bulk_btn")
+                        yield Button("Select All", id="rb_sel_all", classes="rb_bulk_btn", compact=True)
+                        yield Button("Invert", id="rb_sel_invert", classes="rb_bulk_btn", compact=True)
+                        yield Button("Clear", id="rb_sel_clear", classes="rb_bulk_btn", compact=True)
 
                     yield DataTableExtended(
                         id="rb_creator_table",
@@ -572,7 +612,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             nfo=self.query_one("#rb_opt_nfo", Checkbox).value if mode == "scrape" else False,
             allow_dupes=self.query_one("#rb_opt_allow_dupes", Checkbox).value if mode == "scrape" else False,
             self_media_only=self.query_one("#rb_opt_self_media_only", Checkbox).value if mode == "scrape" else False,
-            dry_run=self.query_one("#rb_opt_dry_run", Checkbox).value if mode == "scrape" else False,
+            dry_run=self._dry_run if mode == "scrape" else False,
             after=self.query_one("#rb_input_after", Input).value.strip(),
             before=self.query_one("#rb_input_before", Input).value.strip(),
             restricted=restricted if mode == "scrape" else "any",
@@ -597,7 +637,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             self.query_one("#rb_opt_nfo", Checkbox).value = config.nfo
             self.query_one("#rb_opt_allow_dupes", Checkbox).value = config.allow_dupes
             self.query_one("#rb_opt_self_media_only", Checkbox).value = config.self_media_only
-            self.query_one("#rb_opt_dry_run", Checkbox).value = config.dry_run
+            self._dry_run = config.dry_run
             self.query_one("#rb_input_after", Input).value = config.after
             self.query_one("#rb_input_before", Input).value = config.before
             self.query_one("#rb_restricted_select", Select).value = config.restricted
@@ -635,14 +675,15 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             checked = row.username in self._selected_usernames
             sel_text = Text("[x]", style="bold green") if checked else Text("[ ]", style="dim")
             status_style = "green" if row.active else "yellow"
-            restricted_style = "red" if row.restricted else "dim"
+            renewal_text = Text("On", style="green") if row.renewal else Text("—", style="dim")
+            restricted_text = Text("Yes", style="red") if row.restricted else Text("—", style="dim")
             table.add_row(
                 sel_text,
                 row.username,
                 Text(row.status_label, style=status_style),
                 row.price_label,
-                row.renewal_label,
-                Text(row.restricted_label, style=restricted_style),
+                renewal_text,
+                restricted_text,
                 row.lists_label,
                 key=row.username,
             )
@@ -652,14 +693,18 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         total = len(self._creators)
         shown = len(self._visible_creators)
         selected = len(self._selected_usernames)
-        self.query_one("#rb_selection_count", Static).update(
-            f"Selected: {selected} / {total} (showing {shown})"
-        )
+        if shown == total:
+            self.query_one("#rb_selection_count", Static).update(
+                f"Selected: {selected} / {total}"
+            )
+        else:
+            self.query_one("#rb_selection_count", Static).update(
+                f"Selected: {selected} / {total} (showing {shown})"
+            )
 
     def _refresh_preview(self) -> None:
         cfg = self.current_config()
-        cmd = build_cli_command(cfg)
-        self.query_one("#rb_cmd_preview", Static).update(cmd)
+        self.query_one("#rb_cmd_preview", Static).update(_format_cmd_preview(cfg))
         self._clear_validation_error()
 
     def _show_validation_error(self, message: str) -> None:
@@ -818,23 +863,17 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         self.dismiss(None)
 
     def _submit(self, *, force_dry_run: bool) -> None:
-        cfg = self.current_config()
-        if force_dry_run:
-            cfg = replace(cfg, dry_run=True)
+        cfg = replace(self.current_config(), dry_run=force_dry_run)
         errors = validate_run_config(cfg, is_fansly=self._is_fansly)
         if errors:
-            self._show_validation_error(" ".join(errors))
-            self.notify(errors[0], severity="error")
+            self._show_validation_error(" • ".join(errors))
             return
-        self.dismiss(RunBuilderResult(config=cfg, dry_run=cfg.dry_run))
+        self.dismiss(RunBuilderResult(config=cfg, dry_run=force_dry_run))
 
     def _open_save_preset_modal(self) -> None:
         cfg = self.current_config()
         if cfg.mode != "scrape":
-            self.notify(
-                "Presets apply to Scrape mode only (ofscraper run <preset>).",
-                severity="warning",
-            )
+            self.notify("Presets apply to Scrape mode only.", severity="warning")
             return
 
         def _validate_name(raw: str) -> str | None:
@@ -855,7 +894,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         self.app.push_screen(
             TextInputModal(
                 "Save Preset",
-                "Enter a name for this preset (stored under presets in config.json):",
+                "Enter a name for this preset:",
                 placeholder="e.g. daily-downloads",
                 submit_label="Save",
                 validator=_validate_name,
@@ -886,7 +925,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             ChoiceModal(
                 "Load Preset",
                 choices,
-                message="Choose a preset from config.json:",
+                message="Choose a preset to load:",
             ),
             _on_chosen,
         )

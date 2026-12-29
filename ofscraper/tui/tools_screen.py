@@ -36,8 +36,10 @@ from ofscraper.tui.state import StatusSnapshot, collect_status_snapshot
 from ofscraper.tui.theme import SHARED_TUI_CSS
 from ofscraper.tui.tools_model import (
     MAINTENANCE_TOOLS,
+    TOOL_LABELS,
     DoctorResult,
     ToolRunResult,
+    _plural,
     build_manual_cli_command,
     build_tool_cli_command,
     parse_manual_urls,
@@ -82,6 +84,10 @@ TOOLS_SCREEN_CSS = (
 .td_bar Button {
     min-width: 6;
     margin-right: 1;
+}
+
+.td_bar Button.-hidden {
+    display: none;
 }
 
 .td_bar Input {
@@ -262,12 +268,17 @@ class ToolsDiagnosticsScreen(Screen[None]):
                     with Vertical(classes="td_tab_body"):
                         with Horizontal(classes="td_bar"):
                             yield Button("Run Offline Check", id="td_btn_doc_offline", variant="primary", compact=True)
-                            yield Button("Run Online (--online)", id="td_btn_doc_online", compact=True)
+                            yield Button("Run Online Check", id="td_btn_doc_online", compact=True)
                             yield Button("Open Auth Settings", id="td_btn_doc_auth", compact=True)
                             yield Button("Copy Redacted Report", id="td_btn_doc_copy", compact=True)
                         yield Static("", id="td_doctor_status", classes="td_status")
                         with VerticalScroll(classes="td_scroll"):
-                            yield Static("Click 'Run Offline Check' to inspect setup.", id="td_doctor_results")
+                            idle_doc = (
+                                "Running offline checks..."
+                                if self._auto_run_doctor
+                                else "Click 'Run Offline Check' to inspect setup."
+                            )
+                            yield Static(idle_doc, id="td_doctor_results")
 
                 with TabPane("Verify Library", id="tab_verify"):
                     with Vertical(classes="td_tab_body"):
@@ -276,7 +287,7 @@ class ToolsDiagnosticsScreen(Screen[None]):
                                 placeholder="Path to user_data.db or .data folder...",
                                 id="td_verify_path",
                             )
-                            yield Checkbox("Allow Missing", value=False, id="td_verify_allow_missing")
+                            yield Checkbox("Reset even if mostly missing", value=False, id="td_verify_allow_missing")
                         with Horizontal(classes="td_bar"):
                             yield Button("Preview (Dry Run)", id="td_btn_verify_preview", variant="primary", compact=True)
                             yield Button("Apply", id="td_btn_verify_apply", compact=True)
@@ -311,11 +322,11 @@ class ToolsDiagnosticsScreen(Screen[None]):
                             yield Button("Apply", id="td_btn_maint_apply", compact=True)
                         yield Static("", id="td_maint_status", classes="td_status")
                         with VerticalScroll(classes="td_scroll"):
-                            yield Static("Select a tool and click Preview to inspect changes safely.", id="td_maint_output")
+                            yield Static("Select a tool and run Preview to review changes safely.", id="td_maint_output")
 
                 with TabPane("Manual URLs", id="tab_manual"):
                     with Vertical(classes="td_tab_body"):
-                        yield Static("Paste one or more OnlyFans / Fansly URLs (one per line or comma-separated):")
+                        yield Static("Paste OnlyFans / Fansly URLs or post IDs (one per line or comma-separated):")
                         yield TextArea("", id="td_manual_urls")
                         with Horizontal(classes="td_bar"):
                             for mt in MEDIATYPE_CHOICES:
@@ -342,6 +353,7 @@ class ToolsDiagnosticsScreen(Screen[None]):
             table.add_column(label, key=key)
 
         self._refresh_maint_preview()
+        self._sync_maint_controls()
         self._refresh_manual_preview()
         if self._auto_run_doctor:
             self._start_doctor(online=False)
@@ -408,13 +420,13 @@ class ToolsDiagnosticsScreen(Screen[None]):
         if fails:
             self._set_status(
                 "#td_doctor_status",
-                f"Doctor ({mode}): {fails} failure(s), {warns} warning(s).",
+                f"Doctor ({mode}): {_plural(fails, 'failure')}, {_plural(warns, 'warning')}.",
                 level="error",
             )
         elif warns:
             self._set_status(
                 "#td_doctor_status",
-                f"Doctor ({mode}): {warns} warning(s), 0 failures.",
+                f"Doctor ({mode}): {_plural(warns, 'warning')}, 0 failures.",
             )
         else:
             self._set_status(
@@ -505,22 +517,55 @@ class ToolsDiagnosticsScreen(Screen[None]):
             return
         self.query_one("#td_btn_verify_undo", Button).disabled = False
         all_ok = all(r.ok for r in results)
-        summary = " ".join(r.summary for r in results)
+        if len(results) <= 1:
+            summary = results[0].summary if results else "Nothing to undo."
+        else:
+            ok_count = sum(1 for r in results if r.ok)
+            fail_count = len(results) - ok_count
+            if fail_count:
+                summary = f"Undid {_plural(ok_count, 'database')}; {fail_count} failed."
+            else:
+                summary = f"Undid {_plural(ok_count, 'database')}."
         self._set_status("#td_verify_status", summary, level="ok" if all_ok else "error")
 
     # --- Maintenance Tools ---
 
-    def _refresh_maint_preview(self) -> None:
+    def _current_tool_name(self) -> str:
         tool_val = self.query_one("#td_tool_select", Select).value
-        tool_name = str(tool_val) if isinstance(tool_val, str) else "import_ofdl"
+        return str(tool_val) if isinstance(tool_val, str) else "import_ofdl"
+
+    def _sync_maint_controls(self) -> None:
+        if not self.is_mounted:
+            return
+        tool_name = self._current_tool_name()
+        preview_btn = self.query_one("#td_btn_maint_preview", Button)
+        apply_btn = self.query_one("#td_btn_maint_apply", Button)
+        if tool_name == "health":
+            preview_btn.label = "Run Check"
+            preview_btn.remove_class("-hidden")
+            apply_btn.add_class("-hidden")
+        elif tool_name == "merge":
+            preview_btn.add_class("-hidden")
+            apply_btn.label = "Launch Merge"
+            apply_btn.variant = "primary"
+            apply_btn.remove_class("-hidden")
+        else:
+            preview_btn.label = "Preview (Dry Run)"
+            preview_btn.remove_class("-hidden")
+            apply_btn.label = "Apply"
+            apply_btn.variant = "default"
+            apply_btn.remove_class("-hidden")
+
+    def _refresh_maint_preview(self) -> None:
+        tool_name = self._current_tool_name()
         path = self.query_one("#td_maint_path", Input).value
         extra = self.query_one("#td_maint_args", Input).value
         cmd = build_tool_cli_command(tool_name, path, extra, apply=False)
-        self.query_one("#td_maint_preview", Static).update(cmd)
+        self.query_one("#td_maint_preview", Static).update(f"CLI: {cmd}")
 
     def _start_maintenance(self, *, apply: bool) -> None:
-        tool_val = self.query_one("#td_tool_select", Select).value
-        tool_name = str(tool_val) if isinstance(tool_val, str) else "import_ofdl"
+        tool_name = self._current_tool_name()
+        tool_label = TOOL_LABELS.get(tool_name, tool_name.replace("_", " ").title())
         path = self.query_one("#td_maint_path", Input).value
         extra = self.query_one("#td_maint_args", Input).value
 
@@ -536,7 +581,10 @@ class ToolsDiagnosticsScreen(Screen[None]):
             self.query_one("#td_maint_output", Static).update("Merge Databases completed.")
             return
 
-        self._set_status("#td_maint_status", f"Running {tool_name} ({'apply' if apply else 'preview'})...")
+        if tool_name == "health":
+            self._set_status("#td_maint_status", f"Running {tool_label}...")
+        else:
+            self._set_status("#td_maint_status", f"Running {tool_label} ({'apply' if apply else 'preview'})...")
         self.query_one("#td_btn_maint_preview", Button).disabled = True
         self.query_one("#td_btn_maint_apply", Button).disabled = True
         # The tools print their reports. Textual already owns sys.stdout and
@@ -588,22 +636,28 @@ class ToolsDiagnosticsScreen(Screen[None]):
         )
 
     def _confirm_maint_apply(self) -> None:
-        tool_val = self.query_one("#td_tool_select", Select).value
-        tool_name = str(tool_val) if isinstance(tool_val, str) else "tool"
+        tool_name = self._current_tool_name()
+        tool_label = TOOL_LABELS.get(tool_name, tool_name.replace("_", " ").title())
 
         def _on_confirmed(confirmed: bool | None) -> None:
             if confirmed:
                 self._start_maintenance(apply=True)
 
-        self.app.push_screen(
-            ConfirmModal(
-                f"Apply {tool_name}",
-                f"Apply changes with '{tool_name}'? Run Preview first if you have not reviewed the output.",
+        if tool_name == "merge":
+            modal = ConfirmModal(
+                "Launch Merge Databases?",
+                "Temporarily leave the TUI to run the interactive database merge tool?",
+                confirm_label="Launch Merge",
+                destructive=False,
+            )
+        else:
+            modal = ConfirmModal(
+                f"Apply {tool_label}?",
+                f"Apply changes with {tool_label}? Run Preview first if you haven't reviewed the output.",
                 confirm_label="Apply",
                 destructive=True,
-            ),
-            _on_confirmed,
-        )
+            )
+        self.app.push_screen(modal, _on_confirmed)
 
     # --- Manual URLs ---
 
@@ -629,9 +683,11 @@ class ToolsDiagnosticsScreen(Screen[None]):
             return
         valid, invalid = validate_manual_urls(urls)
         if invalid:
+            shown = ", ".join(invalid[:3])
+            extra = f" (+{len(invalid) - 3} more)" if len(invalid) > 3 else ""
             self._set_status(
                 "#td_manual_status",
-                f"Unrecognized URL(s): {', '.join(invalid)}",
+                f"Unrecognized {_plural(len(invalid), 'URL')}: {shown}{extra}",
                 level="error",
             )
             return
@@ -648,7 +704,7 @@ class ToolsDiagnosticsScreen(Screen[None]):
             return
         self._set_status(
             "#td_manual_status",
-            f"Completed manual download for {len(valid)} URL(s).",
+            f"Completed manual download for {_plural(len(valid), 'URL')}.",
             level="ok",
         )
 
@@ -667,6 +723,7 @@ class ToolsDiagnosticsScreen(Screen[None]):
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "td_tool_select":
             self._refresh_maint_preview()
+            self._sync_maint_controls()
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
         if event.text_area.id == "td_manual_urls":
@@ -685,8 +742,11 @@ class ToolsDiagnosticsScreen(Screen[None]):
         elif bid == "td_btn_doc_auth":
             self._open_auth_settings()
         elif bid == "td_btn_doc_copy":
-            self.app.copy_to_clipboard(self._last_doctor_report)
-            self.notify("Copied redacted report to clipboard.")
+            if not self._last_doctor_report:
+                self.notify("Run a check first before copying the report.", severity="warning")
+            else:
+                self.app.copy_to_clipboard(self._last_doctor_report)
+                self.notify("Copied redacted report to clipboard.")
         elif bid == "td_btn_verify_preview":
             self._start_verify(apply=False)
         elif bid == "td_btn_verify_apply":
