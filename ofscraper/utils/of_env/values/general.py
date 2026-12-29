@@ -115,4 +115,13 @@ def load_general_config():
     config["EXPIRED_GRACE_DEFAULT"] = int(
         os.getenv("OFSC_EXPIRED_GRACE_DEFAULT", "1")
     )
+
+    # CLASSIC_MENU: When on, opts out of the interactive Textual TUI workspace and uses the classic InquirerPy prompt menus instead.
+    # Default: False
+    config["CLASSIC_MENU"] = os.getenv("OFSC_CLASSIC_MENU", "False").strip().lower() in (
+        "true",
+        "1",
+        "yes",
+        "on",
+    )
     return config

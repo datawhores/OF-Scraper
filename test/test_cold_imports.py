@@ -39,10 +39,18 @@ print("imported, args parsed:", global_args.args is not None)
         "ofscraper.utils.live.updater",
         "ofscraper.db.operations_.wrapper",
         "ofscraper.commands.scraper.actions.download.managers.downloadmanager",
+        "ofscraper.tui",
+        "ofscraper.tui.guard",
+        "ofscraper.tui.state",
     ],
 )
 def test_module_imports_cold(module):
-    code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import {module}"
+    extra = (
+        "; assert 'textual' not in sys.modules, 'textual was imported eagerly'"
+        if module.startswith("ofscraper.tui")
+        else ""
+    )
+    code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import {module}{extra}"
     result = subprocess.run(
         [sys.executable, "-I", "-c", code], capture_output=True, text=True, cwd=ROOT
     )

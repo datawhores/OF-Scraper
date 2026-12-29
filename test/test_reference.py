@@ -133,6 +133,14 @@ def test_every_environment_default_is_described(build, notes, environment):
         assert any(re.fullmatch(pattern, key) for key in keys), f"{pattern} matches nothing"
 
 
+def test_no_variable_is_read_both_directly_and_through_of_env(build, environment):
+    # A variable read both ways is listed twice in env.md, with two defaults
+    through_of_env = {
+        name for (_path, _section, envs, _comment) in build.env_sources().values() for name in envs
+    }
+    assert sorted(set(build.direct_env()) & through_of_env) == []
+
+
 def unused_notes(build, notes):
     """unused key -> the text after "Defined but not read anywhere" (may be empty)"""
     result = {}
