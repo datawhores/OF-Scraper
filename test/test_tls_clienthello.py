@@ -236,6 +236,76 @@ def test_httpx_transport_offers_h2():
     assert b"h2" in exts[16] and b"http/1.1" in exts[16]
 
 
+def _curl_hello(impersonate: str) -> bytes:
+    """Capture the real TLS ClientHello produced by curl_cffi for ``impersonate``."""
+    from ofscraper.managers.sessionmanager.curl_transport import _make_async_session
+
+    servers = _listeners()
+    out = {}
+
+    def accept():
+        ready, _, _ = select.select(servers, [], [], 10)
+        if not ready:
+            return
+        conn, _ = ready[0].accept()
+        data = b""
+        while len(data) < 5 or len(data) < 5 + struct.unpack(">H", data[3:5])[0]:
+            chunk = conn.recv(65536)
+            if not chunk:
+                break
+            data += chunk
+        out["hello"] = data
+        conn.close()
+
+    async def send(port):
+        async with _make_async_session(
+            impersonate=impersonate, default_headers=False, verify=False
+        ) as s:
+            await s.request("GET", f"https://{HOST}:{port}/", timeout=5)
+
+    t = threading.Thread(target=accept)
+    t.start()
+    error = None
+    try:
+        asyncio.run(send(servers[0].getsockname()[1]))
+    except Exception as exc:
+        error = exc  # expected: fake server closes immediately after ClientHello
+    t.join(timeout=15)
+    for srv in servers:
+        srv.close()
+    assert "hello" in out, f"curl_cffi ({impersonate}) never reached test server: {error!r}"
+    return out["hello"]
+
+
+def _is_grease(code: int) -> bool:
+    return (code & 0x0F0F) == 0x0A0A and (code >> 8) == (code & 0xFF)
+
+
+def test_curl_cffi_browser_impersonation_offers_h2_and_differs_by_browser():
+    # Hard Rule 5: compare real-transport ClientHellos across aiohttp vs curl_cffi
+    aio_fp = _fingerprint(_client_hello(create_custom_ssl_context(), "aiohttp"))
+    chrome_fp = _fingerprint(_curl_hello("chrome154"))
+    firefox_fp = _fingerprint(_curl_hello("firefox160"))
+
+    # Both impersonated browsers negotiate HTTP/2 via ALPN (aiohttp sends none)
+    assert 16 not in aio_fp["extensions"]
+    assert b"h2" in chrome_fp["extensions"][16] and b"http/1.1" in chrome_fp["extensions"][16]
+    assert b"h2" in firefox_fp["extensions"][16] and b"http/1.1" in firefox_fp["extensions"][16]
+
+    # Chrome BoringSSL sends TLS GREASE cipher & extension values; Firefox NSS does not
+    chrome_ciphers = [
+        struct.unpack(">H", chrome_fp["ciphers"][i : i + 2])[0]
+        for i in range(0, len(chrome_fp["ciphers"]), 2)
+    ]
+    assert any(_is_grease(c) for c in chrome_ciphers)
+    assert any(_is_grease(ext) for ext in chrome_fp["extension_order"])
+
+    # Impersonated fingerprints differ from OpenSSL custom context and from each other
+    assert chrome_fp["ciphers"] != aio_fp["ciphers"]
+    assert firefox_fp["ciphers"] != aio_fp["ciphers"]
+    assert chrome_fp["ciphers"] != firefox_fp["ciphers"]
+
+
 def test_listeners_retry_when_the_port_is_taken_on_another_address(monkeypatch):
     real = _listen_once
     tries = []

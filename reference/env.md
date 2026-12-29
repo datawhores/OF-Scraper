@@ -452,6 +452,7 @@ Experimental. Sends OnlyFans the extra headers Chrome, Edge or Firefox sends (`a
 | Variable / Key | Description |
 |---|---|
 | <a id="api_timeout_per_task"></a>`OFSC_API_TIMEOUT_PER_TASK`<br>Key: `API_TIMEOUT_PER_TASK` | **Default:** `500`. Total timeout, in seconds, for each API session request in main scraper and metadata runs. |
+| <a id="browser_transport"></a>`OFSC_BROWSER_TRANSPORT`<br>Key: `BROWSER_TRANSPORT` | **Default:** `False`. Experimental. Uses `curl_cffi` to impersonate the TLS ClientHello (JA3/JA4, GREASE, ALPN) and HTTP/2 fingerprint of the browser named by `user_agent` in `auth.json` instead of aiohttp/httpx. |
 | <a id="api_req_sem_max"></a>`OFSC_API_REQ_SEM_MAX`<br>Key: `API_REQ_SEM_MAX` | **Default:** `12`. Maximum concurrent API requests in main scraper and metadata runs. |
 | <a id="api_req_check_max"></a>`OFSC_API_REQ_CHECK_MAX`<br>Key: `API_REQ_CHECK_MAX` | **Default:** `12`. Maximum concurrent API requests in check (`*_check`) and `manual` modes. |
 | <a id="media_only_scan"></a>`OFSC_MEDIA_ONLY_SCAN`<br>Key: `MEDIA_ONLY_SCAN` | **Default:** `False`. Opt-in faster OnlyFans timeline and message scans using media-only endpoints (`/posts/medias` and `/chats/{id}/media/`), skipping text-only posts and messages. [Details](#media_only_scan-details). |
