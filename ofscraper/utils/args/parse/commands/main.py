@@ -78,6 +78,10 @@ def _show_all_help(ctx, _param, value):
     cls=TieredHelpGroup,
     help="OF-Scraper Options",
     epilog=tools.help_section()
+    + "\n\n\b\nShort forms (creators named without -u):\n"
+    "  ofscraper download [CREATORS...] [OPTIONS]   --action download -u CREATORS\n"
+    "  ofscraper live [CREATORS...] [--once|--tui]  --live-watch, --live or live_tui\n"
+    "  ofscraper manual [URLS...] [OPTIONS]         manual -u URLS"
     + "\n\n\b\nPresets (\"presets\" in config.json):\n"
     "  ofscraper run NAME [OPTIONS]   Run with a preset's options; OPTIONS win\n"
     "  ofscraper run --list           List the presets",
