@@ -1,8 +1,5 @@
 import cloup as click
 
-# import click
-from humanfriendly import parse_size
-
 import ofscraper.utils.args.parse.arguments.utils.date as date_helper
 from ofscraper.utils.args.callbacks.parse.string import (
     StringSplitParse,
@@ -10,6 +7,7 @@ from ofscraper.utils.args.callbacks.parse.string import (
 )
 from ofscraper.utils.args.types.arrow import ArrowType
 from ofscraper.utils.args.types.choice import MultiChoice
+from ofscraper.utils.args.types.size import SizeType
 
 quality_option = click.option(
     "-q",
@@ -38,7 +36,7 @@ max_size_option = click.option(
     "--size-max",
     help="Filter out files larger than the given size (bytes or human-readable, e.g., 10mb)",
     required=False,
-    type=parse_size,
+    type=SizeType(),
 )
 
 min_size_option = click.option(
@@ -46,7 +44,7 @@ min_size_option = click.option(
     "--size-min",
     help="Filter out files smaller than the given size (bytes or human-readable, e.g., 10mb)",
     required=False,
-    type=parse_size,
+    type=SizeType(),
 )
 
 
