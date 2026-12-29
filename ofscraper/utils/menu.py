@@ -102,7 +102,10 @@ def main_menu_action():
                             else:
                                 profile_menu_helper(result_profiles_prompt)
                 elif result_main_prompt == "merge":
-                    merge.merge_runner()
+                    if tui.can_run_tui():
+                        run_tools_diagnostics(initial_tab="tab_maintenance")
+                    else:
+                        merge.merge_runner()
                 elif result_main_prompt == "site":
                     switch_site_helper()
                 elif result_main_prompt == "quit":
@@ -215,6 +218,13 @@ def run_settings_editor(initial_tab: str = "tab_general") -> bool:
     from ofscraper.tui.settings_editor import launch_settings_editor
 
     return launch_settings_editor(initial_tab=initial_tab)
+
+
+def run_tools_diagnostics(initial_tab: str = "tab_doctor") -> None:
+    """Launch the Tools & Diagnostics TUI."""
+    from ofscraper.tui.tools_screen import launch_tools_diagnostics
+
+    launch_tools_diagnostics(initial_tab=initial_tab)
 
 
 def run_check_table():

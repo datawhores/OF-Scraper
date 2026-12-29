@@ -295,3 +295,63 @@ def test_exit_shutdown_stops_live_and_restores_cursor(shared, monkeypatch, metho
 
     assert live_mod.live is None or not live_mod.live.is_started
     assert cursor_calls and cursor_calls[-1] is True
+
+
+# ----------------------------------------------------------------------
+# quiet_while_tui_runs: app code run while a Textual screen owns the terminal
+# ----------------------------------------------------------------------
+
+
+def test_a_live_display_started_inside_the_tui_block_is_stopped(shared):
+    assert not live_mod.get_live().is_started
+    with screens.quiet_while_tui_runs():
+        assert shared.quiet
+        # what sync_models() and the scraper do: start the live display
+        with screens.ProgressLayoutManager(Group(Text("x"))):
+            pass
+        assert live_mod.get_live().is_started
+    # its refresh thread must not keep drawing over the TUI
+    assert live_mod.live is None or not live_mod.live.is_started
+
+
+def test_the_tui_block_puts_back_quiet_as_it_was(shared):
+    # unset: quiet follows the output options
+    assert shared._quiet_override is None
+    with screens.quiet_while_tui_runs():
+        pass
+    assert shared._quiet_override is None
+    shared.quiet = True
+    with screens.quiet_while_tui_runs():
+        pass
+    assert shared._quiet_override is True
+
+
+def test_the_tui_block_cleans_up_when_the_body_fails(shared):
+    with pytest.raises(RuntimeError):
+        with screens.quiet_while_tui_runs():
+            live_mod.get_live().start()
+            raise RuntimeError("boom")
+    assert live_mod.live is None or not live_mod.live.is_started
+    assert shared._quiet_override is None
+
+
+def test_no_prompt_is_asked_while_a_tui_screen_owns_the_terminal(shared, monkeypatch):
+    import ofscraper.utils.interactive as interactive
+
+    class _Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    # a real terminal on both streams, so only the TUI can make it refuse
+    monkeypatch.setattr("sys.stdin", _Terminal())
+    monkeypatch.setattr("sys.stdout", _Terminal())
+    assert interactive.is_interactive()
+    with screens.quiet_while_tui_runs():
+        assert not interactive.is_interactive()
+        with pytest.raises(interactive.NoConsoleError):
+            interactive.require_console("Is the auth information correct")
+    # a suspended TUI (quiet=False) hands the terminal back, so prompts follow
+    # the terminal as usual
+    with screens.quiet_while_tui_runs(quiet=False):
+        assert interactive.is_interactive()
+    assert interactive.is_interactive()
