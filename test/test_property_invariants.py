@@ -677,8 +677,39 @@ def test_range_parses_like_the_min_and_max_options(case):
         if name == "before" and high is None:
             # with no end date, --before is a few days from now: just later
             assert new[name] > arrow.now() and old[name] > arrow.now()
+        elif name in ("before", "before_original") and high is not None:
+            # a bare date as the last end of --date takes in that whole day;
+            # --before itself still means its first moment
+            assert new[name] == old[name].ceil("day"), name
         else:
             assert new[name] == old[name], name
+
+
+@pytest.mark.parametrize(
+    ("value", "post", "kept"),
+    [
+        # a post during the only day of the range
+        ("2026-01-15..2026-01-15", "2026-01-15T10:00:00+00:00", True),
+        ("2026-01-01..2026-01-31", "2026-01-31T23:00:00+00:00", True),
+        ("01/01/2026..01/31/2026", "2026-01-31T23:00:00+00:00", True),
+        ("2026/01/01..2026/01/31", "2026-01-31T23:00:00+00:00", True),
+        ("2026.01.01..2026.01.31", "2026-01-31T23:00:00+00:00", True),
+        ("20260101..20260131", "2026-01-31T23:00:00+00:00", True),
+        ("2026-01-15T18:00..2026-01-15", "2026-01-15T20:00:00+00:00", True),
+        ("2026-01-01..2026-01-31", "2026-02-01T00:00:00+00:00", False),
+        # a time given is used as it is
+        ("2026-01-01..2026-01-31T12:00", "2026-01-31T13:00:00+00:00", False),
+    ],
+)
+def test_the_last_day_of_a_date_range_is_taken_in_whole(value, post, kept):
+    params = _cli(["--date", value])
+    post = arrow.get(post)
+    assert (params["after"] <= post <= params["before"]) is kept
+
+
+def test_before_on_its_own_still_ends_at_the_start_of_its_day():
+    params = _cli(["--before", "2026-01-31"])
+    assert params["before"] == arrow.get("2026-01-31")
 
 
 @pytest.mark.parametrize("flag, value, message", [
