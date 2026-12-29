@@ -36,15 +36,18 @@ def _program():
     return program
 
 
+_CONFIG_ONE_WAY_FLAGS = frozenset({"no_auto_resume", "no_cache", "no_api_cache"})
+
+
 def _options():
     """{key: option} for the main program: a key is the option's name in the
     args (block_ads) or one of its long names without the dashes, with _ for
-    - (mediatype)."""
+    - (mediatype, truncate)."""
     out = {}
     for param in _program().params:
         if not isinstance(param, click.Option):
             continue
-        for opt in param.opts:
+        for opt in (*param.opts, *param.secondary_opts):
             if opt.startswith("--"):
                 out.setdefault(opt[2:].replace("-", "_"), param)
         out[param.name] = param
@@ -54,6 +57,12 @@ def _options():
 def _option(options, key):
     """the option a preset key names: block_ads or block-ads"""
     return options.get(key) or options.get(str(key).replace("-", "_"))
+
+
+def _is_secondary(param, key):
+    """True when key names one of param's secondary_opts (e.g. truncate or no-nfo)."""
+    norm = str(key).replace("-", "_")
+    return any(opt[2:].replace("-", "_") == norm for opt in param.secondary_opts if opt.startswith("--"))
 
 
 def _groups():
@@ -69,13 +78,19 @@ def _groups():
 
 
 def warnings(name, preset):
-    """a line for each key the preset can't apply: false for a flag that
-    has no --no-... side, which leaves it to config.json"""
+    """a line for each key the preset can't apply: false for a config-backed
+    flag that still has no positive counterpart, leaving it to config.json"""
     options = _options()
     out = []
     for key, value in preset.items():
         param = _option(options, key)
-        if value is False and param is not None and param.is_flag and not param.secondary_opts:
+        if (
+            value is False
+            and param is not None
+            and param.is_flag
+            and not param.secondary_opts
+            and param.name in _CONFIG_ONE_WAY_FLAGS
+        ):
             out.append(f'preset "{name}": "{key}": false can\'t turn this flag off; config.json decides')
     return out
 
@@ -98,7 +113,8 @@ def _tokens(name, key, param, value):
     if param.is_flag and not param.count:
         if not isinstance(value, bool):
             raise PresetError(f"{where} is a flag: give true or false")
-        if value:
+        effective = (not value) if _is_secondary(param, key) else value
+        if effective:
             return [_long(param.opts)]
         return [_long(param.secondary_opts)] if param.secondary_opts else []
     if param.count:

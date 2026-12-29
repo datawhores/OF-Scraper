@@ -451,9 +451,9 @@ Turns `download_options.auto_resume` off for the run.
 
 #### `--download-bars`
 
-**Also:** `-db`, `--downloadbars`, `--download-bar` · **Type:** flag · **Default:** off · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `advanced_options.downloadbars`
+**Also:** `-db`, `--downloadbars`, `--download-bar`, `--no-download-bars` · **Type:** flag · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `advanced_options.downloadbars`
 
-Show individual download progress bars
+Show individual download progress bars. Left out, advanced_options.downloadbars decides
 
 **Dest:** `downloadbars` · **Defined in:** `ofscraper/utils/args/parse/arguments/download.py`
 
@@ -691,11 +691,11 @@ Only media created on or after the given date (YYYY-MM-DD, MM/DD/YYYY or a relat
 
 #### `--original`
 
-**Also:** `-g` · **Type:** flag · **Default:** off · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `file_options.truncation_default`
+**Also:** `-g`, `--truncate` · **Type:** flag · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `file_options.truncation_default`
 
-Don't truncate long paths
+Don't truncate long paths (--truncate: do). Left out, file_options.truncation_default decides
 
-Turns off file name truncation for the run, whatever `file_options.truncation_default` says.
+`--original` turns off file name truncation for the run and `--truncate` turns it on, whatever `file_options.truncation_default` says. Left out, the config value decides.
 
 **Dest:** `original` · **Defined in:** `ofscraper/utils/args/parse/arguments/file.py`
 
@@ -807,9 +807,9 @@ Filter posts to exclude those matching regex (case-sensitive if uppercase charac
 
 #### `--block-ads`
 
-**Also:** `-ba` · **Type:** flag · **Default:** off · **Commands:** main program · **Config fallback:** `content_filter_options.block_ads`
+**Also:** `-ba`, `--no-block-ads` · **Type:** flag · **Default:** none · **Commands:** main program · **Config fallback:** `content_filter_options.block_ads`
 
-Skip posts with common advertising words, and free messages that promote another creator or came after your subscription ended. Also free posts that promote another creator and disappear within a day, or that come from an OnlyFans account in an ad network (its profile links to a known network's site, or to the same site as creators it promotes)
+Skip posts with common advertising words, and free messages that promote another creator or came after your subscription ended. Also free posts that promote another creator and disappear within a day, or that come from an OnlyFans account in an ad network (its profile links to a known network's site, or to the same site as creators it promotes). Left out, content_filter_options.block_ads decides
 
 **Dest:** `block_ads` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`
 
@@ -883,13 +883,13 @@ Works whatever `FILTER_SELF_MEDIA` (`OFSC_FILTER_SELF_MEDIA`) says, on OnlyFans 
 
 #### `--nfo`
 
-**Type:** flag · **Default:** off · **Commands:** main program, `manual`
+**Also:** `--no-nfo` · **Type:** flag · **Default:** none · **Commands:** main program, `manual`
 
-Write an .nfo file (caption, date, creator) next to each downloaded video, for Jellyfin, Kodi and Emby; download_options.nfo turns it on for every run
+Write an .nfo file (caption, date, creator) next to each downloaded video, for Jellyfin, Kodi and Emby. Left out, download_options.nfo decides
 
 After each creator's downloads, writes an `.nfo` file next to each of the creator's downloaded videos that has none, for Jellyfin, Kodi and Emby. It holds the post's caption (the start of it as the title, or the file name when there's no caption), its date and the creator's name. It is read from the creator's database, so videos saved by earlier runs get one too. An `.nfo` already there is kept. Photos are skipped. Nothing is written in a dry run or after a stop. `download_options.nfo` turns it on for every run.
 
-**Dest:** `nfo` · **Defined in:** `ofscraper/utils/args/parse/arguments/post_content.py`
+**Dest:** `nfo`
 
 #### `--mass-only` (`metadata`)
 

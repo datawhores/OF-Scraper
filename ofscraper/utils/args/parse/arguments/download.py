@@ -12,13 +12,12 @@ no_auto_resume_option = click.option(
 
 show_download_bars_option = click.option(
     "-db",
-    "--download-bars",
+    "--download-bars/--no-download-bars",
     "--downloadbars",
     "--download-bar",
     "downloadbars",
-    help="Show individual download progress bars",
-    default=False,
-    is_flag=True,
+    help="Show individual download progress bars. Left out, advanced_options.downloadbars decides",
+    default=None,
 )
 
 download_sem_option = click.option(

@@ -168,13 +168,17 @@ def merged_settings():
     merged.key_mode = args.key_mode or config_data.get_key_mode()
     merged.dynamic_rules = args.dynamic_rules or config_data.get_dynamic()
     _warn_rejected_dynamic_rule(args, merged.dynamic_rules)
-    merged.download_bars = args.downloadbars or config_data.get_show_downloadprogress()
+    # each flag given decides for the run (--download-bars or --no-download-bars);
+    # left out (None), config.json decides
+    merged.download_bars = (
+        args.downloadbars if args.downloadbars is not None else config_data.get_show_downloadprogress()
+    )
     merged.discord_level = args.discord_level or config_data.get_discord()
     merged.log_level = args.log_level or of_env.getattr("DEFAULT_LOG_LEVEL")
-    merged.trunicate = False if args.original else config_data.get_truncation()
+    merged.trunicate = not args.original if args.original is not None else config_data.get_truncation()
 
     # --- Ad Blocking & Filters ---
-    merged.block_ads = bool(args.block_ads or config_data.get_block_ads())
+    merged.block_ads = bool(args.block_ads if args.block_ads is not None else config_data.get_block_ads())
     merged.neg_filter = list(args.neg_filter or [])
 
     # --- Lists ---
@@ -296,10 +300,13 @@ def merged_settings():
     # --- CLI Overrides ---
     merged.text = args.text or args.text_only
     merged.text_only = args.text_only
-    # --nfo turns it on for one run; download_options.nfo for every run
-    merged.nfo = bool(getattr(args, "nfo", False)) or str(
-        config_data.get_nfo()
-    ).strip().lower() in ("true", "1")
+    # --nfo or --no-nfo decides for one run; left out, download_options.nfo
+    nfo = getattr(args, "nfo", None)
+    merged.nfo = (
+        bool(nfo)
+        if nfo is not None
+        else str(config_data.get_nfo()).strip().lower() in ("true", "1")
+    )
 
     if args.redownload:
         merged.force_all = True

@@ -2,9 +2,9 @@ import cloup as click
 
 original_filename_option = click.option(
     "-g",
-    "--original",
-    help="Don't truncate long paths",
-    is_flag=True,
+    "--original/--truncate",
+    help="Don't truncate long paths (--truncate: do). Left out, file_options.truncation_default decides",
+    default=None,
 )
 
 text_type_option = click.option(
