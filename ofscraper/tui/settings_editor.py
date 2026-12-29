@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import copy
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, ClassVar
 
 from rich.text import Text
@@ -407,6 +408,17 @@ def _default_manual_auth() -> None:
     import ofscraper.utils.auth.file as auth_file
 
     auth_file.edit_auth()
+
+
+def _run_outside_event_loop(runner: Callable[[], None]) -> None:
+    """Run ``runner`` on its own thread and wait for it.
+
+    The login flows ask with InquirerPy, which starts its own asyncio loop;
+    that can't happen on the TUI's thread while Textual's loop is running.
+    Anything the runner raises is raised again here.
+    """
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ofscraper-auth") as pool:
+        pool.submit(runner).result()
 
 
 class SettingsEditorScreen(Screen[bool]):
@@ -1066,11 +1078,14 @@ class SettingsEditorScreen(Screen[bool]):
             and not getattr(self.app, "is_headless", False)
             else contextlib.nullcontext()
         )
-        try:
-            with suspend_ctx:
-                runner()
-        except (OSError, ValueError, RuntimeError) as exc:
-            self._set_status(f"Auth update failed: {exc}", level="error")
+        error_message: str | None = None
+        with suspend_ctx:
+            try:
+                _run_outside_event_loop(runner)
+            except (OSError, ValueError, RuntimeError) as exc:
+                error_message = f"Auth update failed: {exc}"
+        if error_message is not None:
+            self._set_status(error_message, level="error")
             return
         self._refresh_auth_tab()
         self._set_status("Auth status refreshed.", level="ok")
