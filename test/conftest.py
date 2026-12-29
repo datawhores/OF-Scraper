@@ -178,6 +178,17 @@ def _restore_config_cache():
 
 
 @pytest.fixture(autouse=True)
+def _no_button_active_cooldown(monkeypatch):
+    # Textual's Button._on_click ignores clicks while CSS class "-active" is
+    # set by _start_active_affect (a 200 ms real-clock timer). Fast runners
+    # (notably Linux Python 3.15) can click the same button twice within
+    # 200 ms after bare pilot.pause(), silently dropping the second click.
+    from textual.widgets import Button
+
+    monkeypatch.setattr(Button, "_start_active_affect", lambda self: None)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_event_loop():
     # On Python 3.11-3.13 without uvloop (Windows/macOS), calling
     # asyncio.get_event_loop() on a fresh worker before set_event_loop() emits
