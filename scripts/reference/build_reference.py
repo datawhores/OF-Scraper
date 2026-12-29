@@ -454,6 +454,15 @@ def render_cli(notes):
         f"| [`run`](#{anchor('Main program (no command)')}) (main program options)"
         " | Run the main program with a preset's options from `config.json` (`presets`) |\n"
     )
+    # ofscraper download|live CREATORS... are the main program's long forms
+    out.append(
+        f"| [`download`](#{anchor('Main program (no command)')}) (main program options)"
+        " | `--action download`, with creators named without `-u` |\n"
+    )
+    out.append(
+        f"| [`live`](#{anchor('Main program (no command)')}) (main program options)"
+        " | `--live-watch`, `--live` (`--once`) or `live_tui` (`--tui`), with creators named without `-u` |\n"
+    )
     out.append("\n## Commands\n\n")
     out.append("Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.\n\n")
     for name, cmd in command_objects().items():

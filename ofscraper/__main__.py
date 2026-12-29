@@ -1,6 +1,7 @@
 import sys
 
 import ofscraper.commands.tools as tools
+import ofscraper.commands.verbs as verbs
 import ofscraper.main.open.load as load
 
 
@@ -22,7 +23,12 @@ def main(argv=None):
     if len(args) > 1 and args[0] == "db" and args[1] in tools.DB_TOOLS:
         return tools.run(tools.DB_TOOLS[args[1]], args[2:], prog=f"ofscraper db {args[1]}")
     lead = _leading_config(args)
-    if args[len(lead) : len(lead) + 1] == ["run"]:
+    verb = args[len(lead)] if len(args) > len(lead) else None
+    # only the first word, after a --config, is a verb: in -u live, live is
+    # a creator's name
+    if verb in verbs.VERBS:
+        return verbs.main(verb, args[len(lead) + 1 :], start=load.main, lead=lead)
+    if verb == "run":
         import ofscraper.commands.run as run_preset
 
         rest = args[len(lead) + 1 :]

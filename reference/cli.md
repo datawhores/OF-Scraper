@@ -38,7 +38,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | Command | Summary |
 |---|---|
 | [Main program (no command)](#main-program-no-command) (123 options) | OF-Scraper Options |
-| [`manual`](#manual) (58 options) | Manually download media by providing a list of URLs or IDs |
+| [`manual`](#manual) (59 options) | Manually download media by providing a list of URLs or IDs |
 | [`check`](#check) (0 options) | Open a media table for posts, messages, stories or paid content |
 | [`msg_check`](#msg_check) (56 options) | Produces a media table from messages with filterable entries and quick downloads |
 | [`story_check`](#story_check) (54 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
@@ -59,6 +59,8 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | [`stash_sync`](#stash_sync-separate-entry-point) (argparse) | Sync downloaded media metadata from OF-Scraper databases into Stash. |
 | [`verify`](#verify-separate-entry-point) (argparse) | Check downloaded files against the database, offline. |
 | [`run`](#main-program-no-command) (main program options) | Run the main program with a preset's options from `config.json` (`presets`) |
+| [`download`](#main-program-no-command) (main program options) | `--action download`, with creators named without `-u` |
+| [`live`](#main-program-no-command) (main program options) | `--live-watch`, `--live` (`--once`) or `live_tui` (`--tui`), with creators named without `-u` |
 
 ## Commands
 
@@ -79,11 +81,13 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 `ofscraper run NAME [OPTIONS]` runs the main program with the options of a preset in `config.json` (`presets`), then `OPTIONS`, which replace the preset's value for each option they give. `ofscraper run --list [--config PATH]` prints the presets. `--config` may also come before `run` (`ofscraper --config PATH run NAME`). An unknown preset or key stops before the start, naming it (`ofscraper/commands/run.py`).
 
+`ofscraper download [CREATORS...] [OPTIONS]` is `--action download -u CREATORS` with `OPTIONS`; `-u` may be given too, and its creators are added. An `--action` other than `download` is a usage error. `ofscraper live [CREATORS...]` is `--live-watch -u CREATORS`; with `--once` it is `--live`, and with `--tui` it is `ofscraper live_tui -u CREATORS`. Only the first word, or the first after `--config PATH`, is read as `download` or `live`: in `ofscraper -u live`, `live` is a creator. The command line is rewritten and the run starts as usual from it (`ofscraper/commands/verbs.py`).
+
 ### `manual`
 
-**Options:** 58 · **`--help` summary:** Manually download media by providing a list of URLs or IDs
+**Options:** 59 · **`--help` summary:** Manually download media by providing a list of URLs or IDs
 
-`ofscraper manual -u URL...` or `-f FILE` (one is required). Downloads specific posts, given as OnlyFans URLs (post, chat message, story, highlight) or bare post ids. A bare id is looked up on the timeline, then in that creator's purchases. On a Fansly run it takes Fansly post links (`fansly.com/post/<id>`) or bare post ids instead, and conversation links (`fansly.com/messages/<conversation>`: every message of that conversation within `--after`/`--before`, after the usual media filters) or the `fansly.com/messages/<conversation>/<message>` links earlier versions saved for one message (only that message). Without `--site`, the links decide the site for that download: all `onlyfans.com` links run on OnlyFans, all `fansly.com` links on Fansly, whatever the profile's `site.json` says (it isn't changed); bare ids name no site: given with links, they follow the links' site (so they are looked up there), else the profile's; links for both sites stop the run before the auth check with exit code 2, to be run separately or with `--site`. With `--site`, links for the other site are skipped with a warning, and when every link is for the other site the run stops with exit code 2. It forces `force_all`, so existing files are downloaded again. `--mediatype`, `--length-min` and `--length-max` on the command line leave out a link's other media; their defaults in `config.json` don't. It writes posts and media to the creator's `user_data.db` and media under `save_location`, then runs the after-download script.
+`ofscraper manual URL...`, `-u URL...` or `-f FILE` (`-u` and `-f` can't be used together, and one of the three is required). URLs given without `-u` are added to the ones given with it. Downloads specific posts, given as OnlyFans URLs (post, chat message, story, highlight) or bare post ids. A bare id is looked up on the timeline, then in that creator's purchases. On a Fansly run it takes Fansly post links (`fansly.com/post/<id>`) or bare post ids instead, and conversation links (`fansly.com/messages/<conversation>`: every message of that conversation within `--after`/`--before`, after the usual media filters) or the `fansly.com/messages/<conversation>/<message>` links earlier versions saved for one message (only that message). Without `--site`, the links decide the site for that download: all `onlyfans.com` links run on OnlyFans, all `fansly.com` links on Fansly, whatever the profile's `site.json` says (it isn't changed); bare ids name no site: given with links, they follow the links' site (so they are looked up there), else the profile's; links for both sites stop the run before the auth check with exit code 2, to be run separately or with `--site`. With `--site`, links for the other site are skipped with a warning, and when every link is for the other site the run stops with exit code 2. It forces `force_all`, so existing files are downloaded again. `--mediatype`, `--length-min` and `--length-max` on the command line leave out a link's other media; their defaults in `config.json` don't. It writes posts and media to the creator's `user_data.db` and media under `save_location`, then runs the after-download script.
 
 ### `check`
 
@@ -137,7 +141,7 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 **Options:** 58 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
 
-`ofscraper live_tui`, with livestream options (`--once`/`--live`, `--live-interval`, `--live-jitter`, `--live-max`, `--live-chat`, `--live-view`, `--refresh-users`) and the usual user selection and filter options. Opens an interactive Textual dashboard to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass `--once` / `--live` for a single check. Cannot be combined with `--no-live` / `--no-rich`.
+`ofscraper live_tui`, with livestream options (`--once`/`--live`, `--live-interval`, `--live-jitter`, `--live-max`, `--live-chat`, `--live-view`, `--refresh-users`) and the usual user selection and filter options. Opens an interactive Textual dashboard to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass `--once` / `--live` for a single check. Cannot be combined with `--no-live` / `--no-rich`. `ofscraper live --tui [CREATORS...]` runs it with the creators as `-u`.
 
 ### `creator_names` (separate entry point)
 
@@ -1462,6 +1466,14 @@ Show every option and exit.
 Plain `--help` lists only the everyday options. Commands such as `manual` and `db` always list all of theirs.
 
 **Dest:** `help_all` · **Defined in:** `ofscraper/utils/args/parse/commands/main.py`
+
+#### `urls`
+
+**Type:** text · **Default:** none · **Commands:** `manual`
+
+URLs or IDs to download, as with -u
+
+**Dest:** `urls`
 
 #### `--force`
 

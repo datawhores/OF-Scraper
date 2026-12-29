@@ -399,3 +399,117 @@ def test_run_reads_a_config_given_before_run(monkeypatch, tmp_path, lead):
     assert seen["params"]["config"] == str(config)
     assert seen["params"]["nfo"] is True
     assert seen["params"]["usernames"] == ["a_creator"]
+
+
+# --- ofscraper download / live / manual [NAMES...] ----------------------------
+
+
+def _comparable(value):
+    # list options are read through a set, so their order varies
+    if isinstance(value, list) and all(isinstance(i, str) for i in value):
+        return sorted(value)
+    # a default date such as --before's is the time of the parse
+    if hasattr(value, "shift"):
+        return value.date()
+    return value
+
+
+def _same_order(params):
+    return {k: _comparable(v) for k, v in params.items()}
+
+
+def parse_as_started(argv):
+    """(params, command name) of the run ofscraper ARGV starts; None when
+    no run starts. The start is replaced by a parse of the command line it
+    is given, as the start makes it."""
+    import ofscraper.utils.args.main  # noqa: F401  registers the commands
+
+    seen = []
+
+    def fake_load():
+        params, name = main_cmd.program(standalone_mode=False, prog_name="OF-Scraper", args=sys.argv[1:])
+        seen.append((_same_order(params), name))
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(entrypoint.load, "main", fake_load)
+        # as typed: the normal start reads sys.argv
+        mp.setattr(sys, "argv", ["ofscraper", *argv])
+        code = entrypoint.main()
+        assert sys.argv == ["ofscraper", *argv]
+    assert code is None or not seen
+    return seen[0] if seen else code
+
+
+@pytest.mark.parametrize(
+    ("new", "old"),
+    [
+        ("download a_creator b_creator -mt videos", "--action download -u a_creator,b_creator -mt videos"),
+        ("download -mt videos a_creator -o messages b_creator", "--action download -u a_creator,b_creator -mt videos -o messages"),
+        ("download a_creator -u b_creator", "--action download -u a_creator,b_creator"),
+        ("download a_creator --action download", "--action download -u a_creator"),
+        ("download", "--action download"),
+        ("download -- a_creator", "--action download -u a_creator"),
+        ("--config x.json download a_creator", "--config x.json --action download -u a_creator"),
+        ("download a_creator --config=x.json", "--config x.json --action download -u a_creator"),
+        ("live a_creator", "--live-watch -u a_creator"),
+        ("live", "--live-watch"),
+        ("live --once a_creator", "--live -u a_creator"),
+        ("live a_creator --live-interval 30 b_creator", "--live-watch --live-interval 30 -u a_creator,b_creator"),
+        ("live --tui a_creator", "live_tui -u a_creator"),
+        ("live a_creator --tui --once", "live_tui --once -u a_creator"),
+        ("-cg x.json live --tui a_creator", "-cg x.json live_tui -u a_creator"),
+        ("manual https://onlyfans.com/1/a_creator 2", "manual -u https://onlyfans.com/1/a_creator,2"),
+        ("manual 1 -u 2", "manual -u 1,2"),
+    ],
+)
+def test_verb_parses_as_the_long_form(new, old):
+    started = parse_as_started(new.split())
+    assert started == parse_as_started(old.split())
+    assert isinstance(started, tuple)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        "-u download",
+        "-u live",
+        "-u live --action download",
+        "--config x.json -u live",
+        "-u run",
+        "-u manual",
+    ],
+)
+def test_a_creator_named_like_a_verb_is_a_normal_run(argv):
+    params, name = parse_as_started(argv.split())
+    assert name == "OF-Scraper"
+    assert params["usernames"] == [argv.split()[argv.split().index("-u") + 1]]
+    assert params["live_watch"] is False
+
+
+@pytest.mark.parametrize(
+    ("argv", "error"),
+    [
+        ("download a_creator --action like", "--action like doesn't go with download"),
+        ("download a_creator -a download,unlike", "--action unlike doesn't go with download"),
+        ("live --once --live-watch a_creator", "--once doesn't go with --live-watch"),
+    ],
+)
+def test_verb_refuses_options_that_contradict_it(capsys, argv, error):
+    assert parse_as_started(argv.split()) == 2
+    assert error in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("verb", ["download", "live"])
+def test_verb_help_prints_its_usage_without_starting(capsys, verb):
+    assert parse_as_started([verb, "a_creator", "--help"]) == 0
+    assert capsys.readouterr().out.startswith(f"usage: ofscraper {verb} [CREATORS...]")
+
+
+def test_manual_still_needs_a_url():
+    with pytest.raises(click.UsageError):
+        parse_as_started(["manual"])
+
+
+def test_main_help_lists_the_verbs():
+    for line in ("ofscraper download [CREATORS...]", "ofscraper live [CREATORS...]", "ofscraper manual [URLS...]"):
+        assert line in main_cmd.program.epilog
