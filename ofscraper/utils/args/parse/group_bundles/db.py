@@ -1,3 +1,4 @@
+import difflib
 import pathlib
 
 import cloup as click
@@ -47,10 +48,30 @@ from ofscraper.utils.args.parse.groups.user_select import user_select_options
 from ofscraper.utils.args.parse.groups.user_sort import user_sorting_options
 
 
+class _DbCommand(click.Command):
+    """Accepts optional leading ``query`` (``ofscraper db query`` == ``ofscraper db``)
+    without listing it as an option, and gives a helpful error for mistyped db tools."""
+
+    def parse_args(self, ctx, args):
+        if args and args[0] == "query":
+            args = args[1:]
+        elif args and not args[0].startswith("-"):
+            valid = ("query", *tools.DB_TOOLS)
+            suggestion = difflib.get_close_matches(args[0], valid, n=1)
+            hint = f" Did you mean {suggestion[0]!r}?" if suggestion else ""
+            raise click.UsageError(
+                f"Unknown db tool {args[0]!r}.{hint} Available tools: {', '.join(valid)} "
+                "(or pass options directly to 'ofscraper db').",
+                ctx,
+            )
+        return super().parse_args(ctx, args)
+
+
 def db_args(func):
     @click.command(
         "db",
-        help="Print information from the database",
+        cls=_DbCommand,
+        help="Print information from the database. 'ofscraper db' and 'ofscraper db query' are the same.",
         short_help="Print information from the database",
         epilog=tools.db_help_section(),
         show_constraints=True,
