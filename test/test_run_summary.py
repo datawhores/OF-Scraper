@@ -134,6 +134,23 @@ def test_empty_stats_global_summary_logs_single_info_line(caplog):
     assert "GLOBAL RUN TOTALS" not in caplog.text
 
 
+def test_single_creator_skips_duplicate_final_summary_and_matches_global_size_units(caplog):
+    stats = StatsManager()
+    # 116.76 MiB in bytes (122.43 MB decimal) — both summaries must agree
+    size_bytes = int(116.76 * 1024 * 1024)
+    stats.update_stats("alice", DOWNLOAD, [media("Videos", size_bytes)])
+    with caplog.at_level(logging.INFO, logger="shared"):
+        stats.print_summary_by_activity()
+    assert "Final Stats Summary" not in caplog.text
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        stats.print_user_activity_summary("alice", DOWNLOAD)
+        stats.print_global_summary()
+    assert "116.76 MB" in caplog.text
+    assert "122.43 MB" not in caplog.text
+
+
 # --- the run record ---------------------------------------------------------
 
 

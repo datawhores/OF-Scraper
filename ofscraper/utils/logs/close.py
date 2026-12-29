@@ -29,4 +29,4 @@ def gracefulClose():
 
 
 def sendCloseMessage():
-    logging.getLogger("shared").error("Finished Script")
+    logging.getLogger("shared").debug("Finished script")

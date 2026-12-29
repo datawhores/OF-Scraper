@@ -34,7 +34,7 @@ class PostCollection:
         # reason -> media the final filters left out ("already downloaded")
         self.left_out = {}
         self.scanned_areas = set()
-        log.info(f"Initialized PostCollection for {username}")
+        log.debug(f"Initialized PostCollection for {username}")
 
     @property
     def posts(self) -> list[Post]:
@@ -58,14 +58,14 @@ class PostCollection:
         Returns:
             list: A list of unique Media objects.
         """
-        log.info("Filtering all media with specific download filter sequence...")
+        log.debug("Filtering all media with specific download filter sequence...")
 
         # Start with every piece of media in the collection
         media_to_filter = self.all_media
 
         # Apply the exact filter sequence you requested
         filtered_media = helpers.dupefiltermedia(media_to_filter)
-        log.info(f"Returning {len(filtered_media)} items after specific filtering.")
+        log.debug(f"Returning {len(filtered_media)} items after specific filtering.")
         return filtered_media
 
     def get_media_by_types(self, mediatypes: list[str] or str) -> list:
@@ -124,7 +124,7 @@ class PostCollection:
 
         all_media = self._get_prepared_media_from_download_candidates()
 
-        log.info("Applying final 'download' mode filters to media list...")
+        log.debug("Applying final 'download' mode filters to media list...")
         all_media = helpers.seperate_self(all_media)
         all_media = helpers.dupefiltermedia(all_media)
         all_media = helpers.skip_purchased_copies(
@@ -136,7 +136,7 @@ class PostCollection:
         all_media = helpers.ele_count_filter(all_media, username=self.username)
         all_media = helpers.final_media_sort(all_media)
 
-        log.info(f"Returning {len(all_media)} final media items for download.")
+        log.debug(f"Returning {len(all_media)} final media items for download.")
         self.log_left_out()
         return all_media
 
@@ -146,7 +146,7 @@ class PostCollection:
         """
         all_media = self._get_prepared_media_for_metadata()
 
-        log.info("Applying final 'metadata' mode filters to media list...")
+        log.debug("Applying final 'metadata' mode filters to media list...")
         all_media = helpers.seperate_self(all_media)
         all_media = helpers.previous_download_filter(
             all_media, username=self.username, model_id=self.model_id, left_out=self.left_out
@@ -154,7 +154,7 @@ class PostCollection:
         all_media = helpers.ele_count_filter(all_media, username=self.username)
         all_media = helpers.final_media_sort(all_media)
 
-        log.info(f"Returning {len(all_media)} final media items for metadata.")
+        log.debug(f"Returning {len(all_media)} final media items for metadata.")
         self.log_left_out()
         return all_media
 
@@ -317,7 +317,7 @@ class PostCollection:
         and return the aggregated list of media before final filtering.
         """
         candidate_posts = [post for post in self.posts if post.is_download_candidate]
-        log.info(f"Found {len(candidate_posts)} posts marked as download candidates.")
+        log.debug(f"Found {len(candidate_posts)} posts marked as download candidates.")
 
         self._see_who_is_advertised()
         for post in candidate_posts:

@@ -61,7 +61,7 @@ class StateManager:
         # Directly assign the list to preserve its order
         self._queues[activity]["queued"] = list(usernames)
         self._queues[activity]["processed"] = set()  # Reset progress
-        log.info(
+        log.debug(
             f"Queued {len(usernames)} users for the {activity.name} activity in their original order."
         )
 
@@ -219,7 +219,7 @@ class StateManager:
         Clears the 'queued' and 'processed' lists for all ScrapeActivity instances.
         """
         self._clear_queues(EActivity.ScrapeActivity)
-        log.info("Cleared all Scrape activity queues.")
+        log.debug("Cleared all scrape activity queues.")
 
 
 ACTIVITY_MAP = {

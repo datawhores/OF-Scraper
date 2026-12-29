@@ -37,7 +37,7 @@ def scrape_context_manager():
     new_pass()
     log.info("""
 ==============================
-[bold] starting script [/bold]
+[bold]Starting scrape[/bold]
 ==============================
 """)
     try:
@@ -62,7 +62,7 @@ def scrape_context_manager():
     end = datetime.now()
     log.warning(f"""
 ===========================
-[bold] Script Finished [/bold]
+[bold]Scrape finished[/bold]
 Run Time:  [bold]{str(arrow.get(end)-arrow.get(start)).split(".")[0]}[/bold]
 Started At:  [bold]{str(arrow.get(start).format("YYYY-MM-DD HH:mm:ss"))}[/bold]
 Finished At:  [bold]{str(arrow.get(end).format("YYYY-MM-DD HH:mm:ss"))}[/bold]

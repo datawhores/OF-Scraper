@@ -201,7 +201,7 @@ class ModelManager:
         # the queue now holds the selection, so the ticked list isn't needed
         self._ticked_on_cancel = []
         self.clear_scrape_queues()
-        log.info(
+        log.debug(
             f"Final selection contains {len(final_selection)} models. Queuing for all activities."
         )
         for act in activities_to_process:
