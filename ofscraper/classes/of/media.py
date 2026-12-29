@@ -10,6 +10,7 @@ import arrow
 from mpegdash.parser import MPEGDASHParser
 
 import ofscraper.classes.of.base as base
+import ofscraper.classes.of.fields as fields
 import ofscraper.utils.args.accessors.quality as quality
 import ofscraper.utils.config.data as data
 import ofscraper.utils.dates as dates
@@ -24,6 +25,7 @@ class Media(base.base):
     def __init__(self, media, count, post):
         super().__init__()
         self._media = media
+        self._data = fields.MediaData.from_api(media)
         self._count = count
         self._post = post
         self._final_url = None
@@ -37,7 +39,8 @@ class Media(base.base):
         self._lock = asyncio.Lock()
         self._cached_mpd = None
         # a size limit replaces the type with "Forced_skipped" for the download
-        self._type = media.get("type")
+        self._type = self._data.type
+        self._current_type = self._data.type
         # skip_download_script's answers in the current download call, by
         # (track, size); run.download resets them
         self.skip_script_answers = {}
@@ -81,7 +84,8 @@ class Media(base.base):
         based on the two download flags.
         """
         # the download is over: give the item its own type back (#332, #341)
-        if str(self._media.get("type")).lower() == "forced_skipped":
+        if str(self._current_type).lower() == "forced_skipped":
+            self._current_type = self._type
             self._media["type"] = self._type
         if self.download_attempted and self.download_succeeded:
             self.media["download_status"] = "succeeded"
@@ -149,22 +153,22 @@ class Media(base.base):
 
     @property
     def media_source(self):
-        return self._media.get("source", {})
+        return self._data.source or {}
 
     @property
     def files_source(self):
         return {
             key: (inner_dict or {}).get("url")
-            for key, inner_dict in self._media.get("files", {}).items()
+            for key, inner_dict in (self._data.files or {}).items()
         }
 
     @property
     def quality(self):
-        return self._media.get("videoSources", {})
+        return self._data.video_sources or {}
 
     @property
     def mediatype(self):
-        media_type = self._media["type"]
+        media_type = self._current_type
         if media_type == "photo":
             return "Images"
         elif media_type == "gif":
@@ -181,11 +185,11 @@ class Media(base.base):
 
     @property
     def duration(self):
-        return self._media.get("duration") or self.media_source.get("duration")
+        return self._data.duration or self.media_source.get("duration")
 
     @property
     def final_duration(self):
-        return self._media.get("duration") or self.media_source.get("duration") or 0
+        return self._data.duration or self.media_source.get("duration") or 0
 
     @property
     def numeric_duration(self):
@@ -211,7 +215,7 @@ class Media(base.base):
         out = None
         # 1. Try to get the specific quality (but only if it's not "source")
         if quality_val != "source":
-            out = self._media.get("videoSources", {}).get(quality_val)
+            out = (self._data.video_sources or {}).get(quality_val)
 
         # 2. If 'out' is still None, try the first fallback.
         # 3. If that is also None, try the second fallback.
@@ -223,7 +227,7 @@ class Media(base.base):
 
     @property
     def id(self):
-        return self._media["id"]
+        return self._data.id
 
     @property
     def file_postid(self):
@@ -234,7 +238,7 @@ class Media(base.base):
         if self.responsetype == "Profile":
             return True
         return (
-            self._media.get("canView", False)
+            bool(self._data.can_view)
             if (self.url or self.mpd) is not None
             else False
         )
@@ -273,13 +277,11 @@ class Media(base.base):
 
     @property
     def date(self):
-        return (
-            self._media.get("createdAt") or self._media.get("postedAt") or self.postdate
-        )
+        return self._data.date or self.postdate
 
     @property
     def formatted_date(self):
-        date_val = self._media.get("createdAt") or self._media.get("postedAt")
+        date_val = self._data.date
         if date_val:
             return arrow.get(date_val).format("YYYY-MM-DD HH:mm:ss")
         return None
@@ -299,7 +301,7 @@ class Media(base.base):
         if self.protected is False:
             return None
         return (
-            self._media.get("files", {}).get("drm", {}).get("manifest", {}).get("dash")
+            (self._data.files or {}).get("drm", {}).get("manifest", {}).get("dash")
         )
 
     @property
@@ -309,14 +311,14 @@ class Media(base.base):
         if self.protected is False:
             return None
         return (
-            self._media.get("files", {}).get("drm", {}).get("manifest", {}).get("hls")
+            (self._data.files or {}).get("drm", {}).get("manifest", {}).get("hls")
         )
 
     def _drm_signature(self, kind, field):
         if self.url:
             return None
         return (
-            self._media.get("files", {})
+            (self._data.files or {})
             .get("drm", {})
             .get("signature", {})
             .get(kind, {})
@@ -382,7 +384,7 @@ class Media(base.base):
         if not base_url:
             return None
 
-        fansly = self._media.get("fansly")
+        fansly = self._data.fansly
         if fansly and fansly.get("mediaId"):
             # the URL may be a variant's or a stream's, named by the variant
             # id, and which one is chosen can change; the media id does not
@@ -445,7 +447,7 @@ class Media(base.base):
     @property
     def preview(self):
         # Fansly marks previews per item, not per post
-        fansly = self._media.get("fansly")
+        fansly = self._data.fansly
         if fansly is not None:
             return 1 if fansly.get("isPreview") else 0
         return 1 if self.post.preview else 0
@@ -531,6 +533,7 @@ class Media(base.base):
 
     @mediatype.setter
     def mediatype(self, val):
+        self._current_type = val
         self._media["type"] = val
 
     @url.setter
@@ -731,7 +734,7 @@ class Media(base.base):
             return "source"
 
         allowed = quality.get_allowed_qualities()
-        available = self._media.get("videoSources", {})
+        available = self._data.video_sources or {}
 
         # Check from highest to lowest preferred quality
         for qual in allowed:

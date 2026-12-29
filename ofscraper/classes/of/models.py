@@ -1,5 +1,6 @@
 import arrow
 
+import ofscraper.classes.of.fields as fields
 import ofscraper.utils.of_env.of_env as of_env
 
 FORMAT = "YYYY-MM-DD"
@@ -8,6 +9,7 @@ FORMAT = "YYYY-MM-DD"
 class Model:
     def __init__(self, model):
         self._model = model
+        self._data = fields.ModelData.from_api(model)
 
     """
     Pure properties
@@ -21,38 +23,38 @@ class Model:
 
     @property
     def name(self):
-        return self._model["username"]
+        return self._data.username
 
     @property
     def id(self):
-        return self._model["id"]
+        return self._data.id
 
     @property
     def avatar(self):
-        return self._model.get("avatar")
+        return self._data.avatar
 
     @property
     def header(self):
-        return self._model.get("header")
+        return self._data.header
 
     @property
     def sub_price(self):
-        return self._model.get("currentSubscribePrice")
+        return self._data.current_subscribe_price
 
     @property
     def subscribed_data(self):
-        if not self._model.get("subscribedByData"):
+        if not self._data.subscribed_by_data:
             return None
-        return self._model.get("subscribedByData")
+        return self._data.subscribed_by_data
 
     @property
     def subscribed_expired_date(self):
-        return self._model.get("subscribedByExpireDate")
+        return self._data.subscribed_by_expire_date
 
     @property
     def regular_price(self):
         if not self.subscribed_data:
-            return self.model.get("subscribePrice")
+            return self._data.subscribe_price
         return self.subscribed_data.get("regularPrice")
 
     @property
@@ -61,7 +63,7 @@ class Model:
             list(
                 filter(
                     lambda x: x.get("canClaim") is True,
-                    self._model.get("promotions") or [],
+                    self._data.promotions or [],
                 )
             ),
             key=lambda x: x["price"],
@@ -76,7 +78,7 @@ class Model:
     @property
     def all_promo(self):
         return sorted(
-            self._model.get("promotions") or [],
+            self._data.promotions or [],
             key=lambda x: x["price"],
         )
 
@@ -144,26 +146,26 @@ class Model:
             # If the current time is less than (expiration + grace period).
             # we treat it as active for filtering and scanning.
             return (arrow.now().float_timestamp - self.final_expired) <= grace_seconds
-        fansly = self._model.get("fansly")
+        fansly = self._data.fansly
         if isinstance(fansly, dict) and fansly.get("subscribed"):
             return True
         return False
 
     @property
     def last_seen(self):
-        return self._model.get("lastSeen")
+        return self._data.last_seen
 
     @property
     def last_post_date(self):
-        return self._model.get("lastPostDate")
+        return self._data.last_post_date
 
     @property
     def isRealPerformer(self):
-        return self._model.get("isRealPerformer")
+        return self._data.is_real_performer
 
     @property
     def isRestricted(self):
-        return self._model.get("isRestricted")
+        return self._data.is_restricted
 
     @property
     def final_current_price(self):
@@ -190,7 +192,7 @@ class Model:
         if self.subscribed_data:
             return self.subscribed_data.get("regularPrice")
         elif self.model:
-            return self.model.get("subscribePrice")
+            return self._data.subscribe_price
 
     @property
     def final_promo_price(self):
@@ -202,13 +204,13 @@ class Model:
 
     @property
     def last_seen_formatted(self):
-        last_seen = self._model.get("lastSeen")
+        last_seen = self._data.last_seen
         if last_seen:
             return arrow.get(last_seen).format(FORMAT)
 
     @property
     def final_last_seen(self):
-        last_seen = self._model.get("lastSeen")
+        last_seen = self._data.last_seen
         if not last_seen:
             return arrow.now().float_timestamp
         else:

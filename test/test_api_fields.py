@@ -1,8 +1,9 @@
-"""The fields read from posts and messages.
+"""The fields read from posts, messages, media items, and creators (#1171).
 
-POST and MESSAGE have the names and value types of real OnlyFans responses
-(captured in November and December 2026); every value is made up. When the
-API changes, put the new response here: the test that fails names the field.
+POST, MESSAGE, MEDIA, and MODEL have the names and value types of real OnlyFans
+responses (captured in November and December 2026); every value is made up.
+When the API changes, put the new response here: the test that fails names the
+field.
 """
 
 import logging
@@ -11,6 +12,8 @@ from dataclasses import fields
 import pytest
 
 import ofscraper.classes.of.fields as api
+from ofscraper.classes.of.media import Media
+from ofscraper.classes.of.models import Model
 from ofscraper.classes.of.posts import Post
 
 CREATOR = 123
@@ -20,6 +23,8 @@ MEDIA = {
     "files": {"full": {"url": "https://cdn.example.invalid/11.jpg"}},
     "videoSources": {"720": None, "240": None},
 }
+# Stories and Highlights media items omit videoSources and duration
+STORY_MEDIA = {k: v for k, v in MEDIA.items() if k not in ("videoSources", "duration")}
 # what every post has. OnlyFans leaves other fields out when they're empty
 POST = {
     "responseType": "post", "id": 1, "postedAt": "2026-11-05T10:00:00+00:00",
@@ -37,6 +42,22 @@ MESSAGE = {
     "cancelSeconds": 0, "isLiked": False, "canPurchase": False, "canPurchaseReason": "opened",
     "canReport": True, "canBePinned": True, "isPinned": False, "isAddedToBookmarks": False,
     "chatUserId": CREATOR,
+}
+MODEL = {
+    "id": CREATOR, "username": "a_creator", "name": "Creator",
+    "avatar": "https://cdn.example.invalid/avatar.jpg",
+    "header": "https://cdn.example.invalid/header.jpg",
+    "currentSubscribePrice": 5.0, "subscribePrice": 10.0,
+    "subscribedBy": True, "subscribedByAutoprolong": False,
+    "subscribedByExpire": True, "subscribedByExpireDate": "2026-12-31T10:00:00+00:00",
+    "subscribedByData": {
+        "status": "Active", "regularPrice": 10.0, "subscribeAt": "2026-11-01T10:00:00+00:00",
+        "expiredAt": "2026-12-31T10:00:00+00:00", "renewedAt": "2026-12-01T10:00:00+00:00",
+        "subscribes": [{"startDate": "2026-11-01T10:00:00+00:00"}],
+    },
+    "promotions": [{"canClaim": True, "price": 3.0}, {"canClaim": False, "price": 2.0}],
+    "lastSeen": "2026-12-20T10:00:00+00:00", "lastPostDate": "2026-12-19T10:00:00+00:00",
+    "isRealPerformer": True, "isRestricted": False,
 }
 
 
@@ -78,28 +99,107 @@ def test_a_like_is_kept_in_the_response_too():
     assert not post.favorited and post.post["isFavorite"] is False
 
 
-@pytest.mark.parametrize("kind, sample", [(api.POST, POST), (api.MESSAGE, MESSAGE)])
-def test_a_field_that_goes_missing_is_named_once(caplog, kind, sample):
+def test_a_media_item_and_drm_fields():
+    post = Post(POST, CREATOR, "creator")
+    photo = Media(dict(MEDIA), 0, post)
+    assert (photo.id, photo.mediatype, photo.canview, photo.final_duration) == (11, "Images", True, 0)
+    assert photo.url == "https://cdn.example.invalid/11.jpg"
+    assert photo.date == POST["postedAt"]
+
+    drm_raw = {
+        **MEDIA,
+        "id": 12,
+        "type": "video",
+        "duration": 42,
+        "createdAt": "2026-11-06T10:00:00+00:00",
+        "files": {
+            "drm": {
+                "manifest": {
+                    "dash": "https://cdn.example.invalid/12.mpd",
+                    "hls": "https://cdn.example.invalid/12.m3u8",
+                },
+                "signature": {
+                    "dash": {"CloudFront-Policy": "pol", "CloudFront-Key-Pair-Id": "kp", "CloudFront-Signature": "sig"},
+                },
+            }
+        },
+    }
+    video = Media(drm_raw, 1, post)
+    assert (video.id, video.mediatype, video.duration, video.downloadtype) == (12, "Videos", 42, "Protected")
+    assert (video.mpd, video.hls, video.policy) == (
+        "https://cdn.example.invalid/12.mpd",
+        "https://cdn.example.invalid/12.m3u8",
+        "pol",
+    )
+    assert video.date == "2026-11-06T10:00:00+00:00"
+
+    video.mediatype = "Forced_skipped"
+    assert video.mediatype == "Forced_skipped" and video.media["type"] == "Forced_skipped"
+    video.mark_download_skipped()
+    assert video.mediatype == "Videos" and video.media["type"] == "video"
+
+
+def test_a_creator_model():
+    creator = Model(dict(MODEL))
+    assert (creator.id, creator.name) == (CREATOR, "a_creator")
+    assert (creator.avatar, creator.header) == (MODEL["avatar"], MODEL["header"])
+    assert (creator.sub_price, creator.regular_price) == (5.0, 10.0)
+    assert (creator.lowest_promo_claim, creator.lowest_promo_all) == (3.0, 2.0)
+    assert (creator.isRealPerformer, creator.isRestricted) == (True, False)
+    assert (creator.last_seen, creator.last_post_date) == (MODEL["lastSeen"], MODEL["lastPostDate"])
+    assert creator.subscribed == "2026-11-01T10:00:00+00:00"
+
+
+@pytest.mark.parametrize(
+    "kind, sample, field_name",
+    [
+        (api.POST, POST, "isOpened"),
+        (api.MESSAGE, MESSAGE, "isOpened"),
+        (api.MEDIA, MEDIA, "canView"),
+        (api.MODEL, MODEL, "isRestricted"),
+    ],
+)
+def test_a_field_that_goes_missing_is_named_once(caplog, kind, sample, field_name):
     page = [sample] * api.ENOUGH_ITEMS
     with caplog.at_level(logging.WARNING, logger="shared"):
         api.warn_missing(page, kind)
         assert caplog.text == ""
-        renamed = [{("opened" if k == "isOpened" else k): v for k, v in x.items()} for x in page]
+        renamed = [{("renamed_field" if k == field_name else k): v for k, v in x.items()} for x in page]
         api.warn_missing(renamed, kind)
         api.warn_missing(renamed, kind)
     assert [record.getMessage() for record in caplog.records] == [
-        f'OnlyFans sent 5 {kind}s without "isOpened", which every {kind} had before.'
+        f'OnlyFans sent 5 {kind}s without "{field_name}", which every {kind} had before.'
         " Its API may have changed, and some content may be missed or misnamed until"
         " OF-Scraper is updated. Please report this message"]
 
 
-@pytest.mark.parametrize("kind, sample", [(api.POST, POST), (api.MESSAGE, MESSAGE)])
-def test_every_field_a_kind_always_has_is_checked(kind, sample):
-    for item in fields(api.PostData):
+@pytest.mark.parametrize(
+    "kind, sample, data_cls",
+    [
+        (api.POST, POST, api.PostData),
+        (api.MESSAGE, MESSAGE, api.PostData),
+        (api.MEDIA, MEDIA, api.MediaData),
+        (api.MODEL, MODEL, api.ModelData),
+    ],
+)
+def test_every_field_a_kind_always_has_is_checked(kind, sample, data_cls):
+    for item in fields(data_cls):
         if kind in item.metadata["always"]:
             names = item.metadata["names"]
             without = {k: v for k, v in sample.items() if k not in names}
             assert api.missing([without] * api.ENOUGH_ITEMS, kind) == [" or ".join(names)]
+
+
+def test_post_page_also_checks_nested_media_fields(caplog):
+    renamed_media = {k: v for k, v in MEDIA.items() if k != "files"}
+    page = [{**POST, "id": n, "media": [renamed_media]} for n in range(1, api.ENOUGH_ITEMS + 1)]
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        api.warn_missing(page, api.POST)
+    assert [record.getMessage() for record in caplog.records] == [
+        'OnlyFans sent 5 media items without "files", which every media item had before.'
+        " Its API may have changed, and some content may be missed or misnamed until"
+        " OF-Scraper is updated. Please report this message"
+    ]
 
 
 def test_one_item_with_the_field_or_a_short_page_is_no_change():
@@ -140,3 +240,162 @@ def test_the_scans_check_each_page(area, monkeypatch):
 
     asyncio.run(go())
     assert seen == [(6, kind)]
+
+
+def test_subscription_scan_checks_each_page(monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    import ofscraper.data.api.subscriptions.subscriptions as subs
+
+    page = [{**MODEL, "id": number, "username": f"creator_{number}"} for number in range(1, 7)]
+    seen = []
+    monkeypatch.setattr(api, "warn_missing", lambda items, kind: seen.append((len(items), kind)))
+
+    calls = 0
+
+    @asynccontextmanager
+    async def respond(**kwargs):
+        nonlocal calls
+        calls += 1
+        payload = {"list": page, "hasMore": False} if calls == 1 else {"list": [], "hasMore": False}
+
+        async def body():
+            return payload
+
+        yield SimpleNamespace(status=200, json_=body)
+
+    async def go():
+        async for _ in subs._scrape_subscriptions(
+            SimpleNamespace(requests_async=respond), "subscriptionsActiveEP", "active"
+        ):
+            pass
+
+    asyncio.run(go())
+    assert seen == [(6, api.MODEL)]
+
+
+def test_secondary_endpoints_check_each_page(monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    import ofscraper.data.api.highlights as highlights
+    import ofscraper.data.api.paid as paid
+    import ofscraper.data.api.pinned as pinned
+
+    seen = []
+    monkeypatch.setattr(api, "warn_missing", lambda items, kind: seen.append(("single", len(items), kind)))
+    monkeypatch.setattr(api, "warn_missing_mixed", lambda items: seen.append(("mixed", len(items))))
+    monkeypatch.setattr(api, "warn_missing_media", lambda items: seen.append(("media", len(items))))
+
+    @asynccontextmanager
+    async def respond_pinned(**kwargs):
+        async def body():
+            return {"list": [{**POST, "id": n} for n in range(1, 7)], "hasMore": False}
+
+        yield SimpleNamespace(status=200, json_=body)
+
+    @asynccontextmanager
+    async def respond_paid(**kwargs):
+        async def body():
+            return {"list": [{**POST, "id": 1}, {**MESSAGE, "id": 2}], "hasMore": False}
+
+        yield SimpleNamespace(status=200, json_=body)
+
+    @asynccontextmanager
+    async def respond_stories(**kwargs):
+        async def body():
+            return [{"id": 1, "media": [MEDIA]}]
+
+        yield SimpleNamespace(status=200, json_=body)
+
+    @asynccontextmanager
+    async def respond_highlights(**kwargs):
+        async def body():
+            return {"stories": [{"id": 2, "media": [MEDIA]}]}
+
+        yield SimpleNamespace(status=200, json_=body)
+
+    async def go():
+        async for _ in pinned.scrape_pinned_posts(SimpleNamespace(requests_async=respond_pinned), CREATOR):
+            pass
+        async for _ in paid.scrape_paid(SimpleNamespace(requests_async=respond_paid), "a_creator"):
+            pass
+        async for _ in highlights.scrape_stories(SimpleNamespace(requests_async=respond_stories), CREATOR):
+            pass
+        async for _ in highlights.scrape_highlights_from_list(
+            SimpleNamespace(requests_async=respond_highlights), 55
+        ):
+            pass
+
+    asyncio.run(go())
+    assert seen == [
+        ("single", 6, api.POST),
+        ("mixed", 2),
+        ("media", 1),
+        ("media", 1),
+    ]
+
+
+def test_stories_and_highlights_without_video_sources_or_duration_do_not_warn(caplog):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    import ofscraper.data.api.highlights as highlights
+
+    story_page = [
+        {"id": n, "media": [{**STORY_MEDIA, "id": 100 + n}]}
+        for n in range(1, api.ENOUGH_ITEMS + 1)
+    ]
+
+    @asynccontextmanager
+    async def respond_stories(**kwargs):
+        async def body():
+            return story_page
+
+        yield SimpleNamespace(status=200, json_=body)
+
+    @asynccontextmanager
+    async def respond_highlights(**kwargs):
+        async def body():
+            return {"stories": story_page}
+
+        yield SimpleNamespace(status=200, json_=body)
+
+    broken_story_page = [
+        {"id": n, "media": [{k: v for k, v in STORY_MEDIA.items() if k != "files"}]}
+        for n in range(1, api.ENOUGH_ITEMS + 1)
+    ]
+
+    @asynccontextmanager
+    async def respond_broken_stories(**kwargs):
+        async def body():
+            return broken_story_page
+
+        yield SimpleNamespace(status=200, json_=body)
+
+    async def go():
+        async for _ in highlights.scrape_stories(SimpleNamespace(requests_async=respond_stories), CREATOR):
+            pass
+        async for _ in highlights.scrape_highlights_from_list(
+            SimpleNamespace(requests_async=respond_highlights), 55
+        ):
+            pass
+
+    async def go_broken():
+        async for _ in highlights.scrape_stories(SimpleNamespace(requests_async=respond_broken_stories), CREATOR):
+            pass
+
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        asyncio.run(go())
+        assert caplog.records == []
+        asyncio.run(go_broken())
+
+    assert [record.getMessage() for record in caplog.records] == [
+        'OnlyFans sent 5 media items without "files", which every media item had before.'
+        " Its API may have changed, and some content may be missed or misnamed until"
+        " OF-Scraper is updated. Please report this message"
+    ]
