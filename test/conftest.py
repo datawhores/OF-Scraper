@@ -134,6 +134,39 @@ def _no_onlyfans_socket(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _settled_pilot_pause(monkeypatch):
+    # A bare pilot.pause() handles the messages already queued, then waits
+    # until the process looks idle by comparing CPU time with wall time. On
+    # Windows the CPU clock moves in ~16 ms steps, so a short burst of work
+    # reads as idle and pause() returned while the messages those first ones
+    # posted (an Input or Select change reaching the screen) were still
+    # queued: Textual tests failed now and then on Windows only. Keep
+    # handling messages until every queue is empty.
+    if "textual" not in sys.modules:
+        yield
+        return
+    from textual.pilot import Pilot
+
+    original = Pilot.pause
+
+    async def pause(self, delay=None):
+        await original(self, delay)
+        if delay is not None:
+            return
+        for _ in range(50):
+            try:
+                nodes = [self.app, *self.app.screen.walk_children(with_self=True)]
+            except Exception:  # noqa: BLE001 - no screen yet or the app is closing; nothing to wait for
+                return
+            if not any(node.message_queue_size for node in nodes):
+                return
+            await original(self)
+
+    monkeypatch.setattr(Pilot, "pause", pause)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _stop_live_display():
     # A prompt leaves the live display running, and its thread keeps drawing.
     # In a later test in the worker it then read that test's stand-in settings
