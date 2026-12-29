@@ -11,7 +11,7 @@ import ofscraper.utils.profiles.tools as profile_tools
 log = logging.getLogger("shared")
 
 
-def prepare(menu=False):
+def prepare(menu=False, prebuilt=False):
     session = manager.Manager.session.aget_ofsession(
         sem_count=of_env.getattr("API_REQ_SEM_MAX"),
         total_timeout=of_env.getattr("API_TIMEOUT_PER_TASK"),
@@ -21,7 +21,7 @@ def prepare(menu=False):
     profile_tools.print_current_profile()
     init.print_sign_status()
     actions.select_areas()
-    if menu is True:
+    if menu is True and not prebuilt:
         actions.set_scrape_paid()
     manager.Manager.stats_manager.clear_scraper_activity_stats()
     userdata = manager.Manager.current_model_manager.prepare_scraper_activity()

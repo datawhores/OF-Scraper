@@ -60,16 +60,16 @@ class scraperManager(CommandManager):
     def __init__(self):
         super().__init__()
 
-    def runner(self, menu=False):
+    def runner(self, menu=False, prebuilt=False):
         with stop.interrupt_handler():
             try:
-                self._runner(menu=menu)
+                self._runner(menu=menu, prebuilt=prebuilt)
             except stop.DownloadsStopped:
                 final_action("stopped")
                 if not menu:
                     raise SystemExit(130)
 
-    def _runner(self, menu=False):
+    def _runner(self, menu=False, prebuilt=False):
         check_auth(include_main_menu=menu)
         if live.once_enabled():
             # --live: record who is live now, then do the other actions
@@ -86,11 +86,11 @@ class scraperManager(CommandManager):
                         pass
 
                     elif settings.get_settings().users_first:
-                        userdata, session = prepare(menu=menu)
+                        userdata, session = prepare(menu=menu, prebuilt=prebuilt)
                         self._process_users_actions_user_first(userdata, session)
                     else:
 
-                        userdata, session = prepare(menu=menu)
+                        userdata, session = prepare(menu=menu, prebuilt=prebuilt)
                         self._process_users_actions_normal(userdata, session)
 
                 final_action()
