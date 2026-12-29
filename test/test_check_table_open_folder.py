@@ -411,9 +411,7 @@ def test_a_relative_save_location_gives_an_absolute_creator_folder(
 # ------------------------------------------------------------------- the table
 
 
-class _Settings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings
 
 
 def _table_row(index, username, downloaded=False, directory=None, filename=None):
@@ -489,8 +487,8 @@ def _drive(rows, steps):
 
 
 async def _settle(pilot):
-    for _ in range(5):
-        await pilot.pause(0.02)
+    for _ in range(2):
+        await pilot.pause()
 
 
 def test_o_key_and_button(opened, tmp_path):

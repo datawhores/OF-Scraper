@@ -188,3 +188,23 @@ def _isolate_event_loop():
         asyncio.set_event_loop(None)
         if loop is not None and not loop.is_closed():
             loop.close()
+
+
+@pytest.fixture
+def make_settings():
+    from settings_helpers import build_settings
+
+    return build_settings
+
+
+@pytest.fixture
+def patch_settings(monkeypatch):
+    import ofscraper.utils.settings as app_settings
+    from settings_helpers import build_settings
+
+    def _apply(**overrides):
+        stub = build_settings(**overrides)
+        monkeypatch.setattr(app_settings, "get_settings", lambda *a, **k: stub)
+        return stub
+
+    return _apply

@@ -9,9 +9,7 @@ import pytest
 import ofscraper.filters.media.filters as filters
 
 
-class _Settings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings
 
 
 def _patch_settings(monkeypatch, **overrides):

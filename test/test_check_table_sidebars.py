@@ -20,9 +20,7 @@ from textual.widgets import Input, Label, SelectionList
 import ofscraper.classes.table.app as table_app
 
 
-class _Settings_layout(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_layout
 
 
 def _row_layout(index, text, mediatype, length, price):
@@ -87,8 +85,8 @@ def _drive_layout(steps):
 
 
 async def _settle_layout(pilot):
-    for _ in range(5):
-        await pilot.pause(0.02)
+    for _ in range(2):
+        await pilot.pause()
 
 
 @pytest.mark.parametrize(
@@ -221,7 +219,7 @@ def test_clear_filters_resets_every_filter_and_keeps_the_sidebar_open():
 import asyncio
 import queue
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import create_autospec
 
 import pytest
 from textual.widgets import Button, Input, Static
@@ -230,9 +228,7 @@ import ofscraper.classes.table.app as table_app
 from ofscraper.utils.sizes import GB, KB, MB, format_size, parse_whole_number, split_size
 
 
-class _Settings_sizeunits(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_sizeunits
 
 
 def _row_sizeunits(index):
@@ -268,7 +264,7 @@ def args(monkeypatch, tmp_path, request):
     monkeypatch.setattr(table_app.settings, "get_settings", lambda *a, **k: current)
     saved = SimpleNamespace(
         text=False, text_only=False, size_min=None, size_max=None,
-        current=current, update_args=Mock(),
+        current=current, update_args=create_autospec(table_app.settings.update_args, spec_set=True),
     )
     monkeypatch.setattr(table_app.settings, "get_args", lambda *a, **k: saved)
     monkeypatch.setattr(table_app.settings, "update_args", saved.update_args)
@@ -290,8 +286,8 @@ def _drive_sizeunits(steps):
 
 
 async def _settle_sizeunits(pilot):
-    for _ in range(5):
-        await pilot.pause(0.02)
+    for _ in range(2):
+        await pilot.pause()
 
 
 async def _set(pilot, app, field, number=None, unit=None):
@@ -493,9 +489,7 @@ from textual.widgets import Static
 import ofscraper.classes.table.app as table_app
 
 
-class _Settings_sizenote(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings_sizenote
 
 
 @pytest.fixture

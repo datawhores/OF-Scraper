@@ -17,9 +17,7 @@ def _model(name, *, current=0, renewal=0, regular=0, promo=0):
     )
 
 
-class _Settings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings
 
 
 def _patch_settings(monkeypatch, **overrides):

@@ -12,9 +12,7 @@ from ofscraper.classes.of.models import Model
 from ofscraper.utils.args.parse.arguments.user_sort import sort_by_option
 
 
-class _Settings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings
 
 
 def _patch_settings(monkeypatch, **overrides):

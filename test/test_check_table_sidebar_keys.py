@@ -18,9 +18,7 @@ import ofscraper.classes.table.app as table_app
 pytestmark = pytest.mark.slow
 
 
-class _Settings(SimpleNamespace):
-    def __getattr__(self, name):
-        return None
+from settings_helpers import build_settings as _Settings
 
 
 def _row(index):
@@ -79,8 +77,8 @@ def _drive(steps):
 
 async def _settle(pilot):
     # let Textual handle the Hide events and any focus changes they cause
-    for _ in range(5):
-        await pilot.pause(0.02)
+    for _ in range(2):
+        await pilot.pause()
 
 
 def _open(app, sidebar_id):
