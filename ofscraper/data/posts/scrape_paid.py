@@ -5,6 +5,7 @@ import ofscraper.commands.metadata.metadata as metadata
 import ofscraper.commands.scraper.actions.download.download as download
 import ofscraper.data.posts.post as OF
 import ofscraper.managers.manager as manager
+import ofscraper.sites as sites
 import ofscraper.utils.live.screens as progress_utils
 import ofscraper.utils.live.updater as progress_updater
 import ofscraper.utils.settings as settings
@@ -28,6 +29,11 @@ async def scrape_paid_all() -> List[str]:
     """
     Scrapes and processes all paid content, either for metadata or download.
     """
+    if not sites.supports_scrape_paid():
+        log.warning(
+            "--scrape-paid is for OnlyFans only; use --posts Purchased for Fansly purchases."
+        )
+        return []
 
     # Prefill modelmanager.all_models property
     # Does not effected queued models

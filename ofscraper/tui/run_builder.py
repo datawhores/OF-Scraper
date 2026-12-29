@@ -410,7 +410,8 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                             )
                             yield Checkbox(
                                 "All Paid",
-                                value=self._initial_config.scrape_paid,
+                                value=False if self._is_fansly else self._initial_config.scrape_paid,
+                                disabled=self._is_fansly,
                                 id="rb_opt_scrape_paid",
                             )
 
@@ -606,8 +607,13 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             areas=areas if mode != "check" else (),
             usernames=ordered_users,
             mediatypes=mediatypes,
-            # the checkbox is in the Scrape actions group, hidden in other modes
-            scrape_paid=self.query_one("#rb_opt_scrape_paid", Checkbox).value if mode == "scrape" else False,
+            # the checkbox is in the Scrape actions group, hidden in other modes;
+            # Fansly uses the Purchased area instead of OnlyFans' global All Paid page
+            scrape_paid=(
+                False
+                if self._is_fansly or mode != "scrape"
+                else self.query_one("#rb_opt_scrape_paid", Checkbox).value
+            ),
             metadata_mode=metadata_mode,
             check_area=check_area,
             block_ads=self.query_one("#rb_opt_block_ads", Checkbox).value if mode == "scrape" else False,
@@ -634,7 +640,9 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             for mt in MEDIATYPE_CHOICES:
                 self.query_one(f"#rb_mt_{mt.lower()}", Checkbox).value = mt in config.mediatypes
 
-            self.query_one("#rb_opt_scrape_paid", Checkbox).value = config.scrape_paid
+            self.query_one("#rb_opt_scrape_paid", Checkbox).value = (
+                False if self._is_fansly else config.scrape_paid
+            )
             self.query_one("#rb_opt_block_ads", Checkbox).value = config.block_ads
             self.query_one("#rb_opt_nfo", Checkbox).value = config.nfo
             self.query_one("#rb_opt_allow_dupes", Checkbox).value = config.allow_dupes

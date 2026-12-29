@@ -652,3 +652,44 @@ def test_run_button_does_not_stick_preset_dry_run():
         assert app.return_value.config.dry_run is False
 
     asyncio.run(_exercise())
+
+
+def test_fansly_run_builder_disables_all_paid_checkbox():
+    from textual.widgets import Checkbox
+
+    async def _exercise():
+        app = RunBuilderApp(
+            _sample_creators(),
+            initial_config=RunConfig(
+                mode="scrape",
+                actions=("download",),
+                areas=("Purchased",),
+                usernames=("a_creator",),
+                scrape_paid=True,
+            ),
+            snapshot=_sample_snapshot(),
+            is_fansly=True,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            cb = app.screen.query_one("#rb_opt_scrape_paid", Checkbox)
+            assert cb.disabled is True
+            assert cb.value is False
+            cfg = app.screen.current_config()
+            assert cfg.scrape_paid is False
+
+    asyncio.run(_exercise())
+
+
+def test_scrape_paid_all_is_skipped_on_fansly(monkeypatch):
+    import ofscraper.data.posts.scrape_paid as scrape_paid_mod
+
+    monkeypatch.setattr(scrape_paid_mod.sites, "supports_scrape_paid", lambda site=None: False)
+    called = []
+    monkeypatch.setattr(
+        scrape_paid_mod,
+        "process_scrape_paid",
+        lambda: called.append(True),
+    )
+    assert scrape_paid_mod.scrape_paid_all() == []
+    assert called == []
