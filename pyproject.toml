@@ -58,7 +58,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["autopep8>=2.0.2,<2.4.0", "pyinstaller"]
+dev = ["autopep8>=2.0.2,<2.5.0", "pyinstaller"]
 test = [
   "pytest>=9.0.3,<9.3.0",
   "pytest-xdist>=3.6.0,<4",
