@@ -78,6 +78,16 @@ def hide_secrets(auth):
             sensitive.add_sensitive_pattern(
                 re.compile(re.escape(str(value))), replacement
             )
+    extra = auth.get("cookies")
+    if isinstance(extra, dict):
+        sensitive_names = {"auth_hash", "csrf", "fp", "st"}
+        for name, value in extra.items():
+            text = str(value) if value is not None else ""
+            min_len = MIN_SECRET_LENGTH if name in sensitive_names else 16
+            if len(text) >= min_len:
+                sensitive.add_sensitive_pattern(
+                    re.compile(re.escape(text)), f"{{{name}}}"
+                )
 
 
 def edit_auth():

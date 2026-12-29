@@ -38,6 +38,7 @@ import time
 import aiohttp
 import psutil
 
+from ofscraper.utils.auth import data as auth_data
 from ofscraper.utils.auth import site_rule
 from ofscraper.utils.auth.utils import safari_window
 from ofscraper.utils.context.run_async import run
@@ -198,13 +199,17 @@ def _auth(cookies: dict, token, user_agent):
     user = cookies.get("auth_id") or ""
     if not (user.isdecimal() and int(user) and cookies.get("sess") and token and user_agent):
         return None
-    return {
+    data = {
         "sess": cookies["sess"],
         "auth_id": user,
         "auth_uid": cookies.get(f"auth_uid_{user}", ""),
         "user_agent": user_agent,
         "x-bc": token,
     }
+    extra = auth_data.extra_cookies(cookies)
+    if extra:
+        data["cookies"] = extra
+    return data
 
 
 # ------------------------------------------------------------------ Chromium
@@ -271,9 +276,15 @@ async def _chromium(path, profile, page):
                 while True:
                     try:
                         jar = (await _call(ws, "Storage.getCookies")).get("cookies") or ()
+                        now = time.time()
                         cookies = {
                             c["name"]: c["value"] for c in jar
-                            if c["domain"].lstrip(".") == "onlyfans.com"
+                            if auth_data.is_onlyfans_cookie_domain(c.get("domain"))
+                            and not (
+                                isinstance(c.get("expires"), (int, float))
+                                and c["expires"] > 0
+                                and c["expires"] <= now
+                            )
                         }
                         # the page is only asked once, when the cookies say someone is
                         # logged in; 2FA and age checks can still change the cookies
@@ -430,7 +441,7 @@ def _firefox_cookies(profile) -> dict:
     if not file.is_file():
         return {}
     jar = browser_cookie3.firefox(cookie_file=str(file), domain_name="onlyfans.com")
-    return {c.name: c.value for c in jar}
+    return auth_data.cookies_from_jar(jar)
 
 
 def _firefox_token(profile):
