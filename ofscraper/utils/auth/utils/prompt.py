@@ -15,6 +15,7 @@ import logging
 import sqlite3
 
 import ofscraper.prompts.prompts as prompts
+import ofscraper.utils.auth.data as auth_data
 import ofscraper.utils.auth.utils.browser_login as browser_login
 import ofscraper.utils.console as console
 from ofscraper.utils.markup import escape_text
@@ -35,8 +36,8 @@ def browser_cookie_helper(auth, browserSelect):
         )
         return None
     try:
-        jar = loader(domain_name="onlyfans")
-        temp = {cookie.name: cookie.value for cookie in jar}
+        jar = loader(domain_name="onlyfans.com")
+        temp = auth_data.cookies_from_jar(jar)
     except Exception as e:
         log.debug(f"Browser cookie extraction failed for {browserSelect}: {type(e).__name__}")
         hint = (
@@ -69,6 +70,11 @@ def browser_cookie_helper(auth, browserSelect):
     # the browser's 2FA cookie is named auth_uid_<user id>; another id's
     # cookie, or the old auth.json value, belongs to a different login
     auth["auth_uid"] = temp.get(f"auth_uid_{auth['auth_id']}", "")
+    extra = auth_data.extra_cookies(temp)
+    if extra:
+        auth["cookies"] = extra
+    else:
+        auth.pop("cookies", None)
     console.get_other_console().print(
         "The cookies were read from the browser. You still need its x-bc header and user agent.\nHow to find them: https://cloakedkeys.gitbook.io/ofsc/setup/getting-started/auth",
         style="yellow",

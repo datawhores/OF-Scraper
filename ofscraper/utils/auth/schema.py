@@ -2,13 +2,17 @@ import ofscraper.utils.auth.data as auth_data
 
 
 def auth_schema(auth):
-    return {
+    data = {
         "sess": auth_data.get_session(auth),
         "auth_id": auth_data.get_id(auth),
         "auth_uid": auth_data.get_uid(auth),
         "user_agent": auth_data.get_user_agent(auth),
         "x-bc": auth_data.x_bc(auth),
     }
+    extra = auth_data.get_cookies(auth)
+    if extra:
+        data["cookies"] = extra
+    return data
 
 
 def auth_key_missing(auth):

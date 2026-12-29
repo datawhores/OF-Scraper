@@ -24,6 +24,7 @@ import arrow
 import httpx
 
 import ofscraper.managers.manager as manager
+import ofscraper.utils.auth.data as auth_data
 import ofscraper.utils.auth.file as auth_file
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.const as const
@@ -426,7 +427,7 @@ def add_cookies():
     if settings.get_settings().anon:
         return None
     auth = auth_file.read_auth()
-    cookies = {}
+    cookies = auth_data.extra_cookies(auth.get("cookies"))
     cookies.update({"sess": auth["sess"]})
     cookies.update({"auth_id": auth["auth_id"]})
     cookies.update({"auth_uid_": auth["auth_uid"] or auth["auth_id"]})

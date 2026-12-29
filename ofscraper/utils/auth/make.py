@@ -49,6 +49,7 @@ def _make_auth_attempt(auth, browserSelect):
             style="yellow",
         )
         auth.update(prompts.auth_prompt(auth))
+        auth.pop("cookies", None)
     elif browserSelect.startswith(browser_login.CHOICE):
         auth = auth_prompt.browser_window_login(browserSelect.removeprefix(browser_login.CHOICE))
         if not auth:
@@ -58,6 +59,9 @@ def _make_auth_attempt(auth, browserSelect):
         if not auth:
             return None
     for key, item in auth.items():
+        # the extra browser cookies are a dict; auth_schema cleans those
+        if not isinstance(item, str):
+            continue
         newitem = item.strip()
         newitem = re.sub("^ +", "", newitem)
         newitem = re.sub(" +$", "", newitem)
