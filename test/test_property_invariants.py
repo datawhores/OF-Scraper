@@ -13,6 +13,8 @@ from types import SimpleNamespace
 
 import aiohttp
 import arrow
+import click
+import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
@@ -615,6 +617,132 @@ def _build_verify_machine(tmp_root: Path):
             assert after_rows == before_rows
 
     return VerifyLibraryMachine
+
+
+# --size, --length and --date MIN..MAX set the same values as the -min/-max
+# (or --after/--before) options, with either end left out.
+
+
+def _cli(args):
+    from ofscraper.utils.args.parse.commands.main import program
+
+    params, _ = program.main(args=args, standalone_mode=False, prog_name="OF-Scraper")
+    return params
+
+
+_SIZES = st.builds(
+    "{}{}".format, st.integers(0, 10**9), st.sampled_from(["", "b", "kb", "MB", "gb"])
+)
+_DATES = st.dates(min_value=arrow.get("2000-01-01").date(), max_value=arrow.get("2035-12-31").date()).map(
+    lambda d: d.isoformat()
+)
+_RANGES = [
+    ("--size", "--size-min", "--size-max", ("size_min", "size_max"), _SIZES),
+    ("--length", "--length-min", "--length-max", ("length_min", "length_max"), st.integers(0, 10**6).map(str)),
+    ("--date", "--after", "--before", ("after", "before", "before_original"), _DATES),
+]
+
+
+def _range_case(i):
+    flag, low_flag, high_flag, names, values = _RANGES[i]
+    return st.tuples(
+        st.just(flag), st.just(low_flag), st.just(high_flag), st.just(names),
+        st.none() | values, st.none() | values,
+    ).filter(lambda t: t[4] is not None or t[5] is not None)
+
+
+@FAST_SETTINGS
+@given(case=st.sampled_from(range(len(_RANGES))).flatmap(_range_case))
+def test_range_parses_like_the_min_and_max_options(case):
+    flag, low_flag, high_flag, names, low, high = case
+    old = []
+    if low is not None:
+        old += [low_flag, low]
+    if high is not None:
+        old += [high_flag, high]
+    old = _cli(old)
+    value = f"{low or ''}..{high or ''}"
+    if low is not None and high is not None and old[names[0]] > old[names[1]]:
+        # a range whose ends are the wrong way round is refused; the old
+        # options still take them
+        with pytest.raises(click.BadParameter, match=f"{re.escape(low)} is .* {re.escape(high)}"):
+            _cli([flag, value])
+        return
+    new = _cli([flag, value])
+    for name in names:
+        if name == "before" and high is None:
+            # with no end date, --before is a few days from now: just later
+            assert new[name] > arrow.now() and old[name] > arrow.now()
+        else:
+            assert new[name] == old[name], name
+
+
+@pytest.mark.parametrize("flag, value, message", [
+    ("--size", "2GB..1GB", "2GB is bigger than 1GB"),
+    ("--length", "90..30", "90 is bigger than 30"),
+    ("--date", "2024-02-01..2024-01-01", "2024-02-01 is later than 2024-01-01"),
+])
+def test_range_with_its_ends_reversed_is_a_usage_error(flag, value, message):
+    with pytest.raises(click.BadParameter, match=message):
+        _cli([flag, value])
+    low, high = value.split("..")
+    _cli([flag, f"{low}..{low}"])  # equal ends are fine
+
+
+@FAST_SETTINGS
+@given(
+    flag=st.sampled_from(["--size", "--length", "--date"]),
+    value=st.text("0123456789.kmbg", max_size=12).filter(lambda v: v.count("..") != 1)
+    | st.just(".."),
+)
+def test_range_without_one_separator_or_any_end_is_rejected(flag, value):
+    with pytest.raises(click.UsageError):
+        _cli([flag, value])
+
+
+@pytest.mark.parametrize("args", [
+    ["--size", "1..2", "--size-min", "1"],
+    ["--size-max", "2", "--size", "1..2"],
+    ["--length", "..9", "--length-max", "9"],
+    ["--before", "2024-01-01", "--date", "2023-01-01.."],
+    ["--date", "2023-01-01..", "--after", "2023-01-01"],
+])
+def test_range_with_its_min_or_max_option_is_a_usage_error(args):
+    with pytest.raises(click.UsageError, match="can't be used with"):
+        _cli(args)
+
+
+def test_every_command_with_the_min_max_options_takes_the_range():
+    from ofscraper.utils.args.main import main as commands
+
+    pairs = {"size_min": "size", "length_min": "length", "after": "date"}
+    for cmd in [commands.program, *commands.program.commands.values()]:
+        names = {p.name for p in cmd.params}
+        for old, new in pairs.items():
+            if old in names:
+                assert new in names, (cmd.name, new)
+
+
+def test_every_range_option_names_the_two_params_it_fills():
+    # presets read `fills` so a range on the command line replaces a
+    # preset's min/max and the other way round
+    from ofscraper.utils.args.main import main as commands
+
+    seen = 0
+    for cmd in [commands.program, *commands.program.commands.values()]:
+        names = {p.name for p in cmd.params}
+        for param in cmd.params:
+            if param.name in ("size", "length", "date"):
+                seen += 1
+                assert len(param.fills) == 2 and set(param.fills) <= names, (cmd.name, param.name)
+                assert param.name not in param.fills
+    assert seen
+    by_name = {p.name: p.fills for p in commands.program.params if hasattr(p, "fills")}
+    assert by_name == {
+        "size": ("size_min", "size_max"),
+        "length": ("length_min", "length_max"),
+        "date": ("after", "before"),
+    }
 
 
 def test_verify_apply_and_undo_state_machine(tmp_path):

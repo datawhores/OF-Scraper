@@ -41,3 +41,15 @@ def test_a_value_overrides_the_config_limit(merge):
 
 def test_unset_falls_back_to_the_config(merge):
     assert merge(None, None) == (CONFIG_MIN, CONFIG_MAX)
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("..2kb", (CONFIG_MIN, 2000)),  # the left-out end comes from the config
+    ("2kb..", (2000, CONFIG_MAX)),
+    ("0..0", (0, 0)),  # 0 is no limit, as with --size-min 0
+])
+def test_size_range_falls_back_to_the_config_for_a_missing_end(merge, value, expected):
+    from ofscraper.utils.args.parse.commands.main import program
+
+    params, _ = program.main(args=["--size", value], standalone_mode=False)
+    assert merge(params["size_min"], params["size_max"]) == expected

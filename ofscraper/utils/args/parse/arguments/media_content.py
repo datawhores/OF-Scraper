@@ -5,6 +5,7 @@ from ofscraper.utils.args.callbacks.parse.string import (
     StringSplitParse,
     StringSplitParseTitle,
 )
+from ofscraper.utils.args.parse.arguments.utils.ranges import range_end, range_option
 from ofscraper.utils.args.types.arrow import ArrowType
 from ofscraper.utils.args.types.choice import MultiChoice
 from ofscraper.utils.args.types.size import SizeType
@@ -37,6 +38,7 @@ max_size_option = click.option(
     help="Filter out files larger than the given size (bytes or human-readable, e.g., 10mb)",
     required=False,
     type=SizeType(),
+    callback=range_end("size"),
 )
 
 min_size_option = click.option(
@@ -45,6 +47,15 @@ min_size_option = click.option(
     help="Filter out files smaller than the given size (bytes or human-readable, e.g., 10mb)",
     required=False,
     type=SizeType(),
+    callback=range_end("size"),
+)
+
+
+size_range_option = range_option(
+    "size",
+    "size_min",
+    "size_max",
+    text="Keep files in this size range, e.g. 10mb..1gb; either end can be left out (sets --size-min and --size-max)",
 )
 
 
@@ -64,6 +75,7 @@ length_max = click.option(
     help="Max duration in seconds (whole number, e.g. 90); only applies to videos",
     required=False,
     type=click.IntRange(min=0),
+    callback=range_end("length"),
 )
 length_min = click.option(
     "-lm",
@@ -71,6 +83,13 @@ length_min = click.option(
     help="Min duration in seconds (whole number, e.g. 90); only applies to videos",
     required=False,
     type=click.IntRange(min=0),
+    callback=range_end("length"),
+)
+length_range_option = range_option(
+    "length",
+    "length_min",
+    "length_max",
+    text="Keep videos in this duration range in seconds, e.g. 30..600; either end can be left out (sets --length-min and --length-max)",
 )
 
 
@@ -137,7 +156,9 @@ before_option = click.option(
     "--before",
     help="Process media from posts at or before the given date (YYYY-MM-DD, MM/DD/YYYY or a relative date such as '3 weeks ago') for likes, unlikes, and downloads",
     type=ArrowType(),
-    callback=lambda ctx, param, value: date_helper.before_callback(ctx, param, value),
+    callback=range_end(
+        "date", lambda ctx, param, value: date_helper.before_callback(ctx, param, value)
+    ),
 )
 
 after_option = click.option(
@@ -145,6 +166,15 @@ after_option = click.option(
     "--after",
     help="Process media from posts at or after the given date (YYYY-MM-DD, MM/DD/YYYY or a relative date such as '3 weeks ago') for likes, unlikes, and downloads",
     type=ArrowType(),
+    callback=range_end("date"),
+)
+
+date_range_option = range_option(
+    "date",
+    "after",
+    "before",
+    text="Process media from posts in this date range, e.g. 2024-01-01..2024-06-30; either end can be left out (sets --after and --before)",
+    bigger="is later than",
 )
 
 redownload_option = click.option(

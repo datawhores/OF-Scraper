@@ -9,7 +9,7 @@ def hide_manual_mode(wrapper):
 
 
 def hide_metadata_mode(wrapper):
-    bad_args = ["download_limit", "no_auto_resume", "key_mode", "size_min", "size_max"]
+    bad_args = ["download_limit", "no_auto_resume", "key_mode", "size_min", "size_max", "size"]
     for param in wrapper.params:
         if param.name in bad_args:
             param.hidden = True

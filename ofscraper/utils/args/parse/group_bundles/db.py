@@ -31,11 +31,13 @@ from ofscraper.utils.args.parse.groups.logging import logging_options
 from ofscraper.utils.args.parse.groups.media_filter import (
     length_max,
     length_min,
+    length_range_option,
     max_media_count_option,
     max_size_option,
     media_filter_options_desc,
     media_type_option,
     min_size_option,
+    size_range_option,
 )
 from ofscraper.utils.args.parse.groups.program import program_options
 from ofscraper.utils.args.parse.groups.user_list import userlist_options
@@ -88,8 +90,10 @@ def db_args(func):
     @click.option_group(
         media_filter_options_desc,
         media_type_option,
+        size_range_option,
         min_size_option,
         max_size_option,
+        length_range_option,
         length_min,
         length_max,
         lock_option,

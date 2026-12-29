@@ -3,10 +3,12 @@ import cloup as click
 from ofscraper.utils.args.parse.arguments.media_content import (
     after_option,
     before_option,
+    date_range_option,
     force_all_option,
     force_model_unique_option,
     length_max,
     length_min,
+    length_range_option,
     max_media_count_option,
     max_size_option,
     media_desc_option,
@@ -16,6 +18,7 @@ from ofscraper.utils.args.parse.arguments.media_content import (
     min_size_option,
     quality_option,
     redownload_option,
+    size_range_option,
 )
 
 media_filter_options_desc = "Media Filters Options"
@@ -25,8 +28,10 @@ media_filter_options_help = (
 media_filter_options_tuple = (
     quality_option,
     media_type_option,
+    size_range_option,
     max_size_option,
     min_size_option,
+    length_range_option,
     length_max,
     length_min,
     media_id_filter,
@@ -35,6 +40,7 @@ media_filter_options_tuple = (
     media_desc_option,
     force_all_option,
     force_model_unique_option,
+    date_range_option,
     before_option,
     after_option,
     redownload_option,
