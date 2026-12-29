@@ -39,10 +39,17 @@ def browser_cookie_helper(auth, browserSelect):
         temp = {cookie.name: cookie.value for cookie in jar}
     except Exception as e:
         log.debug(f"Browser cookie extraction failed for {browserSelect}: {type(e).__name__}")
+        hint = (
+            "On macOS, reading Safari's cookies requires granting Full Disk Access to your "
+            "terminal, or choose 'Log In With Safari' instead."
+            if loader_name == "safari"
+            else (
+                "Make sure you are logged in using the default profile, try closing "
+                f"{safe_browser} first, or choose another auth method."
+            )
+        )
         console.get_other_console().print(
-            f"Could not extract OnlyFans cookies from {safe_browser} ({escape_text(e)}). "
-            "Make sure you are logged in using the default profile, try closing "
-            f"{safe_browser} first, or choose another auth method.",
+            f"Could not extract OnlyFans cookies from {safe_browser} ({escape_text(e)}). {hint}",
             style="yellow",
         )
         return None
@@ -76,11 +83,17 @@ def browser_window_login(name):
     it didn't work."""
     path = browser_login.installed().get(name)
     out = console.get_other_console()
+    safari_note = (
+        "  (If an age or ID check asks to upload a file or use your camera, use Chrome or Firefox instead.)\n"
+        if name == "Safari"
+        else ""
+    )
     out.print(
         f"\n[bold]Log in with {name}[/bold]\n"
         "  1. Log in to OnlyFans in the window that opens.\n"
         "  2. Finish any age or ID check it asks for.\n"
-        "  3. Once you see your feed, close the window. Then wait here: it can take up to 10 seconds.\n",
+        "  3. Once you see your feed, close the window. Then wait here: it can take up to 10 seconds.\n"
+        f"{safari_note}",
         style="yellow",
     )
     try:
