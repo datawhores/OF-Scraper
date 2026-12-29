@@ -32,10 +32,10 @@ TAB_ORDER: tuple[tuple[str, str], ...] = (
 # 4-state mapping for advanced_options.remove_hash_match
 HASH_MODE_CHOICES: tuple[str, ...] = ("null", "off", "false", "true")
 HASH_MODE_LABELS: dict[str, str] = {
-    "null": "Defer to OFSC_HASHED_DEFAULT (null)",
-    "off": "Don't hash files (off)",
-    "false": "Hash only, keep duplicates (false)",
-    "true": "Hash and remove duplicates (true)",
+    "null": "Use environment default",
+    "off": "Disabled (don't hash files)",
+    "false": "Hash only (keep duplicates)",
+    "true": "Hash and delete duplicates",
 }
 
 
@@ -149,7 +149,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         label="Date Format",
         kind="str",
         env_vars=("OFSC_DATE_DEFAULT",),
-        help="Arrow date format for {date} placeholder.",
+        help="Format token pattern for {date} placeholders (e.g. MM-DD-YYYY).",
     ),
     SettingSpec(
         key="file_options.textlength",
@@ -158,7 +158,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         kind="int",
         min_value=0,
         env_vars=("OFSC_TEXTLENGTH_DEFAULT",),
-        help="Max caption length in filenames (0 = unlimited).",
+        help="Max caption length in filenames (0 = no limit).",
     ),
     SettingSpec(
         key="file_options.space_replacer",
@@ -175,7 +175,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         kind="choice",
         choices=("letter", "word"),
         env_vars=("OFSC_TEXT_TYPE_DEFAULT",),
-        help="Count textlength in letters or words.",
+        help="Count caption length limit in letters or words.",
     ),
     SettingSpec(
         key="file_options.forbidden_characters",
@@ -201,18 +201,18 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         kind="choice",
         choices=("media_id", "overwrite"),
         env_vars=("OFSC_FILENAME_COLLISION_DEFAULT",),
-        help="How to handle colliding filenames (media_id keeps both; overwrite replaces).",
+        help="Keep both files (adds media ID) or replace the existing file.",
     ),
     # Response type folder names
-    SettingSpec(key="responsetype.timeline", tab="tab_paths", label="Response Type: Timeline", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for timeline posts."),
-    SettingSpec(key="responsetype.message", tab="tab_paths", label="Response Type: Messages", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for messages."),
-    SettingSpec(key="responsetype.archived", tab="tab_paths", label="Response Type: Archived", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for archived posts."),
-    SettingSpec(key="responsetype.paid", tab="tab_paths", label="Response Type: Paid", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for purchased content."),
-    SettingSpec(key="responsetype.stories", tab="tab_paths", label="Response Type: Stories", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for stories."),
-    SettingSpec(key="responsetype.highlights", tab="tab_paths", label="Response Type: Highlights", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for highlights."),
-    SettingSpec(key="responsetype.profile", tab="tab_paths", label="Response Type: Profile", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for profile media."),
-    SettingSpec(key="responsetype.pinned", tab="tab_paths", label="Response Type: Pinned", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for pinned posts."),
-    SettingSpec(key="responsetype.streams", tab="tab_paths", label="Response Type: Streams", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help="Folder name for streams."),
+    SettingSpec(key="responsetype.timeline", tab="tab_paths", label="Timeline", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
+    SettingSpec(key="responsetype.message", tab="tab_paths", label="Messages", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
+    SettingSpec(key="responsetype.archived", tab="tab_paths", label="Archived", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
+    SettingSpec(key="responsetype.paid", tab="tab_paths", label="Purchased", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
+    SettingSpec(key="responsetype.stories", tab="tab_paths", label="Stories", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
+    SettingSpec(key="responsetype.highlights", tab="tab_paths", label="Highlights", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
+    SettingSpec(key="responsetype.profile", tab="tab_paths", label="Profile", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
+    SettingSpec(key="responsetype.pinned", tab="tab_paths", label="Pinned", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
+    SettingSpec(key="responsetype.streams", tab="tab_paths", label="Streams", kind="str", env_vars=("OFSC_RESPONSE_TYPE_DEFAULT",), help=""),
     # --- Downloads ---
     SettingSpec(
         key="download_options.filter",
@@ -260,7 +260,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         label="Min Free Disk Space",
         kind="size",
         env_vars=("OFSC_SYSTEM_FREEMIN_DEFAULT",),
-        help="Bytes or human size (e.g. 10GB, 500MB; 0 = off).",
+        help="Minimum free disk space (e.g. 10GB, 500MB; 0 = off).",
     ),
     SettingSpec(
         key="download_options.max_post_count",
@@ -269,7 +269,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         kind="int",
         min_value=0,
         env_vars=("OFSC_MAX_COUNT_DEFAULT",),
-        help="Limit items per creator (0 = unlimited).",
+        help="Limit items per creator (0 = no limit).",
     ),
     SettingSpec(
         key="content_filter_options.block_ads",
@@ -285,7 +285,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         label="Max File Size",
         kind="size",
         env_vars=("OFSC_FILE_SIZE_MAX_DEFAULT",),
-        help="Bytes or human size (e.g. 500MB; 0 = no limit).",
+        help="Maximum file size (e.g. 500MB; 0 = no limit).",
     ),
     SettingSpec(
         key="content_filter_options.file_size_min",
@@ -293,7 +293,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         label="Min File Size",
         kind="size",
         env_vars=("OFSC_FILE_SIZE_MIN_DEFAULT",),
-        help="Bytes or human size (e.g. 1MB; 0 = no limit).",
+        help="Minimum file size (e.g. 1MB; 0 = no limit).",
     ),
     SettingSpec(
         key="content_filter_options.length_max",
@@ -328,7 +328,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         label="Download Speed Limit",
         kind="size",
         env_vars=("OFSC_DOWNLOAD_LIMIT_DEFAULT",),
-        help="Bytes/sec or human size (e.g. 10MB; 0 = unlimited).",
+        help="Max download speed per second (e.g. 10MB; 0 = no limit).",
     ),
     # --- Livestreams ---
     SettingSpec(
@@ -458,12 +458,12 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         kind="hash_mode",
         choices=HASH_MODE_CHOICES,
         env_vars=("OFSC_HASHED_DEFAULT",),
-        help="4-state setting: null (env default), off (no hashing), false (hash only), true (delete dupes).",
+        help="Detect duplicate downloads by file hash.",
     ),
     SettingSpec(
         key="advanced_options.infinite_loop_action_mode",
         tab="tab_advanced",
-        label="Infinite Loop Action Mode",
+        label="Return to Menu After Scrape",
         kind="bool",
         env_vars=("OFSC_INFINITE_LOOP_DEFAULT",),
         help="Prompt for another action after each scrape finishes.",
@@ -482,7 +482,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         label="Default User List",
         kind="list",
         env_vars=("OFSC_DEFAULT_USER_LIST",),
-        help="Comma-separated default --user-list names.",
+        help="Comma-separated creator list names to include by default.",
     ),
     SettingSpec(
         key="advanced_options.default_black_list",
@@ -490,7 +490,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         label="Default Black List",
         kind="list",
         env_vars=("OFSC_DEFAULT_BLACK_LIST",),
-        help="Comma-separated default --black-list names.",
+        help="Comma-separated creator list names to exclude by default.",
     ),
     SettingSpec(
         key="advanced_options.env_files",

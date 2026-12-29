@@ -207,9 +207,9 @@ class SiteSwitchModal(ModalScreen[tuple[str, str] | None]):
         self._cancel_label = cancel_label
         self._choices: list[tuple[tuple[str, str], str]] = [
             (("onlyfans", "session"), "OnlyFans — this session only"),
-            (("onlyfans", "profile"), "OnlyFans — save as profile default (site.json)"),
+            (("onlyfans", "profile"), "OnlyFans — save as profile default"),
             (("fansly", "session"), "Fansly — this session only"),
-            (("fansly", "profile"), "Fansly — save as profile default (site.json)"),
+            (("fansly", "profile"), "Fansly — save as profile default"),
         ]
 
     def compose(self) -> ComposeResult:
@@ -222,10 +222,6 @@ class SiteSwitchModal(ModalScreen[tuple[str, str] | None]):
         ]
         with Vertical(classes="ofsc_modal_box"):
             yield Static("Switch Active Site", classes="ofsc_modal_title")
-            yield Static(
-                "Choose a site and whether to apply it for this session or save it to the active profile:",
-                classes="ofsc_modal_message",
-            )
             yield OptionList(*options, id="modal_choices", classes="ofsc_modal_list")
             with Horizontal(classes="ofsc_modal_actions"):
                 yield Button(self._cancel_label, id="modal_cancel")

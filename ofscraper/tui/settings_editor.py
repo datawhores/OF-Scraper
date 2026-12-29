@@ -20,6 +20,7 @@ from textual.screen import Screen
 from textual.widgets import (
     Button,
     Checkbox,
+    Collapsible,
     Footer,
     Input,
     Select,
@@ -148,26 +149,55 @@ SETTINGS_EDITOR_CSS = (
     display: none;
 }
 
-#se_preview_box, #se_overrides_box {
+.se_section_title {
+    text-style: bold;
+    color: $primary;
+    margin-top: 1;
+    height: auto;
+}
+
+#se_preview_box {
     height: auto;
     width: 100%;
-    padding: 1;
+    padding: 0 1;
     margin-bottom: 1;
     background: $surface;
     border: solid $primary;
     layout: vertical;
 }
 
-#se_preview_title, #se_overrides_title {
+#se_preview_header {
+    height: auto;
+    width: 100%;
+    layout: horizontal;
+    align-vertical: middle;
+}
+
+#se_preview_title {
     text-style: bold;
     color: $primary;
+    width: 1fr;
     height: auto;
 }
 
-#se_path_preview {
+#se_preview_creator {
+    width: 28;
+}
+
+#se_overrides_box {
     height: auto;
-    color: $accent;
+    width: 100%;
+    padding: 0 1;
     margin-top: 1;
+    background: $surface;
+    layout: vertical;
+}
+
+#se_path_preview {
+    height: 1;
+    overflow: hidden;
+    color: $accent;
+    margin-top: 0;
 }
 
 #se_path_preview.-error {
@@ -219,6 +249,10 @@ SETTINGS_EDITOR_CSS = (
     padding: 1;
     border: solid $panel;
     layout: vertical;
+}
+
+#se_conn_results.-hidden {
+    display: none;
 }
 
 #se_bottom_bar {
@@ -474,36 +508,49 @@ class SettingsEditorScreen(Screen[bool]):
             if tab_id == "tab_paths":
                 creator_names = self._preview_creator_names()
                 with Vertical(id="se_preview_box"):
-                    yield Static("Live Path Preview", id="se_preview_title")
-                    yield Select(
-                        [(name, name) for name in creator_names],
-                        value=creator_names[0],
-                        allow_blank=False,
-                        id="se_preview_creator",
-                    )
+                    with Horizontal(id="se_preview_header"):
+                        yield Static("Live Path Preview", id="se_preview_title")
+                        yield Select(
+                            [(name, name) for name in creator_names],
+                            value=creator_names[0],
+                            allow_blank=False,
+                            id="se_preview_creator",
+                        )
                     yield Static("", id="se_path_preview")
 
-                with Vertical(id="se_overrides_box"):
-                    yield Static("Per-Creator & Per-Type Path Overrides", id="se_overrides_title")
-                    yield Static("", id="se_overrides_summary")
-                    with Horizontal(classes="se_inline_bar"):
-                        yield Select(
-                            [("Creator override", "creator"), ("Type override", "type")],
-                            value="creator",
-                            allow_blank=False,
-                            id="se_ovr_kind",
-                        )
-                        yield Input(placeholder="Creator username or type (e.g. stories)", id="se_ovr_name")
-                    with Horizontal(classes="se_inline_bar"):
-                        yield Input(placeholder="save_location override (optional)", id="se_ovr_save")
-                        yield Input(placeholder="dir_format override (optional)", id="se_ovr_dir")
-                        yield Input(placeholder="file_format override (optional)", id="se_ovr_file")
-                    with Horizontal(classes="se_inline_bar"):
-                        yield Button("Add / Update Override", id="se_btn_ovr_save", compact=True)
-                        yield Button("Remove Override", id="se_btn_ovr_remove", compact=True)
+                regular_specs = [s for s in specs if not s.key.startswith("responsetype.")]
+                resp_specs = [s for s in specs if s.key.startswith("responsetype.")]
+                for spec in regular_specs:
+                    yield from self._compose_field(spec)
+                if resp_specs:
+                    yield Static("Folder Names", classes="se_section_title")
+                    for spec in resp_specs:
+                        yield from self._compose_field(spec)
 
-            for spec in specs:
-                yield from self._compose_field(spec)
+                with Collapsible(
+                    title="Per-Creator & Per-Type Path Overrides",
+                    collapsed=not bool(self._creator_options or self._type_options),
+                ):
+                    with Vertical(id="se_overrides_box"):
+                        yield Static("", id="se_overrides_summary")
+                        with Horizontal(classes="se_inline_bar"):
+                            yield Select(
+                                [("Creator override", "creator"), ("Type override", "type")],
+                                value="creator",
+                                allow_blank=False,
+                                id="se_ovr_kind",
+                            )
+                            yield Input(placeholder="Creator username or type (e.g. stories)", id="se_ovr_name")
+                        with Horizontal(classes="se_inline_bar"):
+                            yield Input(placeholder="save_location override (optional)", id="se_ovr_save")
+                            yield Input(placeholder="dir_format override (optional)", id="se_ovr_dir")
+                            yield Input(placeholder="file_format override (optional)", id="se_ovr_file")
+                        with Horizontal(classes="se_inline_bar"):
+                            yield Button("Add / Update Override", id="se_btn_ovr_save", compact=True)
+                            yield Button("Remove Override", id="se_btn_ovr_remove", compact=True)
+            else:
+                for spec in specs:
+                    yield from self._compose_field(spec)
 
     def _compose_field(self, spec: SettingSpec) -> ComposeResult:
         hydrated_val = get_nested(self._hydrated_config, spec.key)
@@ -511,45 +558,56 @@ class SettingsEditorScreen(Screen[bool]):
         override = active_env_override(spec, env=self._env)
 
         with Vertical(id=f"row_{spec.widget_id}", classes="se_field_row"):
-            with Horizontal(classes="se_field_header"):
-                yield Static(f"{spec.label} ({spec.key})", classes="se_field_label")
-                if override is not None:
-                    env_name, _env_val = override
-                    yield Static(
-                        f"Overridden by env: {env_name}",
-                        id=f"env_{spec.widget_id}",
-                        classes="se_env_badge",
-                    )
-            if spec.help:
-                yield Static(spec.help, classes="se_field_help")
-
             if spec.kind == "bool":
-                yield Checkbox(
-                    "Enabled",
-                    value=bool(widget_val),
-                    id=spec.widget_id,
-                )
-            elif spec.kind == "hash_mode":
-                options = [(HASH_MODE_LABELS[c], c) for c in spec.choices]
-                yield Select(
-                    options,
-                    value=str(widget_val),
-                    allow_blank=False,
-                    id=spec.widget_id,
-                )
-            elif spec.kind == "choice":
-                options = [(choice, choice) for choice in spec.choices]
-                yield Select(
-                    options,
-                    value=str(widget_val),
-                    allow_blank=False,
-                    id=spec.widget_id,
-                )
+                with Horizontal(classes="se_field_header"):
+                    yield Checkbox(
+                        spec.label,
+                        value=bool(widget_val),
+                        id=spec.widget_id,
+                    )
+                    if override is not None:
+                        env_name, _env_val = override
+                        yield Static(
+                            f"ENV: {env_name}",
+                            id=f"env_{spec.widget_id}",
+                            classes="se_env_badge",
+                        )
+                if spec.help:
+                    yield Static(spec.help, classes="se_field_help")
             else:
-                yield Input(
-                    value=str(widget_val),
-                    id=spec.widget_id,
-                )
+                with Horizontal(classes="se_field_header"):
+                    yield Static(spec.label, classes="se_field_label")
+                    if override is not None:
+                        env_name, _env_val = override
+                        yield Static(
+                            f"ENV: {env_name}",
+                            id=f"env_{spec.widget_id}",
+                            classes="se_env_badge",
+                        )
+                if spec.help:
+                    yield Static(spec.help, classes="se_field_help")
+
+                if spec.kind == "hash_mode":
+                    options = [(HASH_MODE_LABELS[c], c) for c in spec.choices]
+                    yield Select(
+                        options,
+                        value=str(widget_val),
+                        allow_blank=False,
+                        id=spec.widget_id,
+                    )
+                elif spec.kind == "choice":
+                    options = [(choice, choice) for choice in spec.choices]
+                    yield Select(
+                        options,
+                        value=str(widget_val),
+                        allow_blank=False,
+                        id=spec.widget_id,
+                    )
+                else:
+                    yield Input(
+                        value=str(widget_val),
+                        id=spec.widget_id,
+                    )
             yield Static("", id=f"err_{spec.widget_id}", classes="se_field_error -hidden")
 
     def _compose_auth_tab(self) -> ComposeResult:
@@ -565,10 +623,11 @@ class SettingsEditorScreen(Screen[bool]):
                 yield Button("Switch Site", id="se_btn_switch_site", compact=True)
                 yield Button("Switch Profile", id="se_btn_switch_profile", compact=True)
                 yield Button("Set Default", id="se_btn_default_profile", compact=True)
+            with Horizontal(classes="se_auth_actions"):
                 yield Button("New Profile", id="se_btn_create_profile", compact=True)
                 yield Button("Rename Profile", id="se_btn_rename_profile", compact=True)
                 yield Button("Delete Profile", id="se_btn_delete_profile", variant="error", compact=True)
-            yield Static("Connection checks will appear here.", id="se_conn_results")
+            yield Static("", id="se_conn_results", classes="-hidden")
 
     def on_mount(self) -> None:
         self._refresh_overrides_summary()
@@ -576,6 +635,7 @@ class SettingsEditorScreen(Screen[bool]):
         self._refresh_auth_tab()
         self._dirty_keys.clear()
         self._overrides_dirty = False
+        self._refresh_save_button()
 
     # --- Draft collection & hydration ---
 
@@ -622,6 +682,7 @@ class SettingsEditorScreen(Screen[bool]):
         else:
             self._dirty_keys.clear()
             self._load_overrides(config)
+        self._refresh_save_button()
         self._refresh_path_preview()
 
     def _reload_persisted_config(self) -> None:
@@ -658,6 +719,12 @@ class SettingsEditorScreen(Screen[bool]):
         else:
             widget.update("")
             widget.add_class("-hidden")
+
+    def _refresh_save_button(self) -> None:
+        if not self.is_mounted:
+            return
+        dirty = bool(self._dirty_keys) or self._overrides_dirty
+        self.query_one("#se_btn_save", Button).label = "Save *" if dirty else "Save"
 
     def _set_status(self, message: str, *, level: str = "info") -> None:
         widget = self.query_one("#se_status_msg", Static)
@@ -707,9 +774,10 @@ class SettingsEditorScreen(Screen[bool]):
         target = self._creator_options if kind == "creator" else self._type_options
         target[name] = entry
         self._overrides_dirty = True
+        self._refresh_save_button()
         self._refresh_overrides_summary()
         self._refresh_path_preview()
-        self._set_status(f"Updated {kind} override for '{name}'. Click Save to persist.", level="ok")
+        self._set_status(f"Updated {kind} override for '{name}'. Save to apply.", level="ok")
 
     def _remove_override_entry(self) -> None:
         kind_val = self.query_one("#se_ovr_kind", Select).value
@@ -719,9 +787,10 @@ class SettingsEditorScreen(Screen[bool]):
         if name in target:
             del target[name]
             self._overrides_dirty = True
+            self._refresh_save_button()
             self._refresh_overrides_summary()
             self._refresh_path_preview()
-            self._set_status(f"Removed {kind} override for '{name}'. Click Save to persist.", level="ok")
+            self._set_status(f"Removed {kind} override for '{name}'. Save to apply.", level="ok")
         else:
             self._set_status(f"No {kind} override named '{name}'.", level="error")
 
@@ -776,9 +845,8 @@ class SettingsEditorScreen(Screen[bool]):
         self._auth_summary = summary
 
         header_text = (
-            f"Site: {summary.site}  |  Active Profile: {summary.profile}  |  "
             f"Default Profile: {summary.default_profile}\n"
-            f"Auth Status: {summary.status_label}  |  File: {summary.auth_file}"
+            f"File: {summary.auth_file}"
         )
         self.query_one("#se_auth_header", Static).update(header_text)
 
@@ -818,7 +886,9 @@ class SettingsEditorScreen(Screen[bool]):
             out.append(f"[{status:<4}] ", style=style_map.get(status, "white"))
             out.append(f"{check}: ", style="bold")
             out.append(detail)
-        self.query_one("#se_conn_results", Static).update(out)
+        widget = self.query_one("#se_conn_results", Static)
+        widget.update(out)
+        widget.set_class(not bool(results), "-hidden")
 
     # --- Search filtering ---
 
@@ -833,7 +903,8 @@ class SettingsEditorScreen(Screen[bool]):
         if not query.strip():
             status_widget.update("")
             return
-        status_widget.update(f"{len(matches)} match(es)")
+        noun = "match" if len(matches) == 1 else "matches"
+        status_widget.update(f"{len(matches)} {noun}")
         if matches:
             tabs = self.query_one("#se_tabs", TabbedContent)
             current_tab = tabs.active
@@ -857,6 +928,7 @@ class SettingsEditorScreen(Screen[bool]):
             self._dirty_keys.discard(key)
         else:
             self._dirty_keys.add(key)
+        self._refresh_save_button()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if self._updating_controls or not self.is_mounted:
@@ -947,10 +1019,10 @@ class SettingsEditorScreen(Screen[bool]):
             self._set_field_error(spec, errors.get(spec.key))
         if errors:
             first_key = next(iter(errors))
-            self._set_status(errors[first_key], level="error")
+            noun = "field" if len(errors) == 1 else "fields"
+            self._set_status(f"Fix {len(errors)} invalid {noun} before saving.", level="error")
             tabs = self.query_one("#se_tabs", TabbedContent)
             tabs.active = SPECS_BY_KEY[first_key].tab
-            self.notify(errors[first_key], severity="error")
             return
         if self._overrides_dirty:
             updated["creator_options"] = copy.deepcopy(self._creator_options)
@@ -959,15 +1031,14 @@ class SettingsEditorScreen(Screen[bool]):
             self._config_saver(updated)
         except (OSError, ValueError) as exc:
             self._set_status(f"Could not save config: {exc}", level="error")
-            self.notify(f"Could not save config: {exc}", severity="error")
             return
         self._persisted_config = updated
         self._hydrated_config = hydrate_config_values(updated)
         self._dirty_keys.clear()
         self._overrides_dirty = False
+        self._refresh_save_button()
         self._saved_any = True
         self._set_status("Settings saved.", level="ok")
-        self.notify("Settings saved.")
 
     def _confirm_reset_defaults(self) -> None:
         def _on_confirmed(confirmed: bool | None) -> None:
@@ -975,13 +1046,13 @@ class SettingsEditorScreen(Screen[bool]):
                 return
             defaults = self._defaults_loader()
             self._hydrate_from_config(defaults, mark_all_dirty=True)
-            self._set_status("Loaded built-in defaults. Click Save to persist.")
+            self._set_status("Loaded built-in defaults. Save to apply.")
 
         self.app.push_screen(
             ConfirmModal(
                 "Reset to Defaults",
                 "Reset all settings in the editor to built-in defaults? "
-                "Nothing is written to disk until you click Save.",
+                "Nothing is written until you Save.",
                 confirm_label="Reset",
                 destructive=True,
             ),
@@ -1051,7 +1122,11 @@ class SettingsEditorScreen(Screen[bool]):
             except TypeError:
                 self._site_switcher(site_key)
             self._refresh_auth_tab()
-            self._set_status(f"Switched site to {site_key} ({scope}).", level="ok")
+            site_label = {"onlyfans": "OnlyFans", "fansly": "Fansly"}.get(
+                site_key, site_key.title()
+            )
+            scope_label = "this session" if scope == "session" else "profile default"
+            self._set_status(f"Switched site to {site_label} ({scope_label}).", level="ok")
 
         self.app.push_screen(SiteSwitchModal(current_site=current), _on_chosen)
 

@@ -613,3 +613,42 @@ def test_run_builder_compact_layout_and_restricted_select():
             await pilot.pause()
 
     asyncio.run(_exercise())
+
+
+def test_format_cmd_preview_collapses_scrape_mode_usernames():
+    from ofscraper.tui.run_builder import _format_cmd_preview
+
+    cfg = RunConfig(
+        mode="scrape",
+        actions=("download",),
+        areas=("Timeline",),
+        usernames=("u1", "u2", "u3", "u4", "u5"),
+    )
+    preview = _format_cmd_preview(cfg)
+    assert "--usernames=u1,u2,u3 (+2 more)" in preview
+    assert "u4" not in preview and "u5" not in preview
+
+
+def test_run_button_does_not_stick_preset_dry_run():
+    async def _exercise():
+        app = RunBuilderApp(
+            _sample_creators(),
+            initial_config=RunConfig(
+                mode="scrape",
+                actions=("download",),
+                areas=("Timeline",),
+                usernames=("a_creator",),
+                dry_run=True,
+            ),
+            snapshot=_sample_snapshot(),
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.click("#rb_btn_run")
+            await pilot.pause()
+
+        assert isinstance(app.return_value, RunBuilderResult)
+        assert app.return_value.dry_run is False
+        assert app.return_value.config.dry_run is False
+
+    asyncio.run(_exercise())

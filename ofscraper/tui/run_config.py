@@ -224,21 +224,21 @@ def validate_run_config(config: RunConfig, *, is_fansly: bool = False) -> list[s
     """Return a list of human-readable validation errors (empty when valid)."""
     errors: list[str] = []
     if config.mode not in MODE_CHOICES:
-        errors.append(f"Invalid mode: {config.mode!r}.")
+        errors.append(f"Invalid mode: {config.mode}.")
         return errors
 
     if config.mode == "check":
         if is_fansly:
             errors.append("Check mode is only available on OnlyFans.")
         if config.check_area not in CHECK_AREA_CHOICES:
-            errors.append(f"Invalid check area: {config.check_area!r}.")
+            errors.append(f"Invalid check area: {config.check_area}.")
         if not config.usernames:
             errors.append("Select at least one creator.")
         return errors
 
     if config.mode == "metadata":
         if config.metadata_mode not in METADATA_MODE_CHOICES:
-            errors.append(f"Invalid metadata mode: {config.metadata_mode!r}.")
+            errors.append(f"Invalid metadata mode: {config.metadata_mode}.")
         if not config.areas and not config.scrape_paid:
             errors.append("Select at least one content area.")
         if not config.usernames and not config.scrape_paid:
@@ -247,7 +247,7 @@ def validate_run_config(config: RunConfig, *, is_fansly: bool = False) -> list[s
         # mode == "scrape"
         actions = [a.lower() for a in config.actions]
         if not actions and not config.scrape_paid:
-            errors.append("Select at least one action or Scrape Paid.")
+            errors.append("Select at least one action or All Paid.")
         if "like" in actions and "unlike" in actions:
             errors.append("Like and Unlike cannot be combined.")
         if any(a not in ACTION_CHOICES for a in actions):
@@ -272,17 +272,17 @@ def validate_run_config(config: RunConfig, *, is_fansly: bool = False) -> list[s
         try:
             after_val = parse_date_input(config.after)
         except ValueError:
-            errors.append(f"Invalid After date: {config.after!r}.")
+            errors.append(f"Invalid After date: {config.after}.")
     if config.before.strip():
         try:
             before_val = parse_date_input(config.before)
         except ValueError:
-            errors.append(f"Invalid Before date: {config.before!r}.")
+            errors.append(f"Invalid Before date: {config.before}.")
     if after_val is not None and before_val is not None and after_val > before_val:
-        errors.append("After date must be on or before Before date.")
+        errors.append("After date cannot be later than Before date.")
 
     if config.restricted not in RESTRICTED_CHOICES:
-        errors.append(f"Invalid restricted filter: {config.restricted!r}.")
+        errors.append(f"Invalid restricted filter: {config.restricted}.")
     return errors
 
 
@@ -293,9 +293,7 @@ def run_config_to_preset(config: RunConfig) -> dict[str, Any]:
     ``ofscraper run <preset>`` applies presets to main scrape options only.
     """
     if config.mode != "scrape":
-        raise ValueError(
-            "Presets apply to Scrape mode only (ofscraper run <preset>)."
-        )
+        raise ValueError("Presets apply to Scrape mode only.")
     preset: dict[str, Any] = {}
     actions = [a.lower() for a in config.actions if a.lower() in ACTION_CHOICES]
     if actions:

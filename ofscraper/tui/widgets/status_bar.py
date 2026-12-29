@@ -74,13 +74,13 @@ class StatusBar(Horizontal):
         right = self.query_one("#ofsc_status_right", Static)
 
         if self._compact:
-            left.update(f"{snap.site} | {snap.profile}")
+            left.update(f"{snap.site} · {snap.profile}")
             auth.update(f"Auth: {snap.auth_status}")
             right.update(f"v{snap.version}")
         else:
-            left.update(f"Site: {snap.site}  |  Profile: {snap.profile}  |  DB: {snap.db_backend}")
+            left.update(f"{snap.site} · {snap.profile} · {snap.db_backend}")
             auth.update(f"Auth: {snap.auth_status}")
-            right.update(f"{snap.dist_name} {snap.version}")
+            right.update(f"v{snap.version}")
 
         target_cls = _AUTH_PILL_CLASSES.get(snap.auth_level, "ofsc_pill_muted")
         for cls in _ALL_PILL_CLASSES:

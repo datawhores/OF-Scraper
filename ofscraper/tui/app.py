@@ -195,6 +195,14 @@ def _invalidate_model_cache(*, clear_areas: bool = True) -> None:
         actions.remove_like_area()
 
 
+def _format_site_scope(site_key: str, scope: str) -> str:
+    site_label = {"onlyfans": "OnlyFans", "fansly": "Fansly"}.get(
+        site_key, site_key.title()
+    )
+    scope_label = "this session" if scope == "session" else "profile default"
+    return f"{site_label} ({scope_label})"
+
+
 def _default_switch_site(site_key: str, scope: str = "session") -> None:
     import ofscraper.sites as sites
     import ofscraper.utils.paths.common as common_paths
@@ -274,41 +282,37 @@ class HomeScreen(Screen[ShellAction]):
 
         with VerticalScroll(id="home_root"):
             yield Static("OF-Scraper Workspace", id="home_title")
-            yield Static(
-                "Choose a workspace or press 1-6 (Esc in a workspace comes back here). "
-                "Press r (Refresh), s (Site), p (Profile), ? (Help), or q (Quit).",
-                id="home_subtitle",
-            )
+            yield Static("Choose a workspace.", id="home_subtitle")
             banner_cls = "-error" if self._initial_banner_error else ""
             if not self._initial_banner:
                 banner_cls = "-hidden"
             yield Static(self._initial_banner, id="home_banner", classes=banner_cls)
             with Grid(id="home_nav_grid"):
                 with Vertical(classes="home_card"):
-                    yield Button("1. Scrape (Run Builder)", id="nav_scrape", variant="primary", compact=True)
-                    yield Static("Pick actions, areas, filters, and creators with live CLI preview.", classes="home_card_desc")
+                    yield Button("1. Scrape", id="nav_scrape", variant="primary", compact=True)
+                    yield Static("Pick actions, areas, filters, and creators.", classes="home_card_desc")
                 with Vertical(classes="home_card"):
                     yield Button("2. Check Mode", id="nav_check", compact=True)
-                    yield Static("Pick creators and check area (posts/messages/stories/paid).", classes="home_card_desc")
+                    yield Static("Check posts, messages, stories, or purchased items.", classes="home_card_desc")
                 with Vertical(classes="home_card"):
                     yield Button("3. Livestreams", id="nav_live", compact=True)
-                    yield Static("Monitor and record live broadcasts via the Live TUI.", classes="home_card_desc")
+                    yield Static("Monitor and record live broadcasts.", classes="home_card_desc")
                 with Vertical(classes="home_card"):
                     yield Button("4. Manual URLs", id="nav_manual", compact=True)
                     yield Static("Paste OnlyFans or Fansly URLs and download directly.", classes="home_card_desc")
                 with Vertical(classes="home_card"):
                     yield Button("5. Tools & Doctor", id="nav_tools", compact=True)
-                    yield Static("Health checks, Verify Library (Preview/Apply/Undo), OF-DL import.", classes="home_card_desc")
+                    yield Static("Doctor checks, Verify Library, OF-DL import.", classes="home_card_desc")
                 with Vertical(classes="home_card"):
                     yield Button("6. Settings & Auth", id="nav_settings", compact=True)
-                    yield Static("Tabbed config editor, live path preview, auth & profiles.", classes="home_card_desc")
+                    yield Static("Config, file naming preview, auth & profiles.", classes="home_card_desc")
 
         with Horizontal(id="home_footer_bar"):
-            yield Button("Refresh (r)", id="home_btn_refresh", compact=True)
-            yield Button("Switch Site (s)", id="home_btn_site", compact=True)
-            yield Button("Switch Profile (p)", id="home_btn_profile", compact=True)
-            yield Button("Help (?)", id="home_btn_help", compact=True)
-            yield Button("Quit (q)", id="home_btn_quit", compact=True)
+            yield Button("Refresh", id="home_btn_refresh", compact=True)
+            yield Button("Switch Site", id="home_btn_site", compact=True)
+            yield Button("Switch Profile", id="home_btn_profile", compact=True)
+            yield Button("Help", id="home_btn_help", compact=True)
+            yield Button("Quit", id="home_btn_quit", compact=True)
 
         yield Footer()
 
@@ -359,12 +363,11 @@ class HomeScreen(Screen[ShellAction]):
         """(ready, summary); when auth isn't ready, says so and opens Auth & Profiles"""
         ready, summary = self._auth_is_ready()
         if not ready:
-            self._set_banner(
-                f"Auth for {summary.site} ({summary.profile}) is {summary.status_label}. "
-                "Configure auth in Settings & Auth first.",
-                error=True,
+            self.notify(
+                f"Auth for {summary.site} ({summary.profile}) is {summary.status_label}; "
+                "opening Auth & Profiles.",
+                severity="warning",
             )
-            self.notify("Auth is not configured; opening Auth & Profiles.", severity="warning")
             self.app.push_screen(
                 SettingsEditorScreen(
                     initial_tab="tab_auth",
@@ -421,11 +424,12 @@ class HomeScreen(Screen[ShellAction]):
         if not self.is_attached:
             return
         if error is not None or rows is None:
-            self._set_banner(f"Could not load creators: {error}", error=True)
+            self._set_banner("")
             self.notify(f"Could not load creators: {error}", severity="error")
             return
         self._cached_creators = rows
-        self._set_banner(f"Loaded {len(rows)} creator(s).")
+        noun = "creator" if len(rows) == 1 else "creators"
+        self._set_banner(f"Loaded {len(rows)} {noun}.")
         if self._active_run_builder is not None and self._active_run_builder.is_attached:
             self._active_run_builder.set_creators(rows)
 
@@ -449,7 +453,6 @@ class HomeScreen(Screen[ShellAction]):
     def action_open_check(self) -> None:
         ready, summary = self._auth_is_ready()
         if ready and summary.site_key == "fansly":
-            self._set_banner("Check tables are OnlyFans-only.", error=True)
             self.notify("Check tables are OnlyFans-only.", severity="warning")
             return
         self._open_run_builder(initial_config=RunConfig(mode="check", check_area="posts"))
@@ -515,8 +518,7 @@ class HomeScreen(Screen[ShellAction]):
                 self._site_switcher(site_key)
             self._cached_creators = None
             self._refresh_status_bar()
-            self._set_banner(f"Switched active site to {site_key} ({scope}).")
-            self.notify(f"Switched active site to {site_key} ({scope}).")
+            self.notify(f"Switched active site to {_format_site_scope(site_key, scope)}.")
 
         self.app.push_screen(
             SiteSwitchModal(current_site=summary.site_key),
@@ -533,7 +535,6 @@ class HomeScreen(Screen[ShellAction]):
             self._profile_switcher(profile_name)
             self._cached_creators = None
             self._refresh_status_bar()
-            self._set_banner(f"Switched active profile to {profile_name}.")
             self.notify(f"Switched active profile to {profile_name}.")
 
         self.app.push_screen(
