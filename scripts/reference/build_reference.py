@@ -446,6 +446,11 @@ def render_cli(notes):
     for key, (_usage, summary) in SEPARATE_COMMANDS.items():
         link_target = anchor(f"{key} (separate entry point)")
         out.append(f"| [`{key}`](#{link_target}) (argparse) | {cell(summary)} |\n")
+    # ofscraper run NAME is the main program with a preset's options
+    out.append(
+        f"| [`run`](#{anchor('Main program (no command)')}) (main program options)"
+        " | Run the main program with a preset's options from `config.json` (`presets`) |\n"
+    )
     out.append("\n## Commands\n\n")
     out.append("Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.\n\n")
     for name, cmd in command_objects().items():

@@ -45,6 +45,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`live_options.mark_read`](#live_optionsmark_read) | **Default:** `[]` |
 | [`type_options`](#type_options) | **Default:** `{}` |
 | [`creator_options`](#creator_options) | **Default:** `{}` |
+| [`presets`](#presets) | **Default:** `{}` |
 | [`download_options.filter`](#download_optionsfilter) | **Default:** `["Images", "Audios", "Videos"]` · **CLI:** `--media-type` · **Env:** [`FILTER_DEFAULT`](env.md#filter_default) |
 | [`download_options.auto_resume`](#download_optionsauto_resume) | **Default:** `true` · **CLI:** `--no-auto-resume` · **Env:** [`RESUME_DEFAULT`](env.md#resume_default) |
 | [`download_options.system_free_min`](#download_optionssystem_free_min) | **Default:** `0` · **CLI:** `system_free_min` · **Env:** [`SYSTEM_FREEMIN_DEFAULT`](env.md#system_freemin_default) |
@@ -140,6 +141,18 @@ Folder and file name overrides for one creator, at the top level of `config.json
 - **Validation:** As for `type_options`: a `Fansly` folder is added to `save_location` on Fansly unless the templates use `{site_name}`, the same placeholders work in `save_location`, unknown placeholders are logged at startup, and the free-space limit and `ofscraper doctor` cover each folder.
 
 Example: `{"creator_username": {"dir_format": "{model_username}/{year}"}, "123456": {"save_location": "E:/other"}}`.
+
+### `presets`
+
+**Default:** `{}` · **Read by:** `get_presets()` in `ofscraper/utils/config/data.py`
+
+Named sets of command-line options, at the top level of `config.json`, for `ofscraper run NAME [OPTIONS]`. `ofscraper run --list` prints each preset as the options it gives.
+
+- **Keys:** An option's name in the args, or one of its long names without the leading dashes, with `_` or `-` between words (`block_ads` or `block-ads` for `--block-ads`, `mediatype` for `--mediatype`). A key that isn't an option stops the run with its name, and so does `config`: the preset is read from a `config.json`, so `--config` goes on the command line. `profile` can be set.
+- **Values:** `true` or `false` for a flag (`false` gives the `--no-...` side of a pair such as `--mass-only/--mass-skip`; a flag with no such side, such as `--nfo`, can't be turned off by a preset, so `config.json` decides and the run and `--list` warn), a list or a single value for a repeatable option, and one value for the rest. `null` leaves the option out.
+- **Precedence:** The preset's options are put on the command line, so they win over `config.json` settings and the environment. An option given after the preset name replaces the preset's value for it, also for a repeatable option. A range option and the pair it fills count as one, so giving either replaces the preset's values for both. The run then starts as usual, with the same checks of the options.
+
+Example: `{"daily": {"actions": ["download"], "posts": ["timeline", "messages"], "mediatype": ["videos", "images"], "block_ads": true}}` with `ofscraper run daily -u a_creator --dry-run`.
 
 ## `file_options`
 

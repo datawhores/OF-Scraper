@@ -132,6 +132,8 @@ SECTION_KEYS = {
     "type_options": [],
     # creator_options was added on purpose: the same for one creator
     "creator_options": [],
+    # presets was added on purpose: named option sets for ofscraper run NAME
+    "presets": [],
 }
 
 
@@ -153,5 +155,5 @@ def test_existing_config_is_written_back_unchanged():
         "main_profile", "metadata", "discord", "file_options", "download_options",
         "binary_options", "cdm_options", "performance_options",
         "content_filter_options", "advanced_options", "script_options", "responsetype",
-        "live_options", "type_options", "creator_options",
+        "live_options", "type_options", "creator_options", "presets",
     }
