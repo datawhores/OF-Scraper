@@ -435,17 +435,17 @@ Turns `download_options.auto_resume` off for the run.
 
 **Dest:** `no_auto_resume` · **Defined in:** `ofscraper/utils/args/parse/arguments/download.py`
 
-#### `--downloadbars`
+#### `--download-bars`
 
-**Also:** `-db`, `--download-bars`, `--download-bar` · **Type:** flag · **Default:** off · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `advanced_options.downloadbars`
+**Also:** `-db`, `--downloadbars`, `--download-bar` · **Type:** flag · **Default:** off · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `advanced_options.downloadbars`
 
 Show individual download progress bars
 
 **Dest:** `downloadbars` · **Defined in:** `ofscraper/utils/args/parse/arguments/download.py`
 
-#### `--downloadsem`
+#### `--download-sem`
 
-**Also:** `-sd`, `--downloadsems`, `--download-sems`, `--download-sem`, `--sems`, `--sem` · **Type:** integer range · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `performance_options.download_sems`
+**Also:** `-sd`, `--downloadsem`, `--downloadsems`, `--download-sems`, `--sems`, `--sem` · **Type:** integer range · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `performance_options.download_sems`
 
 Number of downloads at the same time (overrides performance_options.download_sems).
 
@@ -503,9 +503,9 @@ The lowest video quality to accept. The smallest available quality at or above i
 
 **Dest:** `quality` · **Defined in:** `ofscraper/utils/args/parse/arguments/media_content.py`
 
-#### `--mediatype`
+#### `--media-type`
 
-**Also:** `-mt`, `--mediatypes`, `--media-types`, `--media-type` · **Type:** one of `Videos`, `Audios`, `Images`; repeatable · **Default:** `[]` · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `download_options.filter`
+**Also:** `-mt`, `--mediatype`, `--mediatypes`, `--media-types` · **Type:** one of `Videos`, `Audios`, `Images`; repeatable · **Default:** `[]` · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `download_options.filter`
 
 Filter by media type (Videos, Audios, Images)
 
@@ -663,9 +663,9 @@ Character to replace spaces with
 
 **Dest:** `space_replacer` · **Defined in:** `ofscraper/utils/args/parse/arguments/file.py`
 
-#### `--textlength`
+#### `--text-length`
 
-**Also:** `-tl` · **Type:** integer · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `file_options.textlength`
+**Also:** `-tl`, `--textlength` · **Type:** integer · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata` · **Config fallback:** `file_options.textlength`
 
 Max length of text, in letters or words (see --text-type)
 
@@ -1013,17 +1013,17 @@ Select which usernames to exclude (name,name2). Has preference over --username. 
 
 **Dest:** `excluded_username` · **Defined in:** `ofscraper/utils/args/parse/arguments/user_select.py`
 
-#### `--user_list`
+#### `--user-list`
 
-**Also:** `-ul`, `--user-list`, `--userlist`, `--userlists`, `--user-lists` · **Type:** text; repeatable · **Default:** none · **Commands:** main program, `metadata`, `db`, `live_tui` · **Config fallback:** `advanced_options.default_user_list`
+**Also:** `-ul`, `--user_list`, `--userlist`, `--userlists`, `--user-lists` · **Type:** text; repeatable · **Default:** none · **Commands:** main program, `metadata`, `db`, `live_tui` · **Config fallback:** `advanced_options.default_user_list`
 
 Filter by userlist. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OnlyFans or Fansly (on Fansly, a list is matched by its name, case ignored)
 
 **Dest:** `userlist` · **Defined in:** `ofscraper/utils/args/parse/arguments/user_select.py`
 
-#### `--black_list`
+#### `--black-list`
 
-**Also:** `-bl`, `--black-lists`, `--blacklist`, `--blacklists`, `--black-list` · **Type:** text; repeatable · **Default:** none · **Commands:** main program, `metadata`, `db`, `live_tui` · **Config fallback:** `advanced_options.default_black_list`
+**Also:** `-bl`, `--black_list`, `--black-lists`, `--blacklist`, `--blacklists` · **Type:** text; repeatable · **Default:** none · **Commands:** main program, `metadata`, `db`, `live_tui` · **Config fallback:** `advanced_options.default_black_list`
 
 Remove all users from selected list. Note: the lists 'ofscraper.main', 'ofscraper.expired', and 'ofscraper.active' are reserved and should not be the name of any list you have on OnlyFans or Fansly (on Fansly, a list is matched by its name, case ignored)
 

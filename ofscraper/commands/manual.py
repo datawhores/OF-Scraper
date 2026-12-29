@@ -48,7 +48,7 @@ def manual_download(urls=None):
 
 
 def named_filters(media):
-    """The media kept by ``--mediatype``, ``--length-min`` and ``--length-max``, when they're on the command line. The
+    """The media kept by ``--media-type``, ``--length-min`` and ``--length-max``, when they're on the command line. The
     defaults for them in config.json don't hold back a link that was given on purpose."""
     args = settings.get_args()
     if args.mediatypes:
@@ -99,7 +99,7 @@ def _manual_download(urls=None):
             found = value.get("media", rows)
             media = named_filters(found)
             if len(media) < len(found):
-                log.info(f"[{username}] {len(found) - len(media)} media left out by --mediatype, --length-min or --length-max")
+                log.info(f"[{username}] {len(found) - len(media)} media left out by --media-type, --length-min or --length-max")
             posts = collection.posts
 
             log.info(download_manual_str.format(username=username))

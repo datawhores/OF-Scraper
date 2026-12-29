@@ -18,10 +18,10 @@ quality_option = click.option(
 
 media_type_option = click.option(
     "-mt",
+    "--media-type",
     "--mediatype",
     "--mediatypes",
     "--media-types",
-    "--media-type",
     "mediatypes",
     help="Filter by media type (Videos, Audios, Images)",
     default=[],

@@ -1385,7 +1385,7 @@ def test_media_the_filters_leave_out_is_reported_once(harness, settings_stub, ca
         harness.run()
     assert harness.downloads == [101]
     assert [r.getMessage() for r in caplog.records if "media left out" in r.getMessage()] == [
-        f"[{NAME}] 2 media left out: 2 by --mediatype or download_options.filter"
+        f"[{NAME}] 2 media left out: 2 by --media-type or download_options.filter"
     ]
 
 

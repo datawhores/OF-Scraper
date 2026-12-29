@@ -31,7 +31,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`file_options.save_location`](#file_optionssave_location) | **Default:** `"{home_directory}/Data/ofscraper"` · **Env:** [`SAVE_PATH_DEFAULT`](env.md#save_path_default) |
 | [`file_options.dir_format`](#file_optionsdir_format) | **Default:** `"{model_username}/{responsetype}/{mediatype}/"` · **Env:** [`DIR_FORMAT_DEFAULT`](env.md#dir_format_default) |
 | [`file_options.file_format`](#file_optionsfile_format) | **Default:** `"{filename}.{ext}"` · **Env:** [`FILE_FORMAT_DEFAULT`](env.md#file_format_default) |
-| [`file_options.textlength`](#file_optionstextlength) | **Default:** `0` · **CLI:** `--textlength` · **Env:** [`TEXTLENGTH_DEFAULT`](env.md#textlength_default) |
+| [`file_options.textlength`](#file_optionstextlength) | **Default:** `0` · **CLI:** `--text-length` · **Env:** [`TEXTLENGTH_DEFAULT`](env.md#textlength_default) |
 | [`file_options.space_replacer`](#file_optionsspace_replacer) | **Default:** `" "` · **CLI:** `--space-replacer` · **Env:** [`SPACE_REPLACER_DEFAULT`](env.md#space_replacer_default) |
 | [`file_options.date`](#file_optionsdate) | **Default:** `"MM-DD-YYYY"` · **Env:** [`DATE_DEFAULT`](env.md#date_default) |
 | [`file_options.text_type_default`](#file_optionstext_type_default) | **Default:** `"letter"` · **CLI:** `--text-type` · **Env:** [`TEXT_TYPE_DEFAULT`](env.md#text_type_default) |
@@ -45,7 +45,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`live_options.mark_read`](#live_optionsmark_read) | **Default:** `[]` |
 | [`type_options`](#type_options) | **Default:** `{}` |
 | [`creator_options`](#creator_options) | **Default:** `{}` |
-| [`download_options.filter`](#download_optionsfilter) | **Default:** `["Images", "Audios", "Videos"]` · **CLI:** `--mediatype` · **Env:** [`FILTER_DEFAULT`](env.md#filter_default) |
+| [`download_options.filter`](#download_optionsfilter) | **Default:** `["Images", "Audios", "Videos"]` · **CLI:** `--media-type` · **Env:** [`FILTER_DEFAULT`](env.md#filter_default) |
 | [`download_options.auto_resume`](#download_optionsauto_resume) | **Default:** `true` · **CLI:** `--no-auto-resume` · **Env:** [`RESUME_DEFAULT`](env.md#resume_default) |
 | [`download_options.system_free_min`](#download_optionssystem_free_min) | **Default:** `0` · **CLI:** `system_free_min` · **Env:** [`SYSTEM_FREEMIN_DEFAULT`](env.md#system_freemin_default) |
 | [`download_options.max_post_count`](#download_optionsmax_post_count) | **Default:** `0` · **CLI:** `--max-post-count` · **Env:** [`MAX_COUNT_DEFAULT`](env.md#max_count_default) |
@@ -56,7 +56,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`cdm_options.private-key`](#cdm_optionsprivate-key) | **Default:** `null` · **CLI:** `--private-key` |
 | [`cdm_options.client-id`](#cdm_optionsclient-id) | **Default:** `null` · **CLI:** `--client-id` |
 | [`cdm_options.key-mode-default`](#cdm_optionskey-mode-default) | **Default:** `"manual"` · **CLI:** `--key-mode` · **Env:** [`KEY_DEFAULT`](env.md#key_default), [`KEY_OPTIONS`](env.md#key_options) |
-| [`performance_options.download_sems`](#performance_optionsdownload_sems) | **Default:** `6` · **CLI:** `--downloadsem` · **Env:** [`DOWNLOAD_SEM_DEFAULT`](env.md#download_sem_default) |
+| [`performance_options.download_sems`](#performance_optionsdownload_sems) | **Default:** `6` · **CLI:** `--download-sem` · **Env:** [`DOWNLOAD_SEM_DEFAULT`](env.md#download_sem_default) |
 | [`performance_options.download_limit`](#performance_optionsdownload_limit) | **Default:** `0` · **CLI:** `--download-limit` · **Env:** [`DOWNLOAD_LIMIT_DEFAULT`](env.md#download_limit_default) |
 | [`content_filter_options.block_ads`](#content_filter_optionsblock_ads) | **Default:** `false` · **CLI:** `--block-ads` · **Env:** [`BLOCKED_ADS_DEFAULT`](env.md#blocked_ads_default) |
 | [`content_filter_options.file_size_max`](#content_filter_optionsfile_size_max) | **Default:** `0` · **CLI:** `--size-max` · **Env:** [`FILE_SIZE_MAX_DEFAULT`](env.md#file_size_max_default) |
@@ -65,7 +65,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`content_filter_options.length_min`](#content_filter_optionslength_min) | **Default:** `0` · **CLI:** `--length-min` · **Env:** [`MIN_LENGTH_DEFAULT`](env.md#min_length_default) |
 | [`advanced_options.dynamic-mode-default`](#advanced_optionsdynamic-mode-default) | **Default:** `"digital"` · **CLI:** `--dynamic-rules` · **Env:** [`DYNAMIC_OPTIONS_ALL`](env.md#dynamic_options_all), [`DYNAMIC_RULE_DEFAULT`](env.md#dynamic_rule_default) |
 | [`advanced_options.skip_unavailable_content`](#advanced_optionsskip_unavailable_content) | **Default:** `true` · **Env:** [`SKIP_UNAVAILABLE_DEFAULT`](env.md#skip_unavailable_default) |
-| [`advanced_options.downloadbars`](#advanced_optionsdownloadbars) | **Default:** `false` · **CLI:** `--downloadbars` · **Env:** [`PROGRESS_DEFAULT`](env.md#progress_default) |
+| [`advanced_options.downloadbars`](#advanced_optionsdownloadbars) | **Default:** `false` · **CLI:** `--download-bars` · **Env:** [`PROGRESS_DEFAULT`](env.md#progress_default) |
 | [`advanced_options.cache-mode`](#advanced_optionscache-mode) | **Default:** `"sqlite"` · **Env:** [`CACHEDEFAULT`](env.md#cachedefault) |
 | [`advanced_options.rotate_logs`](#advanced_optionsrotate_logs) | **Default:** `true` · **Env:** [`ROTATE_DEFAULT`](env.md#rotate_default) |
 | [`advanced_options.sanitize_text`](#advanced_optionssanitize_text) | **Default:** `false` · **Env:** [`SANITIZE_DB_DEFAULT`](env.md#sanitize_db_default) |
@@ -73,8 +73,8 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`advanced_options.remove_hash_match`](#advanced_optionsremove_hash_match) | **Default:** `null` · **Env:** [`HASHED_DEFAULT`](env.md#hashed_default) |
 | [`advanced_options.infinite_loop_action_mode`](#advanced_optionsinfinite_loop_action_mode) | **Default:** `false` · **Env:** [`INFINITE_LOOP_DEFAULT`](env.md#infinite_loop_default) |
 | [`advanced_options.incremental_downloads`](#advanced_optionsincremental_downloads) | **Default:** `true` · **Env:** [`INCREMENTAL_DOWNLOADS_DEFAULT`](env.md#incremental_downloads_default) |
-| [`advanced_options.default_user_list`](#advanced_optionsdefault_user_list) | **Default:** `"main"` · **CLI:** `--user_list` · **Env:** [`DEFAULT_USER_LIST`](env.md#default_user_list) |
-| [`advanced_options.default_black_list`](#advanced_optionsdefault_black_list) | **Default:** `[]` · **CLI:** `--black_list` · **Env:** [`DEFAULT_BLACK_LIST`](env.md#default_black_list) |
+| [`advanced_options.default_user_list`](#advanced_optionsdefault_user_list) | **Default:** `"main"` · **CLI:** `--user-list` · **Env:** [`DEFAULT_USER_LIST`](env.md#default_user_list) |
+| [`advanced_options.default_black_list`](#advanced_optionsdefault_black_list) | **Default:** `[]` · **CLI:** `--black-list` · **Env:** [`DEFAULT_BLACK_LIST`](env.md#default_black_list) |
 | [`advanced_options.logs_expire_time`](#advanced_optionslogs_expire_time) | **Default:** `0` |
 | [`advanced_options.ssl_verify`](#advanced_optionsssl_verify) | **Default:** `"custom"` · **Env:** [`SSL_VALIDATION_DEFAULT`](env.md#ssl_validation_default) |
 | [`advanced_options.env_files`](#advanced_optionsenv_files) | **Default:** `[]` |
@@ -163,9 +163,9 @@ The file name pattern for each download. It is built from placeholders such as `
 
 ### `file_options.textlength`
 
-**Default:** `0` · **CLI override:** `--textlength` · **Env default:** [`TEXTLENGTH_DEFAULT`](env.md#textlength_default) · **Read by:** `get_textlength()` in `ofscraper/utils/config/data.py`
+**Default:** `0` · **CLI override:** `--text-length` · **Env default:** [`TEXTLENGTH_DEFAULT`](env.md#textlength_default) · **Read by:** `get_textlength()` in `ofscraper/utils/config/data.py`
 
-The maximum length of post text used in names (the `{text}` placeholder and text-based file names). It is counted in letters or words, see `text_type_default`. The default unit is `letter`, so `30` means 30 characters, not 30 words. 0 means no limit. A debug line in the log says when `{text}` is cut, and in which unit. The `-tl`/`--textlength` option overrides it.
+The maximum length of post text used in names (the `{text}` placeholder and text-based file names). It is counted in letters or words, see `text_type_default`. The default unit is `letter`, so `30` means 30 characters, not 30 words. 0 means no limit. A debug line in the log says when `{text}` is cut, and in which unit. The `-tl`/`--text-length` option overrides it.
 
 ### `file_options.space_replacer`
 
@@ -249,9 +249,9 @@ OnlyFans creators whose chats `--live-watch` marks as read as their messages arr
 
 ### `download_options.filter`
 
-**Default:** `["Images", "Audios", "Videos"]` · **CLI override:** `--mediatype` · **Env default:** [`FILTER_DEFAULT`](env.md#filter_default) · **Also reads:** `content_filter_options` · **Read by:** `get_filter()` in `ofscraper/utils/config/data.py`
+**Default:** `["Images", "Audios", "Videos"]` · **CLI override:** `--media-type` · **Env default:** [`FILTER_DEFAULT`](env.md#filter_default) · **Also reads:** `content_filter_options` · **Read by:** `get_filter()` in `ofscraper/utils/config/data.py`
 
-The media types to process: a list or comma-separated string of Images, Audios and Videos (case-insensitive). An empty list processes all types. The `-mt`/`--mediatype` option overrides it.
+The media types to process: a list or comma-separated string of Images, Audios and Videos (case-insensitive). An empty list processes all types. The `-mt`/`--media-type` option overrides it.
 
 ### `download_options.auto_resume`
 
@@ -321,7 +321,7 @@ How DRM content keys are obtained. `manual` (the default) uses the local CDM fil
 
 ### `performance_options.download_sems`
 
-**Default:** `6` · **CLI override:** `--downloadsem` · **Env default:** [`DOWNLOAD_SEM_DEFAULT`](env.md#download_sem_default) · **Read by:** `get_download_semaphores()` in `ofscraper/utils/config/data.py`
+**Default:** `6` · **CLI override:** `--download-sem` · **Env default:** [`DOWNLOAD_SEM_DEFAULT`](env.md#download_sem_default) · **Read by:** `get_download_semaphores()` in `ofscraper/utils/config/data.py`
 
 The number of downloads that run at the same time. The worker thread pool is twice this size. It must be at least 1, and 0 or a negative number falls back to the default. The `--sem`/`-sd` option overrides it.
 
@@ -382,9 +382,9 @@ When true, timeline, pinned, archived, stories and highlights are not scraped fo
 
 ### `advanced_options.downloadbars`
 
-**Default:** `false` · **CLI override:** `--downloadbars` · **Env default:** [`PROGRESS_DEFAULT`](env.md#progress_default) · **Read by:** `get_show_downloadprogress()` in `ofscraper/utils/config/data.py`
+**Default:** `false` · **CLI override:** `--download-bars` · **Env default:** [`PROGRESS_DEFAULT`](env.md#progress_default) · **Read by:** `get_show_downloadprogress()` in `ofscraper/utils/config/data.py`
 
-When true, the app shows a progress bar for each file being downloaded, in addition to the overall progress. The `-db`/`--downloadbars` flag can turn it on but not off.
+When true, the app shows a progress bar for each file being downloaded, in addition to the overall progress. The `-db`/`--download-bars` flag can turn it on but not off.
 
 ### `advanced_options.cache-mode`
 
@@ -432,13 +432,13 @@ On Fansly download runs, the timeline and messages are paged newest first, and e
 
 ### `advanced_options.default_user_list`
 
-**Default:** `"main"` · **CLI override:** `--user_list` · **Env default:** [`DEFAULT_USER_LIST`](env.md#default_user_list) · **Read by:** `get_default_userlist()` in `ofscraper/utils/config/data.py`
+**Default:** `"main"` · **CLI override:** `--user-list` · **Env default:** [`DEFAULT_USER_LIST`](env.md#default_user_list) · **Read by:** `get_default_userlist()` in `ofscraper/utils/config/data.py`
 
 The OnlyFans user lists to select creators from when `-ul`/`--user-list` is not given. It is a list or a comma-separated string. The reserved names `ofscraper.main`, `ofscraper.active` and `ofscraper.expired` mean all, active and expired subscriptions. Names are matched case-insensitively.
 
 ### `advanced_options.default_black_list`
 
-**Default:** `[]` · **CLI override:** `--black_list` · **Env default:** [`DEFAULT_BLACK_LIST`](env.md#default_black_list) · **Read by:** `get_default_blacklist()` in `ofscraper/utils/config/data.py`
+**Default:** `[]` · **CLI override:** `--black-list` · **Env default:** [`DEFAULT_BLACK_LIST`](env.md#default_black_list) · **Read by:** `get_default_blacklist()` in `ofscraper/utils/config/data.py`
 
 The OnlyFans user lists whose members are excluded from selection when `-bl`/`--black-list` is not given. It is a list or a comma-separated string. Names are matched case-insensitively.
 

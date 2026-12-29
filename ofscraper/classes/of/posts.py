@@ -24,7 +24,7 @@ BLOCK_ADS = "block_ads"
 # Each per-post media filter, with the setting a user would change to keep
 # what it leaves out (reported by PostCollection.log_left_out).
 MEDIA_FILTERS = (
-    ("--mediatype or download_options.filter", helpers.mediatype_type_filter),
+    ("--media-type or download_options.filter", helpers.mediatype_type_filter),
     ("--after or --before", helpers.posts_date_filter_media),
     ("--only-timed or --skip-timed", helpers.temp_post_filter),
     ("--filter", helpers.post_text_filter),

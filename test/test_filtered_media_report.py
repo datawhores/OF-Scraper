@@ -412,7 +412,7 @@ def test_each_setting_is_named_with_its_own_count(run_with, caplog):
     assert sorted(m.id for m in media) == [10, 30]
     assert skip_lines(caplog) == [
         "[a_creator] 2 media left out: "
-        "1 by --mediatype or download_options.filter, 1 by --filter"
+        "1 by --media-type or download_options.filter, 1 by --filter"
     ]
 
 
@@ -426,7 +426,7 @@ def test_with_self_media_only_the_creators_media_isnt_counted(run_with, monkeypa
     collection.add_posts([posts_.Post(m, MODEL_ID, USERNAME, "Messages") for m in (creators, mine)], actions=["download"])
     with caplog.at_level(logging.INFO):
         assert [m.id for m in collection.get_media_to_download()] == [21]
-    assert skip_lines(caplog) == ["[a_creator] 1 media left out: 1 by --mediatype or download_options.filter"]
+    assert skip_lines(caplog) == ["[a_creator] 1 media left out: 1 by --media-type or download_options.filter"]
 
 
 def test_nothing_is_reported_when_nothing_is_left_out(run_with, caplog):
