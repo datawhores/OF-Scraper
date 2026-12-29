@@ -161,8 +161,10 @@ class _MonitorLogHandler(logging.Handler):
 
 _CREATOR_STATUS_STYLES: dict[str, str] = {
     "queued": "dim",
+    "scanning": "cyan",
     "running": "bold cyan",
     "done": "green",
+    "failed": "bold red",
     "skipped": "yellow",
     "cancelled": "red",
 }
@@ -293,6 +295,9 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
 
     def on_mount(self) -> None:
         creator_table = self.query_one("#rm_creator_table", DataTableExtended)
+        # a column is as wide as its first value, and updating a cell doesn't
+        # widen it: Status starts at "Queued", so fit the longest status up front
+        status_width = max(len(name) for name in ("Status", *_CREATOR_STATUS_STYLES))
         for key, label in (
             ("username", "Creator"),
             ("status", "Status"),
@@ -301,7 +306,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             ("failed", "Failed"),
             ("total", "Total"),
         ):
-            creator_table.add_column(label, key=key)
+            creator_table.add_column(label, key=key, width=status_width if key == "status" else None)
 
         failed_table = self.query_one("#rm_failed_table", DataTableExtended)
         for key, label in (
@@ -317,7 +322,9 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             events.subscribe("item_downloaded", self._on_event_item_downloaded)
             events.subscribe("item_finished", self._on_event_item_finished)
             events.subscribe("creator_started", self._on_event_creator_started)
+            events.subscribe("creator_scanning", self._on_event_creator_scanning)
             events.subscribe("creator_finished", self._on_event_creator_finished)
+            events.subscribe("run_stage", self._on_event_run_stage)
 
         if self._attach_logger:
             handler = _MonitorLogHandler(self._enqueue_shared_log)
@@ -344,7 +351,9 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
             events.unsubscribe("item_downloaded", self._on_event_item_downloaded)
             events.unsubscribe("item_finished", self._on_event_item_finished)
             events.unsubscribe("creator_started", self._on_event_creator_started)
+            events.unsubscribe("creator_scanning", self._on_event_creator_scanning)
             events.unsubscribe("creator_finished", self._on_event_creator_finished)
+            events.unsubscribe("run_stage", self._on_event_run_stage)
         if self._log_handler is not None:
             logger = logging.getLogger("shared")
             logger.removeHandler(self._log_handler)
@@ -369,9 +378,24 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
                 self._state.set_creator_status(uname, "running")
             if total:
                 self._state.set_creator_total(uname, int(total))
-            self._state.active_transfer = f"Scanning {uname}..."
+            self._state.active_transfer = f"Working on {uname}..."
             self._dirty_creators.add(uname)
             self._header_dirty = True
+
+    def _on_event_creator_scanning(self, *, username: str = "") -> None:
+        uname = str(username or "unknown")
+        with self._state_lock:
+            if not self._control.is_skipped(uname):
+                self._state.set_creator_status(uname, "scanning")
+            self._state.active_transfer = f"Scanning {uname}'s posts..."
+            self._dirty_creators.add(uname)
+            self._header_dirty = True
+
+    def _on_event_run_stage(self, *, text: str = "") -> None:
+        with self._state_lock:
+            if text and not self._state.finished:
+                self._state.active_transfer = str(text)
+                self._header_dirty = True
 
     def _on_event_creator_finished(self, *, username: str = "", status: str = "done") -> None:
         uname = str(username or "unknown")
@@ -452,7 +476,7 @@ class RunMonitorScreen(Screen[list[FailedItem]]):
         with self._state_lock:
             self._state.finished = True
             for uname, prog in self._state.creators.items():
-                if prog.status in {"queued", "running"}:
+                if prog.status in {"queued", "scanning", "running"}:
                     prog.status = "cancelled" if self._control.cancelled else "done"
                     self._dirty_creators.add(uname)
             if error:

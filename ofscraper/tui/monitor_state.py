@@ -57,7 +57,7 @@ class CreatorProgress:
     skipped: int = 0
     failed: int = 0
     stopped: int = 0
-    status: str = "queued"  # "queued" | "running" | "done" | "skipped" | "cancelled"
+    status: str = "queued"  # "queued" | "scanning" | "running" | "done" | "failed" | "skipped" | "cancelled"
 
     @property
     def completed(self) -> int:
@@ -226,12 +226,12 @@ class RunMonitorState:
     def set_creator_status(self, username: str, status: str) -> None:
         prog = self.ensure_creator(username)
         prog.status = status
-        if status == "running":
+        if status in ("scanning", "running"):
             self.active_creator = username
 
     def record_item_downloaded(self, username: str, path: str) -> None:
         prog = self.ensure_creator(username)
-        if prog.status == "queued":
+        if prog.status in ("queued", "scanning"):
             prog.status = "running"
         self.active_creator = username
         filename = Path(path).name if path else ""
@@ -252,7 +252,7 @@ class RunMonitorState:
         reason: str | None = None,
     ) -> None:
         prog = self.ensure_creator(username)
-        if prog.status == "queued":
+        if prog.status in ("queued", "scanning"):
             prog.status = "running"
         self.active_creator = username
         key = (username, str(media_id))
