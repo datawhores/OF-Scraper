@@ -52,24 +52,44 @@ def _sections():
     return found
 
 
+_INITIAL_PROGRAM_STATE = {
+    k: v.copy()
+    for k, v in vars(program).items()
+    if isinstance(v, (dict, list, set))
+}
+_INITIAL_SECTION_COMMANDS = [
+    (section, dict(section.commands)) for section in _sections()
+]
+
+
+def _program_dirty():
+    for key, initial in _INITIAL_PROGRAM_STATE.items():
+        if getattr(program, key) != initial:
+            return True
+    return any(
+        section.commands != commands
+        for section, commands in _INITIAL_SECTION_COMMANDS
+    )
+
+
 @pytest.fixture(autouse=True)
 def _restore_subcommands():
     # parse_args registers the subcommands on the shared program, and cloup
     # refuses to register one twice. A test that parses for real leaves them
     # registered, so a later test whose first settings read parses again fails
-    # with 'command "manual" already exists' (#727). Put the program back:
-    # its commands, the lists that hold its sections, and each section's.
-    state = {k: v.copy() for k, v in vars(program).items() if isinstance(v, (dict, list, set))}
-    sections = [(section, dict(section.commands)) for section in _sections()]
+    # with 'command "manual" already exists' (#727). Snapshot once at import
+    # time and restore only when a test actually mutated the program.
     yield
-    for key, value in state.items():
+    if not _program_dirty():
+        return
+    for key, value in _INITIAL_PROGRAM_STATE.items():
         current = getattr(program, key)
         current.clear()
         if isinstance(current, list):
             current.extend(value)
         else:
             current.update(value)
-    for section, commands in sections:
+    for section, commands in _INITIAL_SECTION_COMMANDS:
         section.commands.clear()
         section.commands.update(commands)
 

@@ -1,6 +1,7 @@
 """Stored hashes must not change with the xxhash version (#404 step 4):
 medias.hash in existing databases and profile IDs were made with these."""
 
+import pytest
 import xxhash
 
 from ofscraper.utils.hash import _calc_hash
@@ -41,6 +42,7 @@ def test_file_hash_uses_the_default_block_size_when_none_is_set(tmp_path):
     assert file_hash(path, None) == file_hash(path, 0) == expected
 
 
+@pytest.mark.slow
 def test_digest_module_imports_without_settings():
     import subprocess
     import sys

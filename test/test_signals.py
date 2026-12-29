@@ -25,6 +25,7 @@ def test_sigterm_raises_keyboard_interrupt():
         signal.signal(signal.SIGTERM, old)
 
 
+@pytest.mark.slow
 @posix_only
 def test_sigterm_interrupts_blocked_main_thread_and_exits():
     # Mirrors daemon_process: main thread blocked on the job queue, scheduler

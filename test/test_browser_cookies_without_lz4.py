@@ -94,6 +94,7 @@ def test_a_damaged_session_file_keeps_the_saved_cookies(firefox_profile, capsys)
     assert "Error parsing Firefox session" in capsys.readouterr().out
 
 
+@pytest.mark.slow
 def test_the_app_loads_without_lz4_or_wmi():
     # wmi prints SyntaxWarnings the first time it's loaded
     code = (

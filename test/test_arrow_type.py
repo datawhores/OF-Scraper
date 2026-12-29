@@ -67,6 +67,7 @@ def test_relative_dates_parse(value, shift):
     assert abs((result - expected).total_seconds()) < 30
 
 
+@pytest.mark.slow
 def test_relative_dates_keep_the_wall_clock_across_daylight_saving():
     # arrow 1.4's arrow.now() has a fixed UTC offset, so "N days ago" across a
     # daylight saving change came out an hour off the local time of day, as

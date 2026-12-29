@@ -111,7 +111,7 @@ versionscript = "plugins.py"
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-addopts = "-ra -q"
+addopts = "-ra -q --dist=worksteal"
 # a warning is a bug to fix or a filter to justify here
 filterwarnings = ["error"]
 pythonpath = [".", "test"]

@@ -55,6 +55,14 @@ def test_cookies_of_a_visitor_arent_a_login(change):
 
 # ------------------------------------------------------------------ Chromium
 
+@pytest.fixture(autouse=True)
+def _no_global_temp_scan(request, monkeypatch):
+    """Skip scanning the system temp folder with psutil.process_iter except in
+    the test that verifies leftover profile cleanup in its own tmp_path."""
+    if request.function.__name__ != "test_a_profile_left_by_a_login_that_was_cut_off_is_deleted":
+        monkeypatch.setattr(browser_login, "_delete_leftovers", lambda: None)
+
+
 class Chromium:
     """Popen's stand-in: a browser that is logged in from the third look on.
     At the fifth, an age check has given it a new session, and at the sixth
@@ -66,8 +74,11 @@ class Chromium:
         self.tabs = True
         self.port = int(next(a for a in args if a.startswith("--remote-debugging-port=")).split("=")[1])
         self.looks, self.closed = 0, threading.Event()
+        self.ready = threading.Event()
+        self._sockets = set()
         self.thread = threading.Thread(target=lambda: asyncio.run(self.serve()))
         self.thread.start()
+        self.ready.wait(timeout=5)
 
     def poll(self):
         return 0 if self.closed.is_set() else None
@@ -95,10 +106,16 @@ class Chromium:
         async def devtools(request):
             ws = web.WebSocketResponse()
             await ws.prepare(request)
-            async for frame in ws:
-                call = json.loads(frame.data)
-                await ws.send_json({"method": "Some.event"})  # events come in between answers
-                await ws.send_json({"id": call["id"], "result": self.answer(request.path, call["method"])})
+            self._sockets.add(ws)
+            try:
+                async for frame in ws:
+                    call = json.loads(frame.data)
+                    await ws.send_json({"method": "Some.event"})  # events come in between answers
+                    await ws.send_json({"id": call["id"], "result": self.answer(request.path, call["method"])})
+                    if self.closed.is_set():
+                        break
+            finally:
+                self._sockets.discard(ws)
             return ws
 
         app = web.Application()
@@ -108,8 +125,12 @@ class Chromium:
         runner = web.AppRunner(app, shutdown_timeout=0)
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1", self.port).start()
+        self.ready.set()
         while not self.closed.is_set():
-            await asyncio.sleep(0.01)
+            await asyncio.sleep(0.005)
+        for ws in list(self._sockets):
+            with contextlib.suppress(Exception):
+                await ws.close()
         await runner.cleanup()
 
     def answer(self, path, method):
@@ -153,8 +174,8 @@ def chromium(monkeypatch):
         monkeypatch.setattr(
             browser_login, "_using", lambda profile: [b for b in started if not b.closed.is_set()], raising=False
         )
-        real = asyncio.sleep
-        monkeypatch.setattr(browser_login.asyncio, "sleep", lambda seconds: real(min(seconds, 0.02)))
+        monkeypatch.setattr(browser_login, "_sleep", lambda seconds: time.sleep(min(seconds, 0.05)))
+        monkeypatch.setattr(browser_login, "_async_sleep", lambda seconds: asyncio.sleep(min(seconds, 0.005)))
         return started
 
     return install
@@ -216,6 +237,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 @pytest.mark.parametrize("logged_in", [True, False])
 def test_firefox_is_read_after_its_window_closes(monkeypatch, kept, logged_in):
+    monkeypatch.setattr(browser_login, "_sleep", lambda seconds: time.sleep(min(seconds, 0.05)))
     sent_to = []
 
     def browser(args, **_):
@@ -239,13 +261,15 @@ def test_firefox_is_read_after_its_window_closes(monkeypatch, kept, logged_in):
     assert sent_to == ["https://onlyfans.com/"]
 
 
+@pytest.mark.slow
 def test_a_firefox_that_restarts_itself_is_read_when_the_new_one_closes(monkeypatch):
     """A real program stands in for the one Firefox starts after an update."""
     children = []
+    monkeypatch.setattr(browser_login, "_sleep", lambda seconds: time.sleep(min(seconds, 0.05)))
 
     def browser(args, **_):
         profile = args[args.index("-profile") + 1]
-        script = "import sys, time, pathlib; time.sleep(3); pathlib.Path(sys.argv[1], 'closed').touch()"
+        script = "import sys, time, pathlib; time.sleep(0.4); pathlib.Path(sys.argv[1], 'closed').touch()"
         children.append(subprocess.Popen([sys.executable, "-c", script, profile]))
 
     def cookies(profile):
@@ -322,7 +346,7 @@ def test_a_profile_still_in_use_is_deleted_later_or_reported(monkeypatch, caplog
         return dict(LOGIN)
 
     monkeypatch.setattr(browser_login, "_firefox", firefox)
-    monkeypatch.setattr(browser_login.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(browser_login, "_sleep", lambda seconds: None)
     monkeypatch.setattr(shutil, "rmtree", rmtree)
     try:
         assert browser_login.log_in("Firefox", "firefox") == LOGIN
@@ -512,6 +536,7 @@ def test_a_late_answer_isnt_taken_for_the_next_one():
         browser_login.CLOSE_TIMEOUT = was
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows ends a program at once")
 def test_a_browser_that_ignores_being_ended_is_killed(monkeypatch, tmp_path):
     monkeypatch.setattr(browser_login, "CLOSE_TIMEOUT", 1)

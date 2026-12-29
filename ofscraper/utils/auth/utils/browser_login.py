@@ -51,6 +51,8 @@ TOKEN = "bcTokenSha"  # the site's name for x-bc in its localStorage
 START_TIMEOUT = 30
 PROFILE = "ofscraper-login-"  # how the name of a login's temporary folder starts
 CLOSE_TIMEOUT = 10
+_sleep = time.sleep
+_async_sleep = asyncio.sleep
 
 # name: (Windows program, macOS app, Linux commands)
 CHROMIUM = {
@@ -164,7 +166,7 @@ def _using(profile) -> list:
 def _in_use(profile) -> bool:
     if _using(profile):
         return True
-    time.sleep(1)  # it may be between the two
+    _sleep(1)  # it may be between the two
     return bool(_using(profile))
 
 
@@ -177,7 +179,7 @@ def _end(profile):
         for _ in range(CLOSE_TIMEOUT):
             if not _using(profile):
                 return
-            time.sleep(1)
+            _sleep(1)
 
 
 def _delete(profile):
@@ -187,7 +189,7 @@ def _delete(profile):
         shutil.rmtree(profile, ignore_errors=True)
         if not os.path.exists(profile):
             return
-        time.sleep(0.25)
+        _sleep(0.25)
     log.warning(f"Delete this folder yourself, as it may hold your OnlyFans login: {profile}")
 
 
@@ -290,7 +292,7 @@ async def _chromium(path, profile, page):
                         log.debug(f"browser login: {type(e).__name__}")
                         if ws.closed or not await asyncio.to_thread(_in_use, profile):
                             break
-                    await asyncio.sleep(1)
+                    await _async_sleep(1)
         if login:
             return login
         raise LoginError(CLOSED)
@@ -311,7 +313,7 @@ async def _devtools(http, base, profile) -> str:
         with contextlib.suppress(aiohttp.ClientError, OSError):
             async with http.get(f"{base}/json/version") as r:
                 return (await r.json())["webSocketDebuggerUrl"]
-        await asyncio.sleep(0.25)
+        await _async_sleep(0.25)
     raise LoginError("The browser didn't start in a way OF-Scraper can read.")
 
 
@@ -406,7 +408,7 @@ def _firefox(path, profile: pathlib.Path, page):
         )
         # on Windows that returns while the window is still open
         while _in_use(profile):
-            time.sleep(0.5)
+            _sleep(0.5)
     auth = _auth(_firefox_cookies(profile), _firefox_token(profile), seen[0] if seen else None)
     if not auth:
         raise LoginError(CLOSED)

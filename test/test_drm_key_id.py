@@ -53,6 +53,7 @@ def test_default_kid_is_none_at_a_cut_off_64_bit_header(tmp_path, tail):
 FFMPEG = shutil.which("ffmpeg")
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(not FFMPEG, reason="ffmpeg not installed")
 def test_default_kid_reads_an_ffmpeg_encrypted_file(tmp_path):
     plain, enc = tmp_path / "plain.mp4", tmp_path / "enc.mp4"

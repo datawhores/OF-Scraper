@@ -35,3 +35,38 @@ def test_reset_clears_every_advanced_filter(monkeypatch):
 
     assert {name: getattr(args, name) for name in names} == dict.fromkeys(names)
     assert args.restricted == "any"  # None would bring OFSC_RESTRICTED_USERS back
+
+
+# ----------------------------------------------------------------------
+# From test_update_selection.py
+# ----------------------------------------------------------------------
+
+import ofscraper.data.models.utils.retriver as retriver
+import ofscraper.utils.args.accessors.read as read_args
+from ofscraper.classes.of.models import Model
+from ofscraper.managers import model as model_manager
+
+
+def test_reset_user_select_clears_to_empty_list(monkeypatch):
+    monkeypatch.setattr(
+        read_args, "retriveArgs", lambda: SimpleNamespace(usernames=["a", "b"])
+    )
+    assert user_mutators.resetUserSelect().usernames == []
+
+
+def test_selection_after_reset_opens_selector(monkeypatch):
+    mm = model_manager.ModelManager()
+    models = [Model({"id": i, "username": f"m{i}"}) for i in range(3)]
+    mm._update_all_subs(models)
+    monkeypatch.setattr(
+        model_manager.settings,
+        "get_settings",
+        lambda: SimpleNamespace(usernames=None, daemon=None),
+    )
+    monkeypatch.setattr(
+        mm, "_filter_and_prompt_for_selection", lambda: {m.name: m for m in models}
+    )
+    monkeypatch.setattr(
+        retriver, "get_selected_model", lambda found, existing, **kw: found[:1]
+    )
+    assert [m.name for m in mm._select_models_scraper()] == ["m0"]

@@ -191,6 +191,7 @@ print(ap.moveHelper(temp, target, media))
 """
 
 
+@pytest.mark.slow
 def test_concurrent_processes_reserve_distinct_names(tmp_path):
     # reservation has to hold across processes, not just threads
     import os
