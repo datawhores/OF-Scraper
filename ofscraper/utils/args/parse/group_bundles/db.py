@@ -23,6 +23,7 @@ from ofscraper.utils.args.parse.arguments.post_content import (
 from ofscraper.utils.args.parse.groups.advanced_program import (
     advanced_options_desc,
     advanced_options_help,
+    config_set_option,
     update_profile_option,
 )
 from ofscraper.utils.args.parse.groups.advanced_user_filter import (
@@ -115,7 +116,7 @@ def db_args(func):
     @advanced_userfilters_options
     @user_sorting_options
     @click.option_group(
-        advanced_options_desc, update_profile_option, help=advanced_options_help
+        advanced_options_desc, update_profile_option, config_set_option, help=advanced_options_help
     )
     @click.pass_context
     def wrapper(ctx, *args, **kwargs):

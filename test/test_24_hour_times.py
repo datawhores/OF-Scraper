@@ -94,7 +94,7 @@ def placeholder_env(monkeypatch, tmp_path):
     monkeypatch.setattr(placeholder.common_paths, "get_config_home", lambda: tmp_path / "cfg")
     monkeypatch.setattr(placeholder.common_paths, "get_save_location",
                         lambda *a, **k: str(tmp_path / "data"))
-    monkeypatch.setattr(placeholder.config_file, "open_config", lambda: {})
+    monkeypatch.setattr(placeholder.config_wrapper, "current_config", lambda: {})
     monkeypatch.setattr(placeholder.settings, "get_args", lambda: SimpleNamespace())
     monkeypatch.setattr(
         placeholder.manager,

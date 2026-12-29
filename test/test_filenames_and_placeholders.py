@@ -679,7 +679,7 @@ def path_options(monkeypatch, tmp_path):
     def save():
         path.write_text(json.dumps(config), encoding="utf-8")
     save()
-    monkeypatch.setattr(placeholder.config_file, "open_config", lambda: json.loads(path.read_text(encoding="utf-8")))
+    monkeypatch.setattr(placeholder.config_wrapper, "current_config", lambda: json.loads(path.read_text(encoding="utf-8")))
     real = placeholder.settings.get_settings()
     monkeypatch.setattr(placeholder.settings, "get_settings", lambda: SimpleNamespace(**{**dict(real), "site": "fansly", "anon": True}))
     monkeypatch.setattr(placeholder.manager, "Manager", SimpleNamespace(

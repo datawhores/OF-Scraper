@@ -5,6 +5,7 @@ import ofscraper.utils.actions as actions
 import ofscraper.utils.config.config as config_
 import ofscraper.utils.config.file as config_file
 import ofscraper.utils.config.utils.context as config_context
+import ofscraper.utils.config.utils.wrapper as config_wrapper
 import ofscraper.utils.console as console_
 import ofscraper.utils.profiles.data as profile_data
 import ofscraper.utils.settings as settings
@@ -33,5 +34,8 @@ def run_config_section(prompt_fn):
     """ask one config menu section's prompts, then save and apply the answers"""
     with config_context.config_context():
         config_file.open_config()
-        updated_config = prompt_fn()
+        # the prompts show and save config.json's own values, not this
+        # run's --set values
+        with config_wrapper.file_only():
+            updated_config = prompt_fn()
     update_config_helper(updated_config)

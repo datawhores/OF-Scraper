@@ -63,7 +63,7 @@ def naming(monkeypatch, tmp_path):
         "get_save_location",
         lambda *a, **k: str(tmp_path / "data"),
     )
-    monkeypatch.setattr(placeholder.config_file, "open_config", lambda: {})
+    monkeypatch.setattr(placeholder.config_wrapper, "current_config", lambda: {})
     monkeypatch.setattr(
         placeholder.manager,
         "Manager",

@@ -12,6 +12,7 @@ from humanfriendly import InvalidSize, parse_size
 
 import ofscraper.utils.config.data as data
 import ofscraper.utils.config.schema as schema
+import ofscraper.utils.config.utils.wrapper as wrapper
 import ofscraper.utils.console as console_
 import ofscraper.utils.encoding as encoding
 import ofscraper.utils.of_env.of_env as of_env
@@ -252,8 +253,9 @@ def auto_update_config(config: dict) -> dict:
             " (see POSTGRESQL.md)."
         )
     # keys missing from the file get the built-in defaults, not environment
-    # values; the environment still applies at runtime
-    with of_env.builtin_defaults():
+    # values; the environment still applies at runtime. --set values are
+    # for the run only, so the getters don't see them here.
+    with of_env.builtin_defaults(), wrapper.file_only():
         with data._recording_reads() as reads:
             new_config = schema.get_current_config_schema(config)
         defaults = schema.get_current_config_schema(config=False)

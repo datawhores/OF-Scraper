@@ -11,7 +11,7 @@ import ofscraper.managers.manager as manager
 import ofscraper.sites as sites
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.config.data as data
-import ofscraper.utils.config.file as config_file
+import ofscraper.utils.config.utils.wrapper as config_wrapper
 import ofscraper.utils.dry_run as dry_run
 import ofscraper.utils.me as me
 import ofscraper.utils.of_env.of_env as of_env
@@ -348,7 +348,7 @@ def _live_path(root, dir_fmt, file_fmt, *, username, started_at, site_name, mode
         "month": started_at.strftime("%m"),
         "day": started_at.strftime("%d"),
         "ext": ext,
-        "config": config_file.open_config(),
+        "config": config_wrapper.current_config(),
         "args": settings.get_args(),
     })
     _add_aliases(variables)
@@ -663,7 +663,7 @@ class _ContentPlaceholder(basePlaceholder):
                 "label": path_safe_label(ele.label_string),
                 "download_type": download_type,
                 "modelObj": manager.Manager.current_model_manager.get_model(username),
-                "config": config_file.open_config(),
+                "config": config_wrapper.current_config(),
                 "args": settings.get_args(),
             }
         )

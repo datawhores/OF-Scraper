@@ -37,16 +37,16 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 
 | Command | Summary |
 |---|---|
-| [Main program (no command)](#main-program-no-command) (123 options) | OF-Scraper Options |
-| [`manual`](#manual) (59 options) | Manually download media by providing a list of URLs or IDs |
+| [Main program (no command)](#main-program-no-command) (124 options) | OF-Scraper Options |
+| [`manual`](#manual) (60 options) | Manually download media by providing a list of URLs or IDs |
 | [`check`](#check) (0 options) | Open a media table for posts, messages, stories or paid content |
-| [`msg_check`](#msg_check) (56 options) | Produces a media table from messages with filterable entries and quick downloads |
-| [`story_check`](#story_check) (54 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
-| [`paid_check`](#paid_check) (56 options) | Produces a media table from purchases with filterable entries and quick downloads |
-| [`post_check`](#post_check) (58 options) | Produces a media table from posts with filterable entries and quick downloads |
-| [`metadata`](#metadata) (91 options) | Modify metadata or db files |
-| [`db`](#db) (64 options) | Print information from the database |
-| [`live_tui`](#live_tui) (58 options) | Interactive TUI dashboard for monitoring and recording livestreams |
+| [`msg_check`](#msg_check) (57 options) | Produces a media table from messages with filterable entries and quick downloads |
+| [`story_check`](#story_check) (55 options) | Produces a media table from stories and highlights with filterable entries and quick downloads |
+| [`paid_check`](#paid_check) (57 options) | Produces a media table from purchases with filterable entries and quick downloads |
+| [`post_check`](#post_check) (59 options) | Produces a media table from posts with filterable entries and quick downloads |
+| [`metadata`](#metadata) (92 options) | Modify metadata or db files |
+| [`db`](#db) (65 options) | Print information from the database |
+| [`live_tui`](#live_tui) (59 options) | Interactive TUI dashboard for monitoring and recording livestreams |
 | [`creator_names`](#creator_names-separate-entry-point) (argparse) | List and record the usernames each creator account has had. |
 | [`doctor`](#doctor-separate-entry-point) (argparse) | Check the setup without running a scrape. |
 | [`health`](#health-separate-entry-point) (argparse) | Check whether an unattended daemon is healthy from its status file. |
@@ -68,7 +68,7 @@ Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.
 
 ### Main program (no command)
 
-**Options:** 123 · **`--help` summary:** OF-Scraper Options
+**Options:** 124 · **`--help` summary:** OF-Scraper Options
 
 Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Then `Manager.pick()` calls `commands/scraper/scraper.main()`, which cleans temp files and the database and checks the CDM. After that, the run goes one of these ways:
 
@@ -85,7 +85,7 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `manual`
 
-**Options:** 59 · **`--help` summary:** Manually download media by providing a list of URLs or IDs
+**Options:** 60 · **`--help` summary:** Manually download media by providing a list of URLs or IDs
 
 `ofscraper manual URL...`, `-u URL...` or `-f FILE` (`-u` and `-f` can't be used together, and one of the three is required). URLs given without `-u` are added to the ones given with it. Downloads specific posts, given as OnlyFans URLs (post, chat message, story, highlight) or bare post ids. A bare id is looked up on the timeline, then in that creator's purchases. On a Fansly run it takes Fansly post links (`fansly.com/post/<id>`) or bare post ids instead, and conversation links (`fansly.com/messages/<conversation>`: every message of that conversation within `--after`/`--before`, after the usual media filters) or the `fansly.com/messages/<conversation>/<message>` links earlier versions saved for one message (only that message). Without `--site`, the links decide the site for that download: all `onlyfans.com` links run on OnlyFans, all `fansly.com` links on Fansly, whatever the profile's `site.json` says (it isn't changed); bare ids name no site: given with links, they follow the links' site (so they are looked up there), else the profile's; links for both sites stop the run before the auth check with exit code 2, to be run separately or with `--site`. With `--site`, links for the other site are skipped with a warning, and when every link is for the other site the run stops with exit code 2. It forces `force_all`, so existing files are downloaded again. `--mediatype`, `--length-min` and `--length-max` on the command line leave out a link's other media; their defaults in `config.json` don't. It writes posts and media to the creator's `user_data.db` and media under `save_location`, then runs the after-download script.
 
@@ -97,31 +97,31 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `msg_check`
 
-**Options:** 56 · **`--help` summary:** Gathers information on media content from messages. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 57 · **`--help` summary:** Gathers information on media content from messages. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper msg_check -u ITEM...` or `-f FILE`. Each item is a creator username, a model id, or a chat URL (`onlyfans.com/my/chats/chat/<id>` or `onlyfans.com/my/chats/<id>/?id=<message id>`), whose number is taken as the model id. Any other item is skipped with a warning. It fetches the creator's messages and purchases, writes them to `user_data.db`, and opens an interactive table of the media. Unlocked rows in the table can be queued for download, and a background thread downloads them. The messages and purchases come from the check cache unless you pass `--force`. The cache expires after 3 days. `ofscraper check messages` runs the same command with the same options. `msg_check` still works but is hidden from the command list.
 
 ### `story_check`
 
-**Options:** 54 · **`--help` summary:** Gathers information on media content from stories and highlights. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 55 · **`--help` summary:** Gathers information on media content from stories and highlights. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper story_check -u USERNAME...` (or `-f`). Fetches the creators' stories and highlights from the API, without the check cache. It writes them to `user_data.db` and opens the same downloadable media table. `ofscraper check stories` runs the same command with the same options. `story_check` still works but is hidden from the command list.
 
 ### `paid_check`
 
-**Options:** 56 · **`--help` summary:** Gathers information on media content from purchases. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 57 · **`--help` summary:** Gathers information on media content from purchases. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper paid_check -u USERNAME_OR_ID...` (or `-f`). Fetches each creator's purchased content, writes it to `user_data.db` and opens the media table. The content comes from the check cache unless you pass `--force`. A deleted creator, named `DELETED_MODEL_PLACEHOLDER`, is read from all purchases. `ofscraper check paid` runs the same command with the same options. `paid_check` still works but is hidden from the command list.
 
 ### `post_check`
 
-**Options:** 58 · **`--help` summary:** Gathers information on media content from posts. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
+**Options:** 59 · **`--help` summary:** Gathers information on media content from posts. It presents this data in a table format with filtering options for focused searches. Allows unlocked media entries to be directly downloaded through the table.
 
 `ofscraper post_check -u URL_OR_USERNAME...` or `-f FILE`. Takes `onlyfans.com/<username>` URLs or bare usernames. It fetches the areas in `--check-area` (default Timeline, Pinned, Archived and Streams; Labels is also available), writes them to `user_data.db` and opens the media table. The areas come from the check cache unless you pass `--force`. All check commands set `force_all` and `after=0`. `ofscraper check posts` runs the same command with the same options. `post_check` still works but is hidden from the command list.
 
 ### `metadata`
 
-**Options:** 91 · **`--help` summary:** Uses API to modify db files without the need for downloading
+**Options:** 92 · **`--help` summary:** Uses API to modify db files without the need for downloading
 
 `ofscraper metadata --metadata check|update|complete`, with the usual user and area options (`--scrape-paid` takes a mode too). It uses the API to update the creators' `user_data.db` without downloading. The modes differ as follows:
 
@@ -133,13 +133,13 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `db`
 
-**Options:** 64 · **`--help` summary:** Print information from the database
+**Options:** 65 · **`--help` summary:** Print information from the database
 
 `ofscraper db`, with user selection, area (`-o`) and media filters (type, size, length, downloaded, locked, preview, protected, post and media ids, dates), sorting and a hard limit. `--post-id` and `--media-id` take one id, or several separated by commas or spaces. An id is decimal digits, from any script. A value with no id in it, or with anything else (such as `²` or `-4`), is a usage error. It reads media rows from each selected creator's `user_data.db` and prints them as a table. `-ep`/`--export PATH` also writes a `.csv`. It makes no API calls for the media itself. With several creators, every selected creator's rows go into the one CSV. `--unmark-permanent-skips` narrows the rows to the permanent `skip_download_script` skips and sets them back to not downloaded after printing them. The offline database tools also run under it, as `ofscraper db verify`, `import-ofdl`, `move`, `rename`, `recover-collisions`, `creator-names`, `postgres-import`, `postgres-export` and `stash-sync` (`DB_TOOLS` in `ofscraper/commands/tools.py`). A tool name only counts as the first word after `db`, so option values such as `-u verify` still go to the query.
 
 ### `live_tui`
 
-**Options:** 58 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
+**Options:** 59 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
 
 `ofscraper live_tui`, with livestream options (`--once`/`--live`, `--live-interval`, `--live-jitter`, `--live-max`, `--live-chat`, `--live-view`, `--refresh-users`) and the usual user selection and filter options. Opens an interactive Textual dashboard to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass `--once` / `--live` for a single check. Cannot be combined with `--no-live` / `--no-rich`. `ofscraper live --tui [CREATORS...]` runs it with the creators as `-u`.
 
@@ -1446,6 +1446,20 @@ Get up-to-date profile info instead of using cache
 Quit on authentication failure rather than prompting
 
 **Dest:** `auth_fail` · **Defined in:** `ofscraper/utils/args/parse/arguments/advanced_program.py`
+
+#### `--set`
+
+**Type:** text; repeatable · **Default:** none · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui`
+
+Change one config.json setting for this run only, e.g. --set download_options.nfo=true; repeat for more. Lists are comma-separated, a type_options or creator_options entry is a JSON object. The file isn't changed. New settings are reached this way rather than with an option of their own.
+
+Changes a `config.json` setting for this run only; `config.json` itself is never changed, and the rewrite that brings it up to date doesn't see the value. New settings are reached this way rather than with an option of their own.
+
+- **Keys:** `section.key` as in `config.json` (`download_options.nfo`), or a top-level key alone (`metadata`). `_` and `-` both work in a key (`cdm_options.private_key`). An unknown key stops the run and names the closest one. A `type_options` or `creator_options` entry is set whole: `--set 'type_options.messages={"save_location": "/m"}'`. `presets` and `advanced_options.database_url` can't be set.
+- **Values:** Everything after the first `=`, read as the type of the key's default: `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0` for a yes/no setting, a whole number for a number (a size such as `1.5GB` also works where `config.json` takes one), a comma-separated list for a list (`--set download_options.filter=Images,Videos`; an empty value is an empty list), and the text as it is otherwise. A value of the wrong type stops the run.
+- **Precedence:** An option for the same setting (such as `--space-replacer`) wins over `--set`, which wins over a preset, `config.json` and the environment. Given more than once for a key, the last one wins. The values are laid over `config.json` wherever it is read (`ofscraper/utils/config/overrides.py`).
+
+**Dest:** `config_set` · **Defined in:** `ofscraper/utils/args/parse/arguments/advanced_program.py`
 
 #### `--migrate-sqlite-to-postgres`
 

@@ -72,6 +72,29 @@ dynamic_rules_option = click.option(
     callback=lambda ctx, param, value: value.lower() if value else None,
 )
 
+def _config_set(ctx, param, values):
+    import ofscraper.utils.config.overrides as overrides
+
+    try:
+        return overrides.parse_all(values)
+    except ValueError as e:
+        raise click.BadParameter(str(e), ctx=ctx, param=param) from None
+
+
+config_set_option = click.option(
+    "--set",
+    "config_set",
+    help=(
+        "Change one config.json setting for this run only, e.g. --set download_options.nfo=true;"
+        " repeat for more. Lists are comma-separated, a type_options or creator_options entry is"
+        " a JSON object. The file isn't changed. New settings are reached this way rather than"
+        " with an option of their own."
+    ),
+    metavar="SECTION.KEY=VALUE",
+    multiple=True,
+    callback=_config_set,
+)
+
 update_profile_option = click.option(
     "-up",
     "--update-profile",
