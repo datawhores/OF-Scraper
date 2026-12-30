@@ -197,6 +197,14 @@ GETTER_PATHS = {
     "get_max_post_count": ["max_post_count", "download_options.max_post_count"],
     "get_hash": ["remove_hash_match", "advanced_options.remove_hash_match"],
     "get_block_ads": ["block_ads", "content_filter_options.block_ads"],
+    "get_block_sticker_ads": [
+        "block_sticker_ads",
+        "content_filter_options.block_sticker_ads",
+    ],
+    "get_block_blurred_previews": [
+        "block_blurred_previews",
+        "content_filter_options.block_blurred_previews",
+    ],
     "get_skip_unavailable_content": [
         "skip_unavailable_content",
         "advanced_options.skip_unavailable_content",
@@ -416,6 +424,8 @@ EXPECTED_GETTERS = {
     "get_max_post_count": (166, "bb95b231004fd78e"),
     "get_hash": (166, "d94ff68a8e2de411"),
     "get_block_ads": (166, "78fead4ec1ca7144"),
+    "get_block_sticker_ads": (166, "e00a35800e238764"),
+    "get_block_blurred_previews": (166, "f0068887a61a1010"),
     "get_skip_unavailable_content": (166, "4e72972e29925cd3"),
     "get_verify_all_integrity": (166, "46f2b559a75fcef2"),
     "get_photo_preview_fallback": (166, "9e93085b0489b80b"),
@@ -597,15 +607,15 @@ def _schema_results(path):
 # download_options.photo_preview_fallback (true),
 # download_options.nfo (false) and an empty presets section
 EXPECTED_SCHEMA = {
-    "false": "8f6ba325fb26e1b5",
-    "empty": "8f6ba325fb26e1b5",
-    "empty:written": "8f6ba325fb26e1b5",
-    "flat_legacy": "4213107c47c5f554",
-    "flat_legacy:written": "4213107c47c5f554",
-    "nested_legacy": "73ea0a2986199240",
-    "nested_legacy:written": "73ea0a2986199240",
-    "explicit_falsy": "b07c599998433b07",
-    "explicit_falsy:written": "b07c599998433b07",
+    "false": "06d607b64bc2259b",
+    "empty": "06d607b64bc2259b",
+    "empty:written": "06d607b64bc2259b",
+    "flat_legacy": "c93893d595cda91b",
+    "flat_legacy:written": "c93893d595cda91b",
+    "nested_legacy": "4e5cf463c67bade1",
+    "nested_legacy:written": "4e5cf463c67bade1",
+    "explicit_falsy": "7a2cd4982bb61d56",
+    "explicit_falsy:written": "7a2cd4982bb61d56",
 }
 
 

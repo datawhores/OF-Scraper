@@ -78,4 +78,14 @@ def get_ad_key_words():
     # Keep the pattern all lower-case: post_ads_filter matches a
     # lower-case pattern in any case, and any capital (as "AD" or "\B" were)
     # makes it case-sensitive, letting "#Ad" or "Giveaway" through.
-    return r"(#(?:ads?\b|advert|sponsored|promotion)|giveaway|@[\w.]+\s+promo|(?:^|\n)[ \t]*user\s+promo|shoutout|endorsement)"
+    return (
+        r"(#(?:ads?\b|advert|sponsored|promotion)|giveaway|@[\w.]+\s+promo"
+        r"|(?:^|\n)[ \t]*user\s+promo|shoutout|endorsement|\bfree\s+vip\b"
+        r"|\bshe\s+(?:said|swore|promised)\s+she(?:'d|\u2019d|\s+would)\s+never\s+"
+        r"(?:make|start|join|create|open|get|do)\s+(?:an?\s+)?(?:of|onlyfans|fansly)\b"
+        r"|\b(?:never\s+thought\s+she(?:'d|\u2019d|\s+would)|she\s+finally)\s+"
+        r"(?:make|made|start|started|join|joined|create|created|open|opened|get|got)\s+"
+        r"(?:an?\s+)?(?:of|onlyfans|fansly)\b"
+        r"|\btip\s+\$\d+[^.\n]{0,80}\bwin\s+(?:a|an)\b|\bcock\s+rates?\b"
+        r"|\bunlock\b[^.\n]{0,60}\bfor\s+free\b|\b(?:customs?|menu|dick|cock)\s+reviews?\b)"
+    )

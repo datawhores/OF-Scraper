@@ -287,6 +287,20 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         help="Skip promotional / ad posts by default.",
     ),
     SettingSpec(
+        key="content_filter_options.block_sticker_ads",
+        tab="tab_downloads",
+        label="Block Sticker Ads (Images)",
+        kind="bool",
+        help="Scan free downloaded images for tilted white-pill @username promo stickers (uses optional tesseract OCR to keep self-watermarks).",
+    ),
+    SettingSpec(
+        key="content_filter_options.block_blurred_previews",
+        tab="tab_downloads",
+        label="Block Blurred Previews (Images)",
+        kind="bool",
+        help="Skip heavily blurred free teaser preview images (ignores corner watermarks).",
+    ),
+    SettingSpec(
         key="content_filter_options.file_size_max",
         tab="tab_downloads",
         label="Max File Size",

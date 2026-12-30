@@ -110,8 +110,8 @@ SECTION_KEYS = {
     "binary_options": ["ffmpeg"],
     "cdm_options": ["client-id", "key-mode-default", "private-key"],
     "performance_options": ["download_limit", "download_sems"],
-    "content_filter_options": ["block_ads", "file_size_max", "file_size_min", "length_max",
-                               "length_min"],
+    "content_filter_options": ["block_ads", "block_blurred_previews", "block_sticker_ads",
+                               "file_size_max", "file_size_min", "length_max", "length_min"],
     # database_url was added on purpose (#608): a note, not a setting, saying
     # where the PostgreSQL address is set
     "advanced_options": ["cache-mode", "database_url", "default_black_list", "default_user_list",
