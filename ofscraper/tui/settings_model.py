@@ -70,6 +70,13 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         help="Default profile folder name.",
     ),
     SettingSpec(
+        key="advanced_options.start_in_scrape",
+        tab="tab_general",
+        label="Start Directly in Scrape",
+        kind="bool",
+        help="Open Run Builder immediately on launch instead of the Home Workspace.",
+    ),
+    SettingSpec(
         key="metadata",
         tab="tab_general",
         label="Metadata Path Format",

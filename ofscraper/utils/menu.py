@@ -290,18 +290,21 @@ def _load_creator_rows_noninteractive():
 
 def run_home_shell_loop(scraping_manager) -> bool:
     """Run the unified Textual Home Shell until the user quits."""
+    import ofscraper.utils.config.data as config_data
     from ofscraper.tui.app import launch_home_shell
 
     banner = ""
     banner_error = False
     while True:
         try:
+            start_ws = "scrape" if config_data.get_start_in_scrape() else None
             action = launch_home_shell(
                 creators_loader=_load_creator_rows_noninteractive,
                 cached_creators_loader=_load_cached_creator_rows,
                 cached_creators_saver=_save_cached_creator_rows,
                 initial_banner=banner,
                 initial_banner_error=banner_error,
+                start_workspace=start_ws,
             )
             banner = ""
             banner_error = False

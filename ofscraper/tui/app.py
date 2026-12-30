@@ -16,7 +16,7 @@ from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.events import Resize
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Button, Footer, Static
+from textual.widgets import Button, Static
 
 from ofscraper.tui.arrow_keys import ArrowKeysApp
 from ofscraper.tui.errors import LogCrashesMixin
@@ -32,7 +32,12 @@ from ofscraper.tui.settings_model import AuthSummary, auth_ready, collect_auth_s
 from ofscraper.tui.state import StatusSnapshot, collect_status_snapshot
 from ofscraper.tui.theme import COMPACT_WIDTH
 from ofscraper.tui.tools_screen import TOOLS_SCREEN_CSS, ToolsDiagnosticsScreen
-from ofscraper.tui.widgets import ChoiceModal, SiteSwitchModal, StatusBar
+from ofscraper.tui.widgets import (
+    ChoiceModal,
+    ResponsiveFooter,
+    SiteSwitchModal,
+    StatusBar,
+)
 
 HOME_SHELL_CSS = (
     RUN_BUILDER_CSS
@@ -46,6 +51,18 @@ HOME_SHELL_CSS = (
     width: 100%;
     padding: 1 2;
     layout: vertical;
+}
+
+#home_ascii_banner {
+    height: auto;
+    width: 100%;
+    color: $primary;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+#home_ascii_banner.-hidden {
+    display: none;
 }
 
 #home_title {
@@ -130,11 +147,37 @@ HOME_SHELL_CSS = (
     layout: horizontal;
 }
 
+#home_footer_bar.-narrow {
+    layout: grid;
+    grid-size: 3;
+    grid-gutter: 0 1;
+    padding: 1 2;
+}
+
 #home_footer_bar Button {
     min-width: 6;
     margin: 1 1 1 0;
 }
+
+#home_footer_bar.-narrow Button {
+    width: 100%;
+    margin: 0;
+}
 """
+)
+
+
+_WORKSPACE_ASCII_BANNER = "\n".join(
+    [
+        r" _______  _______         _______  _______  _______  _______  _______  _______  _______",
+        r"(  ___  )(  ____ \       (  ____ \(  ____ \(  ____ )(  ___  )(  ____ )(  ____ \(  ____ )",
+        r"| (   ) || (    \/       | (    \/| (    \/| (    )|| (   ) || (    )|| (    \/| (    )|",
+        r"| |   | || (__     _____ | (_____ | |      | (____)|| (___) || (____)|| (__    | (____)|",
+        r"| |   | ||  __)   (_____)(_____  )| |      |     __)|  ___  ||  _____)|  __)   |     __)",
+        r"| |   | || (                   ) || |      | (\ (   | (   ) || (      | (      | (\ (",
+        r"| (___) || )             /\____) || (____/\| ) \ \__| )   ( || )      | (____/\| ) \ \__",
+        r"(_______)|/              \_______)(_______/|/   \__/|/     \||/       (_______/|/   \__/",
+    ]
 )
 
 
@@ -151,6 +194,7 @@ class HelpModal(ModalScreen[None]):
 
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("escape", "close", "Close", show=False),
+        Binding("q", "close", "Close", show=False),
         Binding("?", "close", "Close", show=False),
     ]
 
@@ -165,13 +209,12 @@ class HelpModal(ModalScreen[None]):
                 "  r       Refresh creators list\n"
                 "  Arrows  Move between buttons and fields (Tab works too)\n"
                 "  ?       Show / hide this help dialog\n"
-                "  q       Quit OF-Scraper\n\n"
+                "  q / Esc Go back / quit\n\n"
                 "Screens:\n"
                 "  /       Focus search box (Run Builder & Settings)\n"
                 "  Space   Toggle creator selection (Run Builder)\n"
                 "  Ctrl+R  Start run (Run Builder)\n"
-                "  Ctrl+S  Save settings (Settings Editor)\n"
-                "  Esc     Go back / close modal",
+                "  Ctrl+S  Save settings (Settings Editor)",
                 classes="ofsc_modal_message",
             )
             with Horizontal(classes="ofsc_modal_actions"):
@@ -246,6 +289,7 @@ class HomeScreen(Screen[ShellAction]):
         Binding("p", "switch_profile", "Profile"),
         Binding("?", "show_help", "Help"),
         Binding("q", "quit_shell", "Quit"),
+        Binding("escape", "quit_shell", "Quit", show=False),
     ]
 
     def __init__(
@@ -292,6 +336,7 @@ class HomeScreen(Screen[ShellAction]):
         yield StatusBar(self._snapshot_loader())
 
         with VerticalScroll(id="home_root"):
+            yield Static(_WORKSPACE_ASCII_BANNER, id="home_ascii_banner", markup=False)
             yield Static("OF-Scraper Workspace", id="home_title")
             yield Static("Choose a workspace.", id="home_subtitle")
             banner_cls = "-error" if self._initial_banner_error else ""
@@ -325,10 +370,12 @@ class HomeScreen(Screen[ShellAction]):
             yield Button("Help", id="home_btn_help", compact=True)
             yield Button("Quit", id="home_btn_quit", compact=True)
 
-        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
+        yield ResponsiveFooter()
 
     def on_mount(self) -> None:
-        self._sync_compact(self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH))
+        width = self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH)
+        height = self.size.height or (self.app.size.height if self.app else 0)
+        self._sync_compact(width, height)
         if self._update_checker is not None:
             self._check_for_update()
         if self._start_workspace == "scrape":
@@ -371,11 +418,14 @@ class HomeScreen(Screen[ShellAction]):
         self.action_open_scrape()
 
     def on_resize(self, event: Resize) -> None:
-        self._sync_compact(event.size.width)
+        self._sync_compact(event.size.width, event.size.height)
 
-    def _sync_compact(self, width: int) -> None:
+    def _sync_compact(self, width: int, height: int = 0) -> None:
         grid = self.query_one("#home_nav_grid", Grid)
         grid.set_class(0 < width < COMPACT_WIDTH, "-compact")
+        self.query_one("#home_footer_bar").set_class(0 < width < 70, "-narrow")
+        hide_ascii = (0 < width < 96) or (0 < height < 30)
+        self.query_one("#home_ascii_banner").set_class(hide_ascii, "-hidden")
 
     def _set_banner(self, message: str, *, error: bool = False) -> None:
         banner = self.query_one("#home_banner", Static)
@@ -439,6 +489,9 @@ class HomeScreen(Screen[ShellAction]):
             initial_config=initial_config,
             snapshot=self._snapshot_loader(),
             is_fansly=is_fansly,
+            loading=not initial and self._cached_creators is None,
+            site_switch_callback=self.action_switch_site,
+            profile_switch_callback=self.action_switch_profile,
             **self._run_builder_kwargs,
         )
         self._active_run_builder = screen
@@ -488,6 +541,8 @@ class HomeScreen(Screen[ShellAction]):
             return
         if error is not None or rows is None:
             self._set_banner("")
+            if self._active_run_builder is not None and self._active_run_builder.is_attached:
+                self._active_run_builder.set_loading(False)
             self.notify(f"Could not load creators: {error}", severity="error")
             return
         self._cached_creators = rows
@@ -573,6 +628,17 @@ class HomeScreen(Screen[ShellAction]):
             _on_closed,
         )
 
+    def _sync_active_run_builder_after_switch(self) -> None:
+        rb = self._active_run_builder
+        if rb is None or not rb.is_attached:
+            return
+        ready, summary = self._auth_is_ready()
+        rb.update_context(self._snapshot_loader(), is_fansly=(summary.site_key == "fansly"))
+        rb.set_creators([])
+        if ready:
+            rb.set_loading(True)
+            self._fetch_creators_worker()
+
     def action_switch_site(self) -> None:
         summary = self._auth_loader()
 
@@ -586,6 +652,7 @@ class HomeScreen(Screen[ShellAction]):
                 self._site_switcher(site_key)
             self._cached_creators = None
             self._refresh_status_bar()
+            self._sync_active_run_builder_after_switch()
             self.notify(f"Switched active site to {_format_site_scope(site_key, scope)}.")
 
         self.app.push_screen(
@@ -603,6 +670,7 @@ class HomeScreen(Screen[ShellAction]):
             self._profile_switcher(profile_name)
             self._cached_creators = None
             self._refresh_status_bar()
+            self._sync_active_run_builder_after_switch()
             self.notify(f"Switched active profile to {profile_name}.")
 
         self.app.push_screen(
@@ -651,6 +719,9 @@ class OFScraperApp(LogCrashesMixin, ArrowKeysApp, App[ShellAction | None]):
 
     CSS = HOME_SHELL_CSS
     TITLE = "OF-Scraper"
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("?", "toggle_help", "Help", show=False),
+    ]
 
     def __init__(self, **home_kwargs: Any) -> None:
         super().__init__()
@@ -658,6 +729,12 @@ class OFScraperApp(LogCrashesMixin, ArrowKeysApp, App[ShellAction | None]):
 
     def on_mount(self) -> None:
         self.push_screen(HomeScreen(**self._home_kwargs), self.exit)
+
+    def action_toggle_help(self) -> None:
+        if isinstance(self.screen, HelpModal):
+            self.screen.dismiss(None)
+        else:
+            self.push_screen(HelpModal())
 
 
 def launch_home_shell(**kwargs: Any) -> ShellAction | None:

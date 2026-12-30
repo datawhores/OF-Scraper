@@ -105,6 +105,7 @@ class InputApp(LogCrashesMixin, ArrowKeysApp, App):
         ("h", "toggle_extra_columns", "Show/Hide Columns"),
         ("v", "open_columns_tab", "Columns"),
         ("f", "inspect_post_media", "Inspect Post Media"),
+        Binding("q", "quit", "Quit"),
     ]
     CSS = CSS
 

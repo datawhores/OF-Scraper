@@ -17,7 +17,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.events import Resize
 from textual.screen import Screen
-from textual.widgets import Button, Checkbox, DataTable, Footer, Input, Select, Static
+from textual.widgets import Button, Checkbox, DataTable, Input, Select, Static
 
 from ofscraper.classes.table.sections.table import DataTableExtended
 from ofscraper.tui.arrow_keys import ArrowKeysApp
@@ -42,7 +42,12 @@ from ofscraper.tui.run_config import (
 )
 from ofscraper.tui.state import StatusSnapshot, collect_status_snapshot
 from ofscraper.tui.theme import COMPACT_WIDTH, SHARED_TUI_CSS
-from ofscraper.tui.widgets import ChoiceModal, StatusBar, TextInputModal
+from ofscraper.tui.widgets import (
+    ChoiceModal,
+    ResponsiveFooter,
+    StatusBar,
+    TextInputModal,
+)
 
 RUN_BUILDER_CSS = (
     SHARED_TUI_CSS
@@ -51,6 +56,20 @@ RUN_BUILDER_CSS = (
     height: 1fr;
     width: 100%;
     layout: vertical;
+}
+
+#rb_nav_bar {
+    height: auto;
+    width: 100%;
+    padding: 0 1;
+    background: $surface;
+    border-bottom: solid $panel;
+    layout: horizontal;
+}
+
+#rb_nav_bar Button {
+    min-width: 6;
+    margin-right: 1;
 }
 
 #rb_body {
@@ -153,6 +172,7 @@ RUN_BUILDER_CSS = (
 
 #rb_search {
     width: 1fr;
+    min-width: 14;
     margin-right: 1;
 }
 
@@ -211,6 +231,11 @@ RUN_BUILDER_CSS = (
     color: $accent;
 }
 
+#rb_cmd_preview.-short {
+    max-height: 1;
+    margin-top: 0;
+}
+
 #rb_validation_msg {
     height: auto;
     color: $error;
@@ -218,6 +243,10 @@ RUN_BUILDER_CSS = (
 }
 
 #rb_validation_msg.-hidden {
+    display: none;
+}
+
+#rb_opt_scrape_paid.-hidden {
     display: none;
 }
 
@@ -229,9 +258,20 @@ RUN_BUILDER_CSS = (
     margin-bottom: 1;
 }
 
+#rb_action_bar.-narrow {
+    layout: grid;
+    grid-size: 3;
+    grid-gutter: 0 1;
+}
+
 #rb_action_bar Button {
     min-width: 6;
     margin-right: 1;
+}
+
+#rb_action_bar.-narrow Button {
+    width: 100%;
+    margin-right: 0;
 }
 """
 )
@@ -331,7 +371,8 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         Binding("/", "focus_search", "Search"),
         Binding("space", "toggle_highlighted", "Toggle", show=True),
         Binding("ctrl+r", "run_now", "Run"),
-        Binding("escape", "cancel", "Cancel"),
+        Binding("escape", "cancel", "Main Menu"),
+        Binding("q", "cancel", "Main Menu", show=False),
     ]
 
     def __init__(
@@ -341,16 +382,24 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         initial_config: RunConfig | None = None,
         snapshot: StatusSnapshot | None = None,
         is_fansly: bool = False,
+        loading: bool = False,
         presets_loader: Callable[[], dict[str, dict[str, Any]]] = load_presets,
         preset_saver: Callable[[str, RunConfig], None] = save_preset,
+        site_switch_callback: Callable[[], None] | None = None,
+        profile_switch_callback: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self._creators: list[CreatorRow] = list(creators)
         self._initial_config: RunConfig = initial_config or RunConfig()
         self._snapshot: StatusSnapshot | None = snapshot
         self._is_fansly: bool = is_fansly
+        self._loading: bool = loading
+        self._refreshing: bool = False
+        self._load_progress: tuple[int, int] | None = None
         self._presets_loader = presets_loader
         self._preset_saver = preset_saver
+        self._site_switch_callback = site_switch_callback
+        self._profile_switch_callback = profile_switch_callback
 
         self._selected_usernames: set[str] = set(self._initial_config.usernames)
         self._dry_run: bool = self._initial_config.dry_run
@@ -360,20 +409,62 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         self._visible_creators: list[CreatorRow] = []
         self._updating_controls: bool = False
 
+    def set_loading(self, loading: bool) -> None:
+        """Toggle the creator table loading indicator while subscriptions are fetched."""
+        self._loading = loading
+        if not loading:
+            self._refreshing = False
+            self._load_progress = None
+        if self.is_mounted:
+            self.query_one("#rb_creator_table", DataTableExtended).loading = loading
+            self._refresh_selection_count()
+
+    def set_load_progress(self, loaded: int, total: int) -> None:
+        """Update the live creator fetch progress counter (``loaded / total``)."""
+        self._refreshing = True
+        self._load_progress = (loaded, total)
+        if self.is_mounted:
+            self._refresh_selection_count()
+
     def set_creators(self, creators: Sequence[CreatorRow]) -> None:
         """Replace the displayed creators list (used by async loader / site switch)."""
+        self._loading = False
+        self._refreshing = False
+        self._load_progress = None
         self._creators = list(creators)
         valid_names = {c.username for c in self._creators}
         self._selected_usernames.intersection_update(valid_names)
         if self.is_mounted:
+            self.query_one("#rb_creator_table", DataTableExtended).loading = False
             self._refresh_table()
             self._refresh_preview()
+
+    def update_context(self, snapshot: StatusSnapshot, *, is_fansly: bool) -> None:
+        """Refresh StatusBar and site-specific controls after switching site or profile."""
+        self._snapshot = snapshot
+        self._is_fansly = is_fansly
+        if not self.is_mounted:
+            return
+        self.query_one(StatusBar).update_snapshot(snapshot)
+        paid_cb = self.query_one("#rb_opt_scrape_paid", Checkbox)
+        paid_cb.disabled = is_fansly
+        paid_cb.set_class(is_fansly, "-hidden")
+        if is_fansly:
+            paid_cb.value = False
+        self._sync_mode_visibility()
+        self._refresh_preview()
 
     def compose(self) -> ComposeResult:
         snap = self._snapshot or collect_status_snapshot()
         yield StatusBar(snap)
 
         with Vertical(id="rb_root"):
+            with Horizontal(id="rb_nav_bar"):
+                yield Button("← Main Menu", id="rb_btn_menu", compact=True)
+                if self._site_switch_callback is not None:
+                    yield Button("Switch Site", id="rb_btn_site", compact=True)
+                if self._profile_switch_callback is not None:
+                    yield Button("Switch Profile", id="rb_btn_profile", compact=True)
             with Horizontal(id="rb_body"):
                 with VerticalScroll(id="rb_left_pane"):
                     yield Static("Run Mode", classes="rb_section_title")
@@ -412,6 +503,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                                 "All Paid",
                                 value=False if self._is_fansly else self._initial_config.scrape_paid,
                                 disabled=self._is_fansly,
+                                classes="-hidden" if self._is_fansly else "",
                                 id="rb_opt_scrape_paid",
                             )
 
@@ -530,25 +622,32 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                     yield Button("Copy Cmd", id="rb_btn_copy", compact=True)
                     yield Button("Save Preset", id="rb_btn_save_preset", compact=True)
                     yield Button("Load Preset", id="rb_btn_load_preset", compact=True)
-                    yield Button("Cancel", id="rb_btn_cancel", compact=True)
+                    yield Button("Main Menu", id="rb_btn_cancel", compact=True)
 
-        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
+        yield ResponsiveFooter()
 
     def on_mount(self) -> None:
         table = self.query_one("#rb_creator_table", DataTableExtended)
         for key, label in _TABLE_COLUMNS:
             table.add_column(label, key=key)
-        self._sync_compact(self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH))
+        table.loading = self._loading
+        width = self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH)
+        height = self.size.height or (self.app.size.height if self.app else 0)
+        self._sync_compact(width, height)
         self._sync_mode_visibility()
         self._refresh_table()
         self._refresh_preview()
 
     def on_resize(self, event: Resize) -> None:
-        self._sync_compact(event.size.width)
+        self._sync_compact(event.size.width, event.size.height)
 
-    def _sync_compact(self, width: int) -> None:
+    def _sync_compact(self, width: int, height: int = 0) -> None:
         body = self.query_one("#rb_body", Horizontal)
-        body.set_class(0 < width < COMPACT_WIDTH, "-compact")
+        # Two-pane mode needs ~40 cols for the left pane plus ~60 cols for the
+        # search box, filter buttons, and creator table; stack below 100 cols.
+        body.set_class(0 < width < max(COMPACT_WIDTH, 100), "-compact")
+        self.query_one("#rb_action_bar").set_class(0 < width < 90, "-narrow")
+        self.query_one("#rb_cmd_preview").set_class(0 < height < 28, "-short")
 
     def _current_mode(self) -> str:
         val = self.query_one("#rb_mode_select", Select).value
@@ -700,17 +799,33 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         self._refresh_selection_count()
 
     def _refresh_selection_count(self) -> None:
+        if self._loading and not self._creators:
+            if self._load_progress is not None:
+                loaded, total = self._load_progress
+                if total > 0:
+                    msg = f"Loading creators... {loaded} / {total}"
+                elif loaded > 0:
+                    msg = f"Loading creators... {loaded}"
+                else:
+                    msg = "Loading creators..."
+            else:
+                msg = "Loading creators..."
+            self.query_one("#rb_selection_count", Static).update(msg)
+            return
         total = len(self._creators)
         shown = len(self._visible_creators)
         selected = len(self._selected_usernames)
         if shown == total:
-            self.query_one("#rb_selection_count", Static).update(
-                f"Selected: {selected} / {total}"
-            )
+            base = f"Selected: {selected} / {total}"
         else:
-            self.query_one("#rb_selection_count", Static).update(
-                f"Selected: {selected} / {total} (showing {shown})"
-            )
+            base = f"Selected: {selected} / {total} (showing {shown})"
+        if self._refreshing:
+            if self._load_progress is not None and self._load_progress[1] > 0:
+                loaded, expected = self._load_progress
+                base += f"  •  Refreshing {loaded} / {expected}..."
+            else:
+                base += "  •  Refreshing..."
+        self.query_one("#rb_selection_count", Static).update(base)
 
     def _refresh_preview(self) -> None:
         cfg = self.current_config()
@@ -844,8 +959,12 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             self._open_save_preset_modal()
         elif bid == "rb_btn_load_preset":
             self._open_load_preset_modal()
-        elif bid == "rb_btn_cancel":
+        elif bid in {"rb_btn_cancel", "rb_btn_menu"}:
             self.dismiss(None)
+        elif bid == "rb_btn_site" and self._site_switch_callback is not None:
+            self._site_switch_callback()
+        elif bid == "rb_btn_profile" and self._profile_switch_callback is not None:
+            self._profile_switch_callback()
 
     def _toggle_filter_button(self, button: Button, field_name: str) -> None:
         new_value = not getattr(self._filter_state, field_name)
@@ -954,6 +1073,7 @@ class RunBuilderApp(LogCrashesMixin, ArrowKeysApp, App[RunBuilderResult | None])
         initial_config: RunConfig | None = None,
         snapshot: StatusSnapshot | None = None,
         is_fansly: bool = False,
+        loading: bool = False,
         presets_loader: Callable[[], dict[str, dict[str, Any]]] = load_presets,
         preset_saver: Callable[[str, RunConfig], None] = save_preset,
     ) -> None:
@@ -962,6 +1082,7 @@ class RunBuilderApp(LogCrashesMixin, ArrowKeysApp, App[RunBuilderResult | None])
         self._initial_config = initial_config
         self._snapshot = snapshot
         self._is_fansly = is_fansly
+        self._loading = loading
         self._presets_loader = presets_loader
         self._preset_saver = preset_saver
 
@@ -972,6 +1093,7 @@ class RunBuilderApp(LogCrashesMixin, ArrowKeysApp, App[RunBuilderResult | None])
                 initial_config=self._initial_config,
                 snapshot=self._snapshot,
                 is_fansly=self._is_fansly,
+                loading=self._loading,
                 presets_loader=self._presets_loader,
                 preset_saver=self._preset_saver,
             ),

@@ -74,6 +74,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`advanced_options.remove_hash_match`](#advanced_optionsremove_hash_match) | **Default:** `null` · **Env:** [`HASHED_DEFAULT`](env.md#hashed_default) |
 | [`advanced_options.infinite_loop_action_mode`](#advanced_optionsinfinite_loop_action_mode) | **Default:** `false` · **Env:** [`INFINITE_LOOP_DEFAULT`](env.md#infinite_loop_default) |
 | [`advanced_options.incremental_downloads`](#advanced_optionsincremental_downloads) | **Default:** `true` · **Env:** [`INCREMENTAL_DOWNLOADS_DEFAULT`](env.md#incremental_downloads_default) |
+| [`advanced_options.start_in_scrape`](#advanced_optionsstart_in_scrape) | **Default:** `true` |
 | [`advanced_options.default_user_list`](#advanced_optionsdefault_user_list) | **Default:** `"main"` · **CLI:** `--user-list` · **Env:** [`DEFAULT_USER_LIST`](env.md#default_user_list) |
 | [`advanced_options.default_black_list`](#advanced_optionsdefault_black_list) | **Default:** `[]` · **CLI:** `--black-list` · **Env:** [`DEFAULT_BLACK_LIST`](env.md#default_black_list) |
 | [`advanced_options.logs_expire_time`](#advanced_optionslogs_expire_time) | **Default:** `0` |
@@ -442,6 +443,12 @@ When true, action mode (`--action`) asks after each run whether to continue, and
 When true and no `--after` is given, each area is scanned only from the newest previously scanned post instead of from the start. Like and unlike actions and forced full scans still scan everything. `--no-cache` or cache-mode `disabled` turns it off for the run. The legacy key `advanced_options.enable_auto_after` is read when this key is missing.
 
 On Fansly download runs, the timeline and messages are paged newest first, and each finished scan records the newest post it saw. The next run stops at the first page whose posts are all at or below that post, once no older post has media left to download. Only an unstopped download scan that reached the last page (or stopped by this rule) records the marker; runs that need the whole list first (`--max-post-count` or sort options) never use it. A full scan still runs on a creator's first run, when access changed (subscribed, following or tier), with `--post-id` or `--force-all`, when the last full scan is older than `FANSLY_FULL_SCAN_DAYS` days (default 7), or in the full-scan cases above. A post that appears later with an older date, or media added later to an already-scanned post, is found only by a full scan (`--after 2000` forces one).
+
+### `advanced_options.start_in_scrape`
+
+**Default:** `true` · **Read by:** `get_start_in_scrape()` in `ofscraper/utils/config/data.py`
+
+When true, interactive TUI launches open directly in the Scrape Run Builder instead of the Home Workspace.
 
 ### `advanced_options.default_user_list`
 

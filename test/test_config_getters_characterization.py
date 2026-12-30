@@ -78,6 +78,10 @@ GETTER_PATHS = {
         "advanced_options.incremental_downloads",
         "advanced_options.enable_auto_after",
     ],
+    "get_start_in_scrape": [
+        "start_in_scrape",
+        "advanced_options.start_in_scrape",
+    ],
     "get_default_userlist": ["default_user_list", "advanced_options.default_user_list"],
     "get_default_blacklist": [
         "default_black_list",
@@ -364,6 +368,7 @@ EXPECTED_GETTERS = {
     "get_default_userlist": (166, "e126bfc743c978c2"),
     "get_default_blacklist": (166, "9b8e95a97c907b6f"),
     "get_logs_expire": (166, "7d69eaa69b9ac057"),
+    "get_start_in_scrape": (166, "c6c9d01052470a5e"),
     "get_ssl_verify": (166, "eb0d01bd3b25af97"),
     "get_after_action_script": (403, "ad7fdaf7391c96f9"),
     "get_post_script": (736, "a9b5f1c70ee0e89b"),
@@ -592,15 +597,15 @@ def _schema_results(path):
 # download_options.photo_preview_fallback (true),
 # download_options.nfo (false) and an empty presets section
 EXPECTED_SCHEMA = {
-    "false": "2235bcf22c793d35",
-    "empty": "2235bcf22c793d35",
-    "empty:written": "2235bcf22c793d35",
-    "flat_legacy": "badaaa28f5a5916a",
-    "flat_legacy:written": "badaaa28f5a5916a",
-    "nested_legacy": "ae493ea799b568e6",
-    "nested_legacy:written": "ae493ea799b568e6",
-    "explicit_falsy": "648880ed089c61b7",
-    "explicit_falsy:written": "648880ed089c61b7",
+    "false": "8f6ba325fb26e1b5",
+    "empty": "8f6ba325fb26e1b5",
+    "empty:written": "8f6ba325fb26e1b5",
+    "flat_legacy": "4213107c47c5f554",
+    "flat_legacy:written": "4213107c47c5f554",
+    "nested_legacy": "73ea0a2986199240",
+    "nested_legacy:written": "73ea0a2986199240",
+    "explicit_falsy": "b07c599998433b07",
+    "explicit_falsy:written": "b07c599998433b07",
 }
 
 

@@ -22,7 +22,6 @@ from textual.widgets import (
     Button,
     Checkbox,
     Collapsible,
-    Footer,
     Input,
     Select,
     Static,
@@ -58,6 +57,7 @@ from ofscraper.tui.theme import SHARED_TUI_CSS
 from ofscraper.tui.widgets import (
     ChoiceModal,
     ConfirmModal,
+    ResponsiveFooter,
     SiteSwitchModal,
     StatusBar,
     TextInputModal,
@@ -431,7 +431,8 @@ class SettingsEditorScreen(Screen[bool]):
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("/", "focus_search", "Search"),
         Binding("ctrl+s", "save_now", "Save"),
-        Binding("escape", "close_screen", "Close"),
+        Binding("escape", "close_screen", "Back"),
+        Binding("q", "close_screen", "Back", show=False),
     ]
 
     def __init__(
@@ -516,7 +517,7 @@ class SettingsEditorScreen(Screen[bool]):
                     yield Button("Reset Defaults", id="se_btn_reset", compact=True)
                     yield Button("Close", id="se_btn_close", compact=True)
 
-        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
+        yield ResponsiveFooter()
 
     def _compose_config_tab(self, tab_id: str) -> ComposeResult:
         specs = [s for s in SETTING_SPECS if s.tab == tab_id]
