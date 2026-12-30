@@ -51,7 +51,7 @@ def _sample_snapshot(**overrides) -> StatusSnapshot:
         "profile": "main_profile",
         "db_backend": "SQLite",
         "version": "3.20.0",
-        "dist_name": "ofscraper-community",
+        "dist_name": "ofscraper",
         "auth_status": "OK",
         "auth_level": AUTH_OK,
     }

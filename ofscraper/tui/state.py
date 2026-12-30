@@ -18,7 +18,7 @@ class StatusSnapshot:
     profile: str
     db_backend: str
     version: str
-    dist_name: str = "ofscraper-community"
+    dist_name: str = "ofscraper"
     auth_status: str = "Unknown"
     auth_level: str = AUTH_UNKNOWN
 
