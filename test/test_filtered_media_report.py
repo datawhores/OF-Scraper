@@ -119,21 +119,51 @@ def test_other_creators_messages_stay_without_block_ads(run_with):
     assert kept_messages([message(1, OTHER.format("another_creator"))]) == {1}
 
 
-@pytest.mark.parametrize("data, kept", [
-    ({"expiredAt": "2024-05-02T00:00:00+00:00"}, {1, 3, 4}),
-    # renews, still running, or unknown
-    ({"expiredAt": "2024-05-02T00:00:00+00:00", "renewedAt": "2024-05-02T00:00:00+00:00"}, {1, 2, 3, 4}),
-    ({"expiredAt": "2999-05-02T00:00:00+00:00"}, {1, 2, 3, 4}),
-    ({}, {1, 2, 3, 4}),
-])
-def test_block_ads_leaves_out_free_messages_sent_after_the_subscription_ended(run_with, subscription, data, kept):
+def test_block_ads_keeps_free_messages_sent_after_the_subscription_ended(run_with, subscription):
+    # a creator may still write to a fan whose subscription ended
     run_with("--block-ads")
-    subscription(**data)
+    subscription(expiredAt="2024-05-02T00:00:00+00:00")
     later = "2024-05-03T10:00:00+00:00"
-    assert kept_messages([
-        message(1, "while subscribed"), message(2, "miss me?", date=later),
-        message(3, "new video", price=9, date=later), message(4, "a full set", files=4, date=later),
-    ]) == kept
+    assert kept_messages([message(1, "while subscribed"), message(2, "miss me?", date=later)]) == {1, 2}
+
+
+def test_block_ads_leaves_out_free_messages_that_advertise_another_creator_without_a_name(run_with, profile_page):
+    run_with("--block-ads")
+    asked = profile_page(website=None)
+    messages = [
+        message(1, "her VIP is FREE for 24 hours"),
+        message(2, "my college bestie just started an OF!!"),
+        message(3, "Go say hi to my roommate, link in my bio"),
+        message(4, "first to sub to <b>her new page</b> gets a surprise"),
+        message(5, "the next 20 subs get a custom"),
+        # ordinary messages, and an ad with a price or a big set
+        message(6, "do you like my new dress?"),
+        message(7, "she made me finish on the first page of my book"),
+        message(8, "her VIP is FREE for 24 hours", price=5),
+        message(9, "her VIP is FREE for 24 hours", files=4),
+    ]
+    assert kept_messages(messages) == {6, 7, 8, 9}
+    # judged as posts naming someone are
+    assert kept_messages(messages, "Timeline") == set(range(1, 10))
+    assert kept_messages(lasting(messages, "2024-05-02T09:00:00+00:00"), "Timeline") == {6, 7, 8, 9}
+    # the lasting posts asked once whether the creator is in an ad network
+    assert len(asked) == 1
+
+
+def promoter_posts():
+    return [message(i, text) for i, text in enumerate(
+        ("FREE rate when you sub", "BRAND NEW to OF", "she loves her fans", "free access tonight", "sub to me"), 1)]
+
+
+@pytest.mark.parametrize("area", ["Messages", "Timeline"])
+def test_block_ads_leaves_out_promoter_wording_only_from_an_ad_network_account(run_with, profile_page, area):
+    run_with("--block-ads")
+    profile_page(website="https://onlymybesties.com")
+    assert kept_messages(promoter_posts(), area) == {5}
+    # any creator may write this about their own page
+    profile_page(website=None)
+    assert kept_messages(promoter_posts(), area) == {1, 2, 3, 4, 5}
+    assert kept_messages(lasting(promoter_posts(), "2024-05-02T09:00:00+00:00"), area) == {1, 2, 3, 4, 5}
 
 
 @pytest.fixture

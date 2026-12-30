@@ -8,7 +8,6 @@ import ofscraper.classes.of.fields as fields
 import ofscraper.classes.of.media as Media
 import ofscraper.data.api.profile as profile
 import ofscraper.filters.media.filters as helpers
-import ofscraper.managers.manager as manager
 import ofscraper.utils.ads as ads
 import ofscraper.utils.config.data as data
 import ofscraper.utils.of_env.of_env as of_env
@@ -436,22 +435,21 @@ class Post(base.base):
     @property
     def is_ad(self):
         """Whether block_ads leaves this out: a free message with only a few
-        files, either naming another creator or sent after the subscription to
-        this one ended. A post that names another creator may be a
-        collaboration, so it counts only when it disappears within a day or
-        the creator is in an ad network. Stories and purchases never do."""
+        files that sends you to another creator, by name or by wording such as
+        "her new page". From an account in an ad network, wording such as
+        "when you sub" counts too. A post that does may be a collaboration, so
+        it counts only when it disappears within a day or the creator is in an
+        ad network. Stories and purchases never do."""
         if self.price or len(self.post_media) > ads.AD_MESSAGE_FILES:
             return False
-        if self.responsetype in POST_AREAS:
-            return bool(self.advertised) and (self.gone_in_a_day or profile.in_ad_network(self.model_id))
-        if self.responsetype != "Messages":
+        if self.responsetype not in (*POST_AREAS, "Messages"):
             return False
-        if self.advertised:
+        elsewhere = bool(self.advertised) or ads.advertises_unnamed(self.text)
+        if not elsewhere and not ads.promoter_wording(self.text):
+            return False
+        if elsewhere and (self.responsetype == "Messages" or self.gone_in_a_day):
             return True
-        creators = getattr(manager.Manager, "current_model_manager", None)
-        model = creators.get_model(self._username) if creators else None
-        ended = model.subscription_ended if model else 0
-        return bool(ended and self.date and arrow.get(self.date).float_timestamp > ended)
+        return profile.in_ad_network(self.model_id)
 
     @property
     def modified_responsetype(self):
