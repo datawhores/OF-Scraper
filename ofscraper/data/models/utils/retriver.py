@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import ofscraper.classes.of.models as models
@@ -57,10 +58,15 @@ async def get_models(all_main_models: bool = False) -> list:
 
 async def get_via_main_list(count):
     out = []
-    active_subscriptions = await subscriptions.get_all_subscriptions(count[0])
-    expired_subscriptions = await subscriptions.get_all_subscriptions(
-        count[1], account="expired"
-    )
+    expected = sum(c for c in (count or ()) if isinstance(c, int) and c > 0)
+    subscriptions.begin_progress(expected)
+    try:
+        active_subscriptions, expired_subscriptions = await asyncio.gather(
+            subscriptions.get_all_subscriptions(count[0]),
+            subscriptions.get_all_subscriptions(count[1], account="expired"),
+        )
+    finally:
+        subscriptions.end_progress()
     out.extend(active_subscriptions)
     out.extend(expired_subscriptions)
     return await _exclude_list_members([models.Model(row) for row in out])
@@ -76,10 +82,21 @@ async def _exclude_list_members(found):
 
 async def get_via_list(count):
     out = []
-    active_subscriptions = await subscriptions.get_subscriptions(count[0])
-    expired_subscriptions = await subscriptions.get_subscriptions(
-        count[1], account="expired"
-    )
+    expected = 0
+    if count and len(count) >= 2:
+        if subscriptions.is_subscription_list_enabled("active") and isinstance(count[0], int):
+            expected += max(0, count[0])
+        if subscriptions.is_subscription_list_enabled("expired") and isinstance(count[1], int):
+            expected += max(0, count[1])
+    subscriptions.begin_progress(expected)
+    try:
+        active_subscriptions, expired_subscriptions, other_subscriptions = await asyncio.gather(
+            subscriptions.get_subscriptions(count[0]),
+            subscriptions.get_subscriptions(count[1], account="expired"),
+            lists.get_otherlist(),
+        )
+    finally:
+        subscriptions.end_progress()
     if count and len(count) >= 2:
         mismatches = []
         if (
@@ -98,7 +115,6 @@ async def get_via_list(count):
                 f"(listed vs reported: {', '.join(mismatches)})"
             )
 
-    other_subscriptions = await lists.get_otherlist()
     out.extend(active_subscriptions)
     out.extend(expired_subscriptions)
     out.extend(other_subscriptions)

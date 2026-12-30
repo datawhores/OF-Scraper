@@ -47,16 +47,15 @@ def set_eventloop():
 def get_dupe_ofscraper():
     log = logging.getLogger("shared")
     found = []
-    for proc in psutil.process_iter():
+    my_pid = os.getpid()
+    for proc in psutil.process_iter(attrs=["name", "pid"]):
+        info = proc.info
+        if info.get("pid") == my_pid or info.get("name") != "OF-Scraper":
+            continue
         try:
-            if (
-                proc
-                and proc.status() == "running"
-                and proc.pid != os.getpid()
-                and proc.name() == "OF-Scraper"
-            ):
+            if proc.status() == "running":
                 found.append(proc)
-        except psutil.NoSuchProcess:
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
     if found:
         log.debug(f"Duplicated Processes {found}")

@@ -171,7 +171,6 @@ def test_forced_shutdown_flushes_log_file_without_graceful_close(monkeypatch):
 
     called = []
     monkeypatch.setattr(exit_mod, "restoreConsole", lambda: called.append("console"))
-    monkeypatch.setattr(exit_mod.time, "sleep", lambda _s: None)
     monkeypatch.setattr(
         exit_mod.close_log, "gracefulClose", lambda: called.append("graceful")
     )

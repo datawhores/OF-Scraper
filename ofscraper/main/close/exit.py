@@ -1,5 +1,4 @@
 import contextlib
-import time
 
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.logs.close as close_log
@@ -7,7 +6,6 @@ import ofscraper.utils.logs.close as close_log
 
 def shutdown():
     restoreConsole()
-    time.sleep(3)
     close_log.gracefulClose()
     closeThreadExecutor()
     closeCache()
@@ -15,7 +13,6 @@ def shutdown():
 
 def forcedShutDown():
     restoreConsole()
-    time.sleep(3)
     with contextlib.suppress(ImportError, OSError):
         import ofscraper.utils.logs.other as other_logs
 

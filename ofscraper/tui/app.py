@@ -262,6 +262,9 @@ class HomeScreen(Screen[ShellAction]):
         settings_kwargs: dict[str, Any] | None = None,
         tools_kwargs: dict[str, Any] | None = None,
         start_workspace: str | None = "scrape",
+        update_checker: Callable[[], tuple[str, str] | None] | None = None,
+        cached_creators_loader: Callable[[], Sequence[CreatorRow] | None] | None = None,
+        cached_creators_saver: Callable[[Sequence[CreatorRow]], None] | None = None,
     ) -> None:
         """``start_workspace="scrape"`` opens the Run Builder over the launcher
         when the shell starts (with auth set up); Esc returns to the launcher.
@@ -278,6 +281,9 @@ class HomeScreen(Screen[ShellAction]):
         self._run_builder_kwargs = dict(run_builder_kwargs or {})
         self._settings_kwargs = dict(settings_kwargs or {})
         self._tools_kwargs = dict(tools_kwargs or {})
+        self._update_checker = update_checker
+        self._cached_creators_loader = cached_creators_loader
+        self._cached_creators_saver = cached_creators_saver
 
         self._cached_creators: list[CreatorRow] | None = None
         self._active_run_builder: RunBuilderScreen | None = None
@@ -323,8 +329,32 @@ class HomeScreen(Screen[ShellAction]):
 
     def on_mount(self) -> None:
         self._sync_compact(self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH))
+        if self._update_checker is not None:
+            self._check_for_update()
         if self._start_workspace == "scrape":
             self.call_after_refresh(self._open_start_workspace)
+
+    @work(thread=True)
+    def _check_for_update(self) -> None:
+        checker = self._update_checker
+        if checker is None:
+            return
+        try:
+            result = checker()
+        except (OSError, ValueError, RuntimeError, KeyError):
+            return
+        if not result:
+            return
+        new_version, url = result
+        self.app.call_from_thread(self._show_update_notice, new_version, url)
+
+    def _show_update_notice(self, new_version: str, url: str) -> None:
+        if not self.is_attached:
+            return
+        msg = f"New version of OF-Scraper available: {new_version} — {url}"
+        if not self._initial_banner_error and not self._initial_banner:
+            self._set_banner(msg, error=False)
+        self.app.notify(msg, title="Update Available", severity="information", timeout=10)
 
     def _open_start_workspace(self) -> None:
         # without auth, the launcher stays up: Scrape would only send the
@@ -384,13 +414,26 @@ class HomeScreen(Screen[ShellAction]):
             )
         return ready, summary
 
+    def _load_stale_creators(self) -> list[CreatorRow]:
+        if self._cached_creators_loader is None:
+            return []
+        try:
+            rows = self._cached_creators_loader()
+        except (OSError, ValueError):
+            return []
+        return list(rows) if rows else []
+
     def _open_run_builder(self, *, initial_config: RunConfig | None = None) -> None:
         ready, summary = self._send_to_auth_unless_ready()
         if not ready:
             return
 
         is_fansly = summary.site_key == "fansly"
-        initial = list(self._cached_creators or ())
+        initial = (
+            list(self._cached_creators)
+            if self._cached_creators is not None
+            else self._load_stale_creators()
+        )
         screen = RunBuilderScreen(
             initial,
             initial_config=initial_config,
@@ -411,6 +454,12 @@ class HomeScreen(Screen[ShellAction]):
 
     @work(thread=True, exclusive=True, group="creators")
     def _fetch_creators_worker(self) -> None:
+        import ofscraper.utils.events as events
+
+        def _on_progress(*, loaded: int = 0, total: int = 0) -> None:
+            self.app.call_from_thread(self._update_creators_progress, loaded, total)
+
+        events.subscribe("creators_progress", _on_progress)
         try:
             rows = list(self._creators_loader())
         except SystemExit as exc:  # the login was rejected and no one can be asked
@@ -419,7 +468,16 @@ class HomeScreen(Screen[ShellAction]):
         except Exception as exc:  # noqa: BLE001 - shown on the screen; raising here would end the whole TUI
             self.app.call_from_thread(self._finish_creators_load, None, f"{type(exc).__name__}: {exc}")
             return
+        finally:
+            events.unsubscribe("creators_progress", _on_progress)
         self.app.call_from_thread(self._finish_creators_load, rows, None)
+
+    def _update_creators_progress(self, loaded: int, total: int) -> None:
+        if not self.is_attached:
+            return
+        rb = self._active_run_builder
+        if rb is not None and rb.is_attached and hasattr(rb, "set_load_progress"):
+            rb.set_load_progress(loaded, total)
 
     def _finish_creators_load(
         self,
@@ -433,6 +491,11 @@ class HomeScreen(Screen[ShellAction]):
             self.notify(f"Could not load creators: {error}", severity="error")
             return
         self._cached_creators = rows
+        if self._cached_creators_saver is not None:
+            try:
+                self._cached_creators_saver(rows)
+            except (OSError, ValueError):
+                pass
         noun = "creator" if len(rows) == 1 else "creators"
         self._set_banner(f"Loaded {len(rows)} {noun}.")
         if self._active_run_builder is not None and self._active_run_builder.is_attached:
@@ -600,5 +663,9 @@ class OFScraperApp(LogCrashesMixin, ArrowKeysApp, App[ShellAction | None]):
 def launch_home_shell(**kwargs: Any) -> ShellAction | None:
     """Launch the unified OF-Scraper TUI shell and return the chosen :class:`ShellAction`."""
     require_tui("OF-Scraper Home Shell")
+    if "update_checker" not in kwargs:
+        import ofscraper.utils.logs.logs as logs
+
+        kwargs["update_checker"] = logs.fetch_newer_version
     app = OFScraperApp(**kwargs)
     return app.run()

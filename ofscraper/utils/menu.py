@@ -240,6 +240,41 @@ def _execute_run_builder_result(scraping_manager, result, *, monitored: bool = F
         settings.update_args(saved_args)
 
 
+_TUI_CREATORS_CACHE_TTL = 60 * 60 * 24 * 7  # 7 days (always refreshed in background)
+
+
+def _tui_creators_cache_key() -> str:
+    return f"tui_creators_v1:{sites.current_site()}:{profile_data.get_active_profile()}"
+
+
+def _load_cached_creator_rows():
+    """Return the last saved creator rows from disk cache for instant TUI display."""
+    import ofscraper.utils.cache.cache as cache
+    from ofscraper.tui.run_config import deserialize_creator_rows
+
+    try:
+        raw = cache.get(_tui_creators_cache_key())
+    except (OSError, ValueError):
+        return None
+    rows = deserialize_creator_rows(raw)
+    return rows or None
+
+
+def _save_cached_creator_rows(rows) -> None:
+    """Persist freshly fetched creator rows so the next TUI launch opens immediately."""
+    import ofscraper.utils.cache.cache as cache
+    from ofscraper.tui.run_config import serialize_creator_rows
+
+    try:
+        cache.set(
+            _tui_creators_cache_key(),
+            serialize_creator_rows(rows),
+            expire=_TUI_CREATORS_CACHE_TTL,
+        )
+    except (OSError, ValueError):
+        pass
+
+
 def _load_creator_rows_noninteractive():
     """Fetch creator rows for the TUI without starting Rich Live or InquirerPy prompts."""
     import ofscraper.utils.live.screens as progress_utils
@@ -263,6 +298,8 @@ def run_home_shell_loop(scraping_manager) -> bool:
         try:
             action = launch_home_shell(
                 creators_loader=_load_creator_rows_noninteractive,
+                cached_creators_loader=_load_cached_creator_rows,
+                cached_creators_saver=_save_cached_creator_rows,
                 initial_banner=banner,
                 initial_banner_error=banner_error,
             )

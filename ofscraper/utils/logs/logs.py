@@ -3,7 +3,7 @@ import platform
 import re
 import ssl
 import sys
-import time
+import threading
 import traceback
 
 import certifi
@@ -19,18 +19,30 @@ import ofscraper.utils.system.system as system
 from ofscraper.__version__ import __dist_name__, __version__
 
 
-def printStartValues():
-    print_system_log()
-    print_args()
-    print_config()
+def _check_online_notices():
     log = logging.getLogger("shared")
     try:
         print_start_message()
         print_latest_version()
     except Exception as e:
-        log.debug(f"Error while printing start values: {e}")
-        log.debug(traceback.format_exc())
-    time.sleep(3)
+        try:
+            log.debug(f"Error while printing start values: {e}")
+            log.debug(traceback.format_exc())
+        except (ValueError, OSError):
+            pass
+
+
+def printStartValues():
+    print_system_log()
+    print_args()
+    print_config()
+    # Fetch remote notice + PyPI update check in the background so startup
+    # doesn't block waiting on network I/O or a sleep.
+    threading.Thread(
+        target=_check_online_notices,
+        name="ofscraper-startup-notices",
+        daemon=True,
+    ).start()
 
 
 def printEndValues():
@@ -101,26 +113,44 @@ def pypi_url():
     return f"https://pypi.org/pypi/{__dist_name__}/json"
 
 
-def print_latest_version():
+def _fetch_pypi_version() -> tuple[str, str] | None:
     log = logging.getLogger("shared")
-    # runs at the end of every run too, so a failed check (offline, or not on
-    # PyPI yet) must not stop it
     try:
         with sessionmanager.BareSession.get_bare_session(url=pypi_url(), method="get") as sess:
             data = sess.json()
     except Exception as e:
         log.debug(f"Couldn't check PyPI for a newer version: {e}")
-        return
+        return None
     if not data:
-        return
-    new_version = data["info"]["version"]
-    url = data["info"]["project_url"]
+        return None
+    return data["info"]["version"], data["info"]["project_url"]
 
+
+def fetch_newer_version() -> tuple[str, str] | None:
+    """Return ``(new_version, project_url)`` if PyPI has a newer release, else ``None``."""
+    if __version__ == "0.0.0" or ".dev" in __version__:
+        return None
+    latest = _fetch_pypi_version()
+    if not latest:
+        return None
+    new_version, url = latest
+    return (new_version, url) if is_newer(new_version, __version__) else None
+
+
+def print_latest_version():
+    log = logging.getLogger("shared")
+    # runs at startup in the background, so a failed check (offline, or not on
+    # PyPI yet) must not stop the run
     if __version__ == "0.0.0":
         log.warning(
             "[bold yellow]OF-Scraper can't check version (probably from zip)[/bold yellow]"
         )
-    elif ".dev" in __version__ or not is_newer(new_version, __version__):
+        return
+    latest = _fetch_pypi_version()
+    if not latest:
+        return
+    new_version, url = latest
+    if ".dev" in __version__ or not is_newer(new_version, __version__):
         log.info("OF-Scraper up to date")
     else:
         log.warning(
