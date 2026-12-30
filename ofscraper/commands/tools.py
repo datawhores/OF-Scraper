@@ -73,6 +73,12 @@ def _health():
     return mod.main
 
 
+def _scan_ads():
+    import ofscraper.commands.scan_ads as mod
+
+    return mod.main
+
+
 TOOLS = {
     "stash_sync": (
         _stash_sync,
@@ -118,6 +124,10 @@ TOOLS = {
         _health,
         "Check whether an unattended daemon is healthy from its status file",
     ),
+    "scan_ads": (
+        _scan_ads,
+        "Scan an existing download library for visual promo ads and blurred previews",
+    ),
 }
 
 
@@ -133,6 +143,7 @@ DB_TOOLS = {
     "postgres-import": "postgres_import",
     "postgres-export": "postgres_export",
     "stash-sync": "stash_sync",
+    "scan-ads": "scan_ads",
 }
 
 SETUP_TOOLS = ("doctor", "health")

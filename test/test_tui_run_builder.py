@@ -675,10 +675,25 @@ def test_fansly_run_builder_disables_all_paid_checkbox():
             cb = app.screen.query_one("#rb_opt_scrape_paid", Checkbox)
             assert cb.disabled is True
             assert cb.value is False
+            assert cb.has_class("-hidden")
+            assert cb.display is False
             cfg = app.screen.current_config()
             assert cfg.scrape_paid is False
 
     asyncio.run(_exercise())
+
+
+def test_tui_errors_falls_back_when_logger_has_no_traceback_method(monkeypatch):
+    from types import SimpleNamespace
+
+    import ofscraper.tui.errors as tui_errors
+
+    debug_calls = []
+    plain = SimpleNamespace(error=lambda *_a, **_k: None, debug=debug_calls.append)
+    monkeypatch.setattr(tui_errors, "log", plain)
+
+    tui_errors._log_error("Boom", RuntimeError("early crash"))
+    assert debug_calls and "RuntimeError: early crash" in debug_calls[0]
 
 
 def test_scrape_paid_all_is_skipped_on_fansly(monkeypatch):
@@ -693,3 +708,57 @@ def test_scrape_paid_all_is_skipped_on_fansly(monkeypatch):
     )
     assert scrape_paid_mod.scrape_paid_all() == []
     assert called == []
+
+
+def test_run_builder_shows_loading_state_until_creators_arrive():
+    async def _exercise():
+        app = RunBuilderApp([], snapshot=_sample_snapshot(), loading=True)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            table = screen.query_one("#rb_creator_table", DataTableExtended)
+            count = screen.query_one("#rb_selection_count", Static)
+            assert table.loading is True
+            assert "Loading creators" in str(count.render())
+
+            screen.set_load_progress(30, 76)
+            await pilot.pause()
+            assert "Loading creators... 30 / 76" in str(count.render())
+
+            screen.set_creators(_sample_creators())
+            await pilot.pause()
+            assert table.loading is False
+            assert f"Selected: 0 / {len(_sample_creators())}" in str(count.render())
+
+            # Background refresh on cached creators appends a Refreshing indicator
+            screen.set_load_progress(40, 76)
+            await pilot.pause()
+            assert "Refreshing 40 / 76..." in str(count.render())
+            screen.set_creators(_sample_creators())
+            await pilot.pause()
+            assert "Refreshing" not in str(count.render())
+
+    asyncio.run(_exercise())
+
+
+def test_run_builder_responsive_footer_and_action_bar_on_small_terminals():
+    from textual.widgets._footer import FooterKey
+
+    from ofscraper.tui.widgets import ResponsiveFooter
+
+    async def _exercise():
+        app = RunBuilderApp(_sample_creators(), snapshot=_sample_snapshot())
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            footer = screen.query_one(ResponsiveFooter)
+            assert footer.compact is True
+            assert footer.show_command_palette is False
+            assert app.ENABLE_COMMAND_PALETTE is False
+            actions = [k.action for k in footer.query(FooterKey)]
+            assert "cancel" in actions and "choose_theme" in actions
+            assert actions.index("choose_theme") > actions.index("cancel")
+            assert screen.query_one("#rb_action_bar").has_class("-narrow")
+            assert screen.query_one("#rb_cmd_preview").has_class("-short")
+
+    asyncio.run(_exercise())

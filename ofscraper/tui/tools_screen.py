@@ -20,7 +20,6 @@ from textual.screen import Screen
 from textual.widgets import (
     Button,
     Checkbox,
-    Footer,
     Input,
     Select,
     Static,
@@ -51,7 +50,7 @@ from ofscraper.tui.tools_model import (
     run_verify_undo,
     validate_manual_urls,
 )
-from ofscraper.tui.widgets import ConfirmModal, StatusBar
+from ofscraper.tui.widgets import ConfirmModal, ResponsiveFooter, StatusBar
 
 TOOLS_SCREEN_CSS = (
     SHARED_TUI_CSS
@@ -202,7 +201,8 @@ class ToolsDiagnosticsScreen(Screen[None]):
     """Interactive Doctor, Verify Library, Maintenance Tools, and Manual URLs screen."""
 
     BINDINGS: ClassVar[list[Binding]] = [
-        Binding("escape", "close_screen", "Close"),
+        Binding("escape", "close_screen", "Back"),
+        Binding("q", "close_screen", "Back", show=False),
     ]
 
     def __init__(
@@ -340,7 +340,7 @@ class ToolsDiagnosticsScreen(Screen[None]):
             with Horizontal(id="td_bottom_bar"):
                 yield Button("Close", id="td_btn_close", compact=True)
 
-        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
+        yield ResponsiveFooter()
 
     def on_mount(self) -> None:
         table = self.query_one("#td_verify_table", DataTableExtended)

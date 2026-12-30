@@ -78,6 +78,10 @@ GETTER_PATHS = {
         "advanced_options.incremental_downloads",
         "advanced_options.enable_auto_after",
     ],
+    "get_start_in_scrape": [
+        "start_in_scrape",
+        "advanced_options.start_in_scrape",
+    ],
     "get_default_userlist": ["default_user_list", "advanced_options.default_user_list"],
     "get_default_blacklist": [
         "default_black_list",
@@ -193,6 +197,14 @@ GETTER_PATHS = {
     "get_max_post_count": ["max_post_count", "download_options.max_post_count"],
     "get_hash": ["remove_hash_match", "advanced_options.remove_hash_match"],
     "get_block_ads": ["block_ads", "content_filter_options.block_ads"],
+    "get_block_sticker_ads": [
+        "block_sticker_ads",
+        "content_filter_options.block_sticker_ads",
+    ],
+    "get_block_blurred_previews": [
+        "block_blurred_previews",
+        "content_filter_options.block_blurred_previews",
+    ],
     "get_skip_unavailable_content": [
         "skip_unavailable_content",
         "advanced_options.skip_unavailable_content",
@@ -364,6 +376,7 @@ EXPECTED_GETTERS = {
     "get_default_userlist": (166, "e126bfc743c978c2"),
     "get_default_blacklist": (166, "9b8e95a97c907b6f"),
     "get_logs_expire": (166, "7d69eaa69b9ac057"),
+    "get_start_in_scrape": (166, "c6c9d01052470a5e"),
     "get_ssl_verify": (166, "eb0d01bd3b25af97"),
     "get_after_action_script": (403, "ad7fdaf7391c96f9"),
     "get_post_script": (736, "a9b5f1c70ee0e89b"),
@@ -411,6 +424,8 @@ EXPECTED_GETTERS = {
     "get_max_post_count": (166, "bb95b231004fd78e"),
     "get_hash": (166, "d94ff68a8e2de411"),
     "get_block_ads": (166, "78fead4ec1ca7144"),
+    "get_block_sticker_ads": (166, "e00a35800e238764"),
+    "get_block_blurred_previews": (166, "f0068887a61a1010"),
     "get_skip_unavailable_content": (166, "4e72972e29925cd3"),
     "get_verify_all_integrity": (166, "46f2b559a75fcef2"),
     "get_photo_preview_fallback": (166, "9e93085b0489b80b"),
@@ -592,15 +607,15 @@ def _schema_results(path):
 # download_options.photo_preview_fallback (true),
 # download_options.nfo (false) and an empty presets section
 EXPECTED_SCHEMA = {
-    "false": "2235bcf22c793d35",
-    "empty": "2235bcf22c793d35",
-    "empty:written": "2235bcf22c793d35",
-    "flat_legacy": "badaaa28f5a5916a",
-    "flat_legacy:written": "badaaa28f5a5916a",
-    "nested_legacy": "ae493ea799b568e6",
-    "nested_legacy:written": "ae493ea799b568e6",
-    "explicit_falsy": "648880ed089c61b7",
-    "explicit_falsy:written": "648880ed089c61b7",
+    "false": "06d607b64bc2259b",
+    "empty": "06d607b64bc2259b",
+    "empty:written": "06d607b64bc2259b",
+    "flat_legacy": "c93893d595cda91b",
+    "flat_legacy:written": "c93893d595cda91b",
+    "nested_legacy": "4e5cf463c67bade1",
+    "nested_legacy:written": "4e5cf463c67bade1",
+    "explicit_falsy": "7a2cd4982bb61d56",
+    "explicit_falsy:written": "7a2cd4982bb61d56",
 }
 
 

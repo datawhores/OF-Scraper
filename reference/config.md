@@ -60,6 +60,8 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`performance_options.download_sems`](#performance_optionsdownload_sems) | **Default:** `6` · **CLI:** `--download-sem` · **Env:** [`DOWNLOAD_SEM_DEFAULT`](env.md#download_sem_default) |
 | [`performance_options.download_limit`](#performance_optionsdownload_limit) | **Default:** `0` · **CLI:** `--download-limit` · **Env:** [`DOWNLOAD_LIMIT_DEFAULT`](env.md#download_limit_default) |
 | [`content_filter_options.block_ads`](#content_filter_optionsblock_ads) | **Default:** `false` · **CLI:** `--block-ads` · **Env:** [`BLOCKED_ADS_DEFAULT`](env.md#blocked_ads_default) |
+| [`content_filter_options.block_sticker_ads`](#content_filter_optionsblock_sticker_ads) | **Default:** `false` |
+| [`content_filter_options.block_blurred_previews`](#content_filter_optionsblock_blurred_previews) | **Default:** `false` |
 | [`content_filter_options.file_size_max`](#content_filter_optionsfile_size_max) | **Default:** `0` · **CLI:** `--size-max` · **Env:** [`FILE_SIZE_MAX_DEFAULT`](env.md#file_size_max_default) |
 | [`content_filter_options.file_size_min`](#content_filter_optionsfile_size_min) | **Default:** `0` · **CLI:** `--size-min` · **Env:** [`FILE_SIZE_MIN_DEFAULT`](env.md#file_size_min_default) |
 | [`content_filter_options.length_max`](#content_filter_optionslength_max) | **Default:** `0` · **CLI:** `--length-max` · **Env:** [`MAX_LENGTH_DEFAULT`](env.md#max_length_default) |
@@ -74,6 +76,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`advanced_options.remove_hash_match`](#advanced_optionsremove_hash_match) | **Default:** `null` · **Env:** [`HASHED_DEFAULT`](env.md#hashed_default) |
 | [`advanced_options.infinite_loop_action_mode`](#advanced_optionsinfinite_loop_action_mode) | **Default:** `false` · **Env:** [`INFINITE_LOOP_DEFAULT`](env.md#infinite_loop_default) |
 | [`advanced_options.incremental_downloads`](#advanced_optionsincremental_downloads) | **Default:** `true` · **Env:** [`INCREMENTAL_DOWNLOADS_DEFAULT`](env.md#incremental_downloads_default) |
+| [`advanced_options.start_in_scrape`](#advanced_optionsstart_in_scrape) | **Default:** `true` |
 | [`advanced_options.default_user_list`](#advanced_optionsdefault_user_list) | **Default:** `"main"` · **CLI:** `--user-list` · **Env:** [`DEFAULT_USER_LIST`](env.md#default_user_list) |
 | [`advanced_options.default_black_list`](#advanced_optionsdefault_black_list) | **Default:** `[]` · **CLI:** `--black-list` · **Env:** [`DEFAULT_BLACK_LIST`](env.md#default_black_list) |
 | [`advanced_options.logs_expire_time`](#advanced_optionslogs_expire_time) | **Default:** `0` |
@@ -352,6 +355,18 @@ The maximum download speed in bytes per second, shared across downloads. It acce
 
 When true, posts whose text matches a built-in advertising regex (#ad, giveaway, shoutout, promo and similar) are excluded. This is added on top of any `--neg-filter` patterns. Free messages with up to three files are also excluded when they tag or link to another creator, or were sent after your subscription ended. Posts and paid messages that tag someone are kept, except free posts with up to three files that were posted to disappear within a day, or that come from an OnlyFans account in a network of accounts that advertise each other. Such an account's profile links to onlymybesties.com, findmybesties.com, knowmybesties.com, meetmybesties.com, seemybesties.com, collegebesties.com, collegeclubb.com, myfriendss.com, meetmygirls.com or findmybabes.com, or to a site that at least two of the creators it promotes link to as well. For the latter, up to six of their profiles are read, at most once a day; sites that anyone may link to, such as Instagram or Linktree, don't count. The `-ba`/`--block-ads` flag turns it on for one run.
 
+### `content_filter_options.block_sticker_ads`
+
+**Default:** `false` · **Read by:** `get_block_sticker_ads()` in `ofscraper/utils/config/data.py`
+
+Opt-in visual check that skips free downloaded images overlaid with a tilted white-pill @username promo sticker (uses optional tesseract OCR when installed to keep the creator's own handle).
+
+### `content_filter_options.block_blurred_previews`
+
+**Default:** `false` · **Read by:** `get_block_blurred_previews()` in `ofscraper/utils/config/data.py`
+
+Opt-in visual check that skips heavily blurred free teaser preview images (using center-80% Laplacian variance so sharp corner watermarks are ignored).
+
 ### `content_filter_options.file_size_max`
 
 **Default:** `0` · **CLI override:** `--size-max` · **Env default:** [`FILE_SIZE_MAX_DEFAULT`](env.md#file_size_max_default) · **Also reads:** `download_options`, `file_size_limit` · **Read by:** `get_filesize_max()` in `ofscraper/utils/config/data.py`
@@ -442,6 +457,12 @@ When true, action mode (`--action`) asks after each run whether to continue, and
 When true and no `--after` is given, each area is scanned only from the newest previously scanned post instead of from the start. Like and unlike actions and forced full scans still scan everything. `--no-cache` or cache-mode `disabled` turns it off for the run. The legacy key `advanced_options.enable_auto_after` is read when this key is missing.
 
 On Fansly download runs, the timeline and messages are paged newest first, and each finished scan records the newest post it saw. The next run stops at the first page whose posts are all at or below that post, once no older post has media left to download. Only an unstopped download scan that reached the last page (or stopped by this rule) records the marker; runs that need the whole list first (`--max-post-count` or sort options) never use it. A full scan still runs on a creator's first run, when access changed (subscribed, following or tier), with `--post-id` or `--force-all`, when the last full scan is older than `FANSLY_FULL_SCAN_DAYS` days (default 7), or in the full-scan cases above. A post that appears later with an older date, or media added later to an already-scanned post, is found only by a full scan (`--after 2000` forces one).
+
+### `advanced_options.start_in_scrape`
+
+**Default:** `true` · **Read by:** `get_start_in_scrape()` in `ofscraper/utils/config/data.py`
+
+When true, interactive TUI launches open directly in the Scrape Run Builder instead of the Home Workspace.
 
 ### `advanced_options.default_user_list`
 

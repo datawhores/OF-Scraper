@@ -93,6 +93,57 @@ class CreatorRow:
         return ", ".join(self.lists)
 
 
+def serialize_creator_rows(rows: Sequence[CreatorRow]) -> list[dict[str, Any]]:
+    """Serialize :class:`CreatorRow` items to JSON-friendly dicts for disk caching."""
+    return [
+        {
+            "username": r.username,
+            "active": r.active,
+            "price": r.price,
+            "renewal": r.renewal,
+            "restricted": r.restricted,
+            "lists": list(r.lists),
+            "model_id": r.model_id,
+        }
+        for r in rows
+    ]
+
+
+def deserialize_creator_rows(data: Any) -> list[CreatorRow]:
+    """Reconstruct :class:`CreatorRow` items from cached dicts, skipping malformed entries."""
+    if not isinstance(data, list):
+        return []
+    out: list[CreatorRow] = []
+    for item in data:
+        if not isinstance(item, Mapping):
+            continue
+        username = item.get("username")
+        if not isinstance(username, str) or not username:
+            continue
+        raw_lists = item.get("lists")
+        lists_tuple = (
+            tuple(str(x) for x in raw_lists)
+            if isinstance(raw_lists, (list, tuple))
+            else ()
+        )
+        try:
+            price = float(item.get("price", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            price = 0.0
+        out.append(
+            CreatorRow(
+                username=username,
+                active=bool(item.get("active", True)),
+                price=price,
+                renewal=bool(item.get("renewal", False)),
+                restricted=bool(item.get("restricted", False)),
+                lists=lists_tuple,
+                model_id=item.get("model_id"),
+            )
+        )
+    return out
+
+
 def creator_row_from_model(
     model: Any,
     *,

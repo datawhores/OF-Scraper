@@ -22,7 +22,6 @@ from textual.widgets import (
     Button,
     Checkbox,
     Collapsible,
-    Footer,
     Input,
     Select,
     Static,
@@ -58,6 +57,7 @@ from ofscraper.tui.theme import SHARED_TUI_CSS
 from ofscraper.tui.widgets import (
     ChoiceModal,
     ConfirmModal,
+    ResponsiveFooter,
     SiteSwitchModal,
     StatusBar,
     TextInputModal,
@@ -431,7 +431,8 @@ class SettingsEditorScreen(Screen[bool]):
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("/", "focus_search", "Search"),
         Binding("ctrl+s", "save_now", "Save"),
-        Binding("escape", "close_screen", "Close"),
+        Binding("escape", "close_screen", "Back"),
+        Binding("q", "close_screen", "Back", show=False),
     ]
 
     def __init__(
@@ -516,7 +517,7 @@ class SettingsEditorScreen(Screen[bool]):
                     yield Button("Reset Defaults", id="se_btn_reset", compact=True)
                     yield Button("Close", id="se_btn_close", compact=True)
 
-        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
+        yield ResponsiveFooter()
 
     def _compose_config_tab(self, tab_id: str) -> ComposeResult:
         specs = [s for s in SETTING_SPECS if s.tab == tab_id]
@@ -965,6 +966,47 @@ class SettingsEditorScreen(Screen[bool]):
         key = _KEY_BY_WIDGET_ID.get(event.checkbox.id or "")
         if key is not None:
             self._track_dirty(key, event.value)
+            if key == "content_filter_options.block_sticker_ads" and event.value:
+                self._maybe_prompt_install_tesseract()
+
+    def _maybe_prompt_install_tesseract(self) -> None:
+        import ofscraper.utils.sticker_ads as sticker_ads
+
+        if sticker_ads.find_tesseract():
+            return
+        url = sticker_ads.TESSERACT_REPO_URL
+        msg = (
+            "Do you wish to install Tesseract OCR for advanced ad detection?\n\n"
+            f"[link={url}]Click here to find out more about Tesseract[/link]\n"
+            f"({url})"
+        )
+
+        def _on_choice(confirmed: bool | None) -> None:
+            if confirmed:
+                self.notify("Installing Tesseract OCR...")
+                self._install_tesseract_worker()
+
+        self.app.push_screen(
+            ConfirmModal(
+                "Install Tesseract OCR?",
+                msg,
+                confirm_label="Yes, Install",
+                cancel_label="Not Now",
+            ),
+            _on_choice,
+        )
+
+    @work(thread=True)
+    def _install_tesseract_worker(self) -> None:
+        import ofscraper.utils.sticker_ads as sticker_ads
+
+        ok, message = sticker_ads.install_tesseract()
+        self.app.call_from_thread(
+            self.notify,
+            message,
+            severity="information" if ok else "warning",
+            timeout=10,
+        )
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if self._updating_controls or not self.is_mounted:

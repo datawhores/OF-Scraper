@@ -57,6 +57,7 @@ EVENTS = (
     "live_poll",
     "live_stream",
     "live_chat",
+    "creators_progress",
 )
 
 _subscribers = {}

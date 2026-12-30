@@ -58,6 +58,8 @@ def get_current_config_schema(config: dict = None) -> dict:
         },
         "content_filter_options": {
             "block_ads": data.get_block_ads(config=config),
+            "block_sticker_ads": data.get_block_sticker_ads(config=config),
+            "block_blurred_previews": data.get_block_blurred_previews(config=config),
             "file_size_max": data.get_filesize_max(config=config),
             "file_size_min": data.get_filesize_min(config=config),
             "length_max": data.get_max_length(config=config),
@@ -76,6 +78,7 @@ def get_current_config_schema(config: dict = None) -> dict:
             "remove_hash_match": data.get_hash(config=config),
             "infinite_loop_action_mode": data.get_InfiniteLoop(config=config),
             "incremental_downloads": data.get_incremental_downloads(config=config),
+            "start_in_scrape": data.get_start_in_scrape(config=config),
             "default_user_list": data.get_default_userlist(config=config),
             "default_black_list": data.get_default_blacklist(config=config),
             "logs_expire_time": data.get_logs_expire(config=config),

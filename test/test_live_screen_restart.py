@@ -273,7 +273,6 @@ def test_stop_live_screen_does_not_restart_on_interrupt(shared, exc_type):
 def test_exit_shutdown_stops_live_and_restores_cursor(shared, monkeypatch, method):
     import ofscraper.main.close.exit as exit_manager
 
-    monkeypatch.setattr(exit_manager.time, "sleep", lambda s: None)
     monkeypatch.setattr(exit_manager.close_log, "gracefulClose", lambda: None)
     monkeypatch.setattr(exit_manager, "closeThreadExecutor", lambda: None)
     monkeypatch.setattr(exit_manager, "closeCache", lambda: None)

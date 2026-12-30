@@ -11,7 +11,7 @@ log = logging.getLogger("shared")
 def _log_error(message: str, error: BaseException) -> None:
     # like ofscraper.utils.logs.outside: one line, then the traceback at its own level
     log.error(f"{message}: {type(error).__name__}: {error}")
-    log.traceback_("".join(traceback.format_exception(error)))
+    getattr(log, "traceback_", log.debug)("".join(traceback.format_exception(error)))
 
 
 def log_unexpected(action: str, error: BaseException) -> str:

@@ -16,7 +16,7 @@ from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.events import Resize
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Button, Footer, Static
+from textual.widgets import Button, Static
 
 from ofscraper.tui.arrow_keys import ArrowKeysApp
 from ofscraper.tui.errors import LogCrashesMixin
@@ -32,7 +32,12 @@ from ofscraper.tui.settings_model import AuthSummary, auth_ready, collect_auth_s
 from ofscraper.tui.state import StatusSnapshot, collect_status_snapshot
 from ofscraper.tui.theme import COMPACT_WIDTH
 from ofscraper.tui.tools_screen import TOOLS_SCREEN_CSS, ToolsDiagnosticsScreen
-from ofscraper.tui.widgets import ChoiceModal, SiteSwitchModal, StatusBar
+from ofscraper.tui.widgets import (
+    ChoiceModal,
+    ResponsiveFooter,
+    SiteSwitchModal,
+    StatusBar,
+)
 
 HOME_SHELL_CSS = (
     RUN_BUILDER_CSS
@@ -46,6 +51,18 @@ HOME_SHELL_CSS = (
     width: 100%;
     padding: 1 2;
     layout: vertical;
+}
+
+#home_ascii_banner {
+    height: auto;
+    width: 100%;
+    color: $primary;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+#home_ascii_banner.-hidden {
+    display: none;
 }
 
 #home_title {
@@ -130,11 +147,37 @@ HOME_SHELL_CSS = (
     layout: horizontal;
 }
 
+#home_footer_bar.-narrow {
+    layout: grid;
+    grid-size: 3;
+    grid-gutter: 0 1;
+    padding: 1 2;
+}
+
 #home_footer_bar Button {
     min-width: 6;
     margin: 1 1 1 0;
 }
+
+#home_footer_bar.-narrow Button {
+    width: 100%;
+    margin: 0;
+}
 """
+)
+
+
+_WORKSPACE_ASCII_BANNER = "\n".join(
+    [
+        r" _______  _______         _______  _______  _______  _______  _______  _______  _______",
+        r"(  ___  )(  ____ \       (  ____ \(  ____ \(  ____ )(  ___  )(  ____ )(  ____ \(  ____ )",
+        r"| (   ) || (    \/       | (    \/| (    \/| (    )|| (   ) || (    )|| (    \/| (    )|",
+        r"| |   | || (__     _____ | (_____ | |      | (____)|| (___) || (____)|| (__    | (____)|",
+        r"| |   | ||  __)   (_____)(_____  )| |      |     __)|  ___  ||  _____)|  __)   |     __)",
+        r"| |   | || (                   ) || |      | (\ (   | (   ) || (      | (      | (\ (",
+        r"| (___) || )             /\____) || (____/\| ) \ \__| )   ( || )      | (____/\| ) \ \__",
+        r"(_______)|/              \_______)(_______/|/   \__/|/     \||/       (_______/|/   \__/",
+    ]
 )
 
 
@@ -151,6 +194,7 @@ class HelpModal(ModalScreen[None]):
 
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("escape", "close", "Close", show=False),
+        Binding("q", "close", "Close", show=False),
         Binding("?", "close", "Close", show=False),
     ]
 
@@ -165,13 +209,12 @@ class HelpModal(ModalScreen[None]):
                 "  r       Refresh creators list\n"
                 "  Arrows  Move between buttons and fields (Tab works too)\n"
                 "  ?       Show / hide this help dialog\n"
-                "  q       Quit OF-Scraper\n\n"
+                "  q / Esc Go back / quit\n\n"
                 "Screens:\n"
                 "  /       Focus search box (Run Builder & Settings)\n"
                 "  Space   Toggle creator selection (Run Builder)\n"
                 "  Ctrl+R  Start run (Run Builder)\n"
-                "  Ctrl+S  Save settings (Settings Editor)\n"
-                "  Esc     Go back / close modal",
+                "  Ctrl+S  Save settings (Settings Editor)",
                 classes="ofsc_modal_message",
             )
             with Horizontal(classes="ofsc_modal_actions"):
@@ -246,6 +289,7 @@ class HomeScreen(Screen[ShellAction]):
         Binding("p", "switch_profile", "Profile"),
         Binding("?", "show_help", "Help"),
         Binding("q", "quit_shell", "Quit"),
+        Binding("escape", "quit_shell", "Quit", show=False),
     ]
 
     def __init__(
@@ -262,6 +306,9 @@ class HomeScreen(Screen[ShellAction]):
         settings_kwargs: dict[str, Any] | None = None,
         tools_kwargs: dict[str, Any] | None = None,
         start_workspace: str | None = "scrape",
+        update_checker: Callable[[], tuple[str, str] | None] | None = None,
+        cached_creators_loader: Callable[[], Sequence[CreatorRow] | None] | None = None,
+        cached_creators_saver: Callable[[Sequence[CreatorRow]], None] | None = None,
     ) -> None:
         """``start_workspace="scrape"`` opens the Run Builder over the launcher
         when the shell starts (with auth set up); Esc returns to the launcher.
@@ -278,6 +325,9 @@ class HomeScreen(Screen[ShellAction]):
         self._run_builder_kwargs = dict(run_builder_kwargs or {})
         self._settings_kwargs = dict(settings_kwargs or {})
         self._tools_kwargs = dict(tools_kwargs or {})
+        self._update_checker = update_checker
+        self._cached_creators_loader = cached_creators_loader
+        self._cached_creators_saver = cached_creators_saver
 
         self._cached_creators: list[CreatorRow] | None = None
         self._active_run_builder: RunBuilderScreen | None = None
@@ -286,6 +336,7 @@ class HomeScreen(Screen[ShellAction]):
         yield StatusBar(self._snapshot_loader())
 
         with VerticalScroll(id="home_root"):
+            yield Static(_WORKSPACE_ASCII_BANNER, id="home_ascii_banner", markup=False)
             yield Static("OF-Scraper Workspace", id="home_title")
             yield Static("Choose a workspace.", id="home_subtitle")
             banner_cls = "-error" if self._initial_banner_error else ""
@@ -319,12 +370,38 @@ class HomeScreen(Screen[ShellAction]):
             yield Button("Help", id="home_btn_help", compact=True)
             yield Button("Quit", id="home_btn_quit", compact=True)
 
-        yield Footer(show_command_palette=False)  # its pinned hint covered the last key
+        yield ResponsiveFooter()
 
     def on_mount(self) -> None:
-        self._sync_compact(self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH))
+        width = self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH)
+        height = self.size.height or (self.app.size.height if self.app else 0)
+        self._sync_compact(width, height)
+        if self._update_checker is not None:
+            self._check_for_update()
         if self._start_workspace == "scrape":
             self.call_after_refresh(self._open_start_workspace)
+
+    @work(thread=True)
+    def _check_for_update(self) -> None:
+        checker = self._update_checker
+        if checker is None:
+            return
+        try:
+            result = checker()
+        except (OSError, ValueError, RuntimeError, KeyError):
+            return
+        if not result:
+            return
+        new_version, url = result
+        self.app.call_from_thread(self._show_update_notice, new_version, url)
+
+    def _show_update_notice(self, new_version: str, url: str) -> None:
+        if not self.is_attached:
+            return
+        msg = f"New version of OF-Scraper available: {new_version} — {url}"
+        if not self._initial_banner_error and not self._initial_banner:
+            self._set_banner(msg, error=False)
+        self.app.notify(msg, title="Update Available", severity="information", timeout=10)
 
     def _open_start_workspace(self) -> None:
         # without auth, the launcher stays up: Scrape would only send the
@@ -341,11 +418,14 @@ class HomeScreen(Screen[ShellAction]):
         self.action_open_scrape()
 
     def on_resize(self, event: Resize) -> None:
-        self._sync_compact(event.size.width)
+        self._sync_compact(event.size.width, event.size.height)
 
-    def _sync_compact(self, width: int) -> None:
+    def _sync_compact(self, width: int, height: int = 0) -> None:
         grid = self.query_one("#home_nav_grid", Grid)
         grid.set_class(0 < width < COMPACT_WIDTH, "-compact")
+        self.query_one("#home_footer_bar").set_class(0 < width < 70, "-narrow")
+        hide_ascii = (0 < width < 96) or (0 < height < 30)
+        self.query_one("#home_ascii_banner").set_class(hide_ascii, "-hidden")
 
     def _set_banner(self, message: str, *, error: bool = False) -> None:
         banner = self.query_one("#home_banner", Static)
@@ -384,18 +464,34 @@ class HomeScreen(Screen[ShellAction]):
             )
         return ready, summary
 
+    def _load_stale_creators(self) -> list[CreatorRow]:
+        if self._cached_creators_loader is None:
+            return []
+        try:
+            rows = self._cached_creators_loader()
+        except (OSError, ValueError):
+            return []
+        return list(rows) if rows else []
+
     def _open_run_builder(self, *, initial_config: RunConfig | None = None) -> None:
         ready, summary = self._send_to_auth_unless_ready()
         if not ready:
             return
 
         is_fansly = summary.site_key == "fansly"
-        initial = list(self._cached_creators or ())
+        initial = (
+            list(self._cached_creators)
+            if self._cached_creators is not None
+            else self._load_stale_creators()
+        )
         screen = RunBuilderScreen(
             initial,
             initial_config=initial_config,
             snapshot=self._snapshot_loader(),
             is_fansly=is_fansly,
+            loading=not initial and self._cached_creators is None,
+            site_switch_callback=self.action_switch_site,
+            profile_switch_callback=self.action_switch_profile,
             **self._run_builder_kwargs,
         )
         self._active_run_builder = screen
@@ -411,6 +507,12 @@ class HomeScreen(Screen[ShellAction]):
 
     @work(thread=True, exclusive=True, group="creators")
     def _fetch_creators_worker(self) -> None:
+        import ofscraper.utils.events as events
+
+        def _on_progress(*, loaded: int = 0, total: int = 0) -> None:
+            self.app.call_from_thread(self._update_creators_progress, loaded, total)
+
+        events.subscribe("creators_progress", _on_progress)
         try:
             rows = list(self._creators_loader())
         except SystemExit as exc:  # the login was rejected and no one can be asked
@@ -419,7 +521,16 @@ class HomeScreen(Screen[ShellAction]):
         except Exception as exc:  # noqa: BLE001 - shown on the screen; raising here would end the whole TUI
             self.app.call_from_thread(self._finish_creators_load, None, f"{type(exc).__name__}: {exc}")
             return
+        finally:
+            events.unsubscribe("creators_progress", _on_progress)
         self.app.call_from_thread(self._finish_creators_load, rows, None)
+
+    def _update_creators_progress(self, loaded: int, total: int) -> None:
+        if not self.is_attached:
+            return
+        rb = self._active_run_builder
+        if rb is not None and rb.is_attached and hasattr(rb, "set_load_progress"):
+            rb.set_load_progress(loaded, total)
 
     def _finish_creators_load(
         self,
@@ -430,9 +541,16 @@ class HomeScreen(Screen[ShellAction]):
             return
         if error is not None or rows is None:
             self._set_banner("")
+            if self._active_run_builder is not None and self._active_run_builder.is_attached:
+                self._active_run_builder.set_loading(False)
             self.notify(f"Could not load creators: {error}", severity="error")
             return
         self._cached_creators = rows
+        if self._cached_creators_saver is not None:
+            try:
+                self._cached_creators_saver(rows)
+            except (OSError, ValueError):
+                pass
         noun = "creator" if len(rows) == 1 else "creators"
         self._set_banner(f"Loaded {len(rows)} {noun}.")
         if self._active_run_builder is not None and self._active_run_builder.is_attached:
@@ -510,6 +628,17 @@ class HomeScreen(Screen[ShellAction]):
             _on_closed,
         )
 
+    def _sync_active_run_builder_after_switch(self) -> None:
+        rb = self._active_run_builder
+        if rb is None or not rb.is_attached:
+            return
+        ready, summary = self._auth_is_ready()
+        rb.update_context(self._snapshot_loader(), is_fansly=(summary.site_key == "fansly"))
+        rb.set_creators([])
+        if ready:
+            rb.set_loading(True)
+            self._fetch_creators_worker()
+
     def action_switch_site(self) -> None:
         summary = self._auth_loader()
 
@@ -523,6 +652,7 @@ class HomeScreen(Screen[ShellAction]):
                 self._site_switcher(site_key)
             self._cached_creators = None
             self._refresh_status_bar()
+            self._sync_active_run_builder_after_switch()
             self.notify(f"Switched active site to {_format_site_scope(site_key, scope)}.")
 
         self.app.push_screen(
@@ -540,6 +670,7 @@ class HomeScreen(Screen[ShellAction]):
             self._profile_switcher(profile_name)
             self._cached_creators = None
             self._refresh_status_bar()
+            self._sync_active_run_builder_after_switch()
             self.notify(f"Switched active profile to {profile_name}.")
 
         self.app.push_screen(
@@ -588,6 +719,9 @@ class OFScraperApp(LogCrashesMixin, ArrowKeysApp, App[ShellAction | None]):
 
     CSS = HOME_SHELL_CSS
     TITLE = "OF-Scraper"
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("?", "toggle_help", "Help", show=False),
+    ]
 
     def __init__(self, **home_kwargs: Any) -> None:
         super().__init__()
@@ -596,9 +730,19 @@ class OFScraperApp(LogCrashesMixin, ArrowKeysApp, App[ShellAction | None]):
     def on_mount(self) -> None:
         self.push_screen(HomeScreen(**self._home_kwargs), self.exit)
 
+    def action_toggle_help(self) -> None:
+        if isinstance(self.screen, HelpModal):
+            self.screen.dismiss(None)
+        else:
+            self.push_screen(HelpModal())
+
 
 def launch_home_shell(**kwargs: Any) -> ShellAction | None:
     """Launch the unified OF-Scraper TUI shell and return the chosen :class:`ShellAction`."""
     require_tui("OF-Scraper Home Shell")
+    if "update_checker" not in kwargs:
+        import ofscraper.utils.logs.logs as logs
+
+        kwargs["update_checker"] = logs.fetch_newer_version
     app = OFScraperApp(**kwargs)
     return app.run()

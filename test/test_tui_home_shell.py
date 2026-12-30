@@ -548,3 +548,69 @@ def test_a_failed_creator_load_shows_an_error_and_keeps_the_shell_open(error):
             assert any("Could not load creators" in n.message for n in app._notifications)
 
     asyncio.run(_exercise())
+
+
+def test_home_shell_shows_update_banner_and_toast_when_newer_version_available():
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            start_workspace=None,
+            update_checker=lambda: ("3.20.0", "https://pypi.org/project/ofscraper-community/"),
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            banner = app.screen.query_one("#home_banner", Static)
+            assert not banner.has_class("-hidden")
+            assert "3.20.0" in str(banner.render())
+            assert any("3.20.0" in n.message for n in app._notifications)
+
+    asyncio.run(_exercise())
+
+
+def test_home_shell_shows_cached_creators_immediately_then_refreshes_and_saves():
+    import threading
+
+    _state, snap_loader, auth_loader, switch_site, switch_profile, _ = _make_state()
+    stale = [CreatorRow(username="cached_creator", active=True, price=0.0)]
+    fresh = [
+        CreatorRow(username="cached_creator", active=True, price=0.0),
+        CreatorRow(username="new_creator", active=False, price=9.99),
+    ]
+    release = threading.Event()
+    saved: list[list[CreatorRow]] = []
+
+    def slow_loader():
+        release.wait(timeout=5)
+        return fresh
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=slow_loader,
+            cached_creators_loader=lambda: stale,
+            cached_creators_saver=lambda rows: saved.append(list(rows)),
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            assert isinstance(app.screen, RunBuilderScreen)
+            # Stale cached row is visible immediately while the live fetch is still blocked
+            table = app.screen.query_one("#rb_creator_table", DataTableExtended)
+            assert table.row_count == 1
+            release.set()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert table.row_count == 2
+            assert saved == [fresh]
+
+    asyncio.run(_exercise())

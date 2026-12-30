@@ -251,6 +251,82 @@ def test_active_accepts_positional_strict():
         asyncio.run(run())
 
 
+def test_parallel_subscription_paging_fetches_all_known_offsets_and_tail():
+    server = SubscriptionServer(25, 10)
+
+    async def run():
+        return [
+            item
+            async for batch in subscriptions._scrape_subscriptions_parallel(
+                server, "subscriptionsExpiredEP", "expired", 20, strict=True
+            )
+            for item in batch
+        ]
+
+    # subscribe_count=20 fetches offsets 0 and 10 in parallel, then follows hasMore to offset 20
+    items = asyncio.run(run())
+    assert [u["id"] for u in items] == list(range(25))
+    assert server.offsets == [0, 10, 20]
+
+
+def test_active_helper_handles_none_subscribe_count():
+    server = SubscriptionServer(15, 10)
+    items = asyncio.run(subscriptions.activeHelper(None, server, strict=True))
+    assert [u["id"] for u in items] == list(range(15))
+    assert server.offsets == [0, 10]
+
+
+def test_parallel_subscription_paging_stops_after_has_more_false():
+    # Inflated subscribe_count (200 -> 20 pages) must stop after the first window
+    # sees hasMore=False rather than firing 20 redundant requests.
+    server = SubscriptionServer(15, 10)
+
+    async def run():
+        return [
+            item
+            async for batch in subscriptions._scrape_subscriptions_parallel(
+                server, "subscriptionsExpiredEP", "expired", 200, strict=True
+            )
+            for item in batch
+        ]
+
+    items = asyncio.run(run())
+    assert [u["id"] for u in items] == list(range(15))
+    assert len(server.offsets) <= subscriptions._PARALLEL_WINDOW
+
+
+def test_parallel_subscription_paging_cancels_sibling_tasks_on_strict_error():
+    cancelled = False
+    started = asyncio.Event()
+
+    class SlowSiblingFailServer:
+        @asynccontextmanager
+        async def requests_async(self, *, url):
+            nonlocal cancelled
+            offset = int(parse_qs(urlsplit(url).query)["offset"][0])
+            if offset == 0:
+                await started.wait()
+                yield SimpleNamespace(status=500)
+                return
+            started.set()
+            try:
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
+            yield SimpleNamespace(status=200)  # pragma: no cover
+
+    async def run():
+        async for _ in subscriptions._scrape_subscriptions_parallel(
+            SlowSiblingFailServer(), "subscriptionsActiveEP", "active", 30, strict=True
+        ):
+            pass
+
+    with pytest.raises(RuntimeError, match="HTTP 500"):
+        asyncio.run(run())
+    assert cancelled is True
+
+
 
 @pytest.mark.parametrize("next_offset", [None, 0, -1, 5])
 def test_list_members_need_an_advancing_offset(monkeypatch, next_offset):

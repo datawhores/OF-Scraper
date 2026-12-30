@@ -8,11 +8,13 @@ from ofscraper.tui.widgets.modals import (
     SiteSwitchModal,
     TextInputModal,
 )
+from ofscraper.tui.widgets.responsive_footer import ResponsiveFooter
 from ofscraper.tui.widgets.status_bar import StatusBar
 
 __all__ = [
     "ChoiceModal",
     "ConfirmModal",
+    "ResponsiveFooter",
     "SiteSwitchModal",
     "StatusBar",
     "TextInputModal",

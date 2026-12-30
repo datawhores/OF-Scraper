@@ -26,6 +26,7 @@ MAINTENANCE_TOOLS: tuple[tuple[str, str], ...] = (
     ("postgres_import", "PostgreSQL Import"),
     ("postgres_export", "PostgreSQL Export"),
     ("stash_sync", "Stash Sync"),
+    ("scan_ads", "Scan Library for Ads"),
     ("health", "Daemon Health Check"),
     ("merge", "Merge Databases"),
 )
@@ -47,6 +48,7 @@ TOOL_TO_DB_SUBCOMMAND: dict[str, str] = {
     "postgres_import": "postgres-import",
     "postgres_export": "postgres-export",
     "stash_sync": "stash-sync",
+    "scan_ads": "scan-ads",
 }
 
 

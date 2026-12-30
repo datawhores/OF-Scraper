@@ -70,6 +70,13 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         help="Default profile folder name.",
     ),
     SettingSpec(
+        key="advanced_options.start_in_scrape",
+        tab="tab_general",
+        label="Start Directly in Scrape",
+        kind="bool",
+        help="Open Run Builder immediately on launch instead of the Home Workspace.",
+    ),
+    SettingSpec(
         key="metadata",
         tab="tab_general",
         label="Metadata Path Format",
@@ -278,6 +285,20 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         kind="bool",
         env_vars=("OFSC_BLOCKED_ADS_DEFAULT",),
         help="Skip promotional / ad posts by default.",
+    ),
+    SettingSpec(
+        key="content_filter_options.block_sticker_ads",
+        tab="tab_downloads",
+        label="Block Sticker Ads (Images)",
+        kind="bool",
+        help="Scan free downloaded images for tilted white-pill @username promo stickers (uses optional tesseract OCR to keep self-watermarks).",
+    ),
+    SettingSpec(
+        key="content_filter_options.block_blurred_previews",
+        tab="tab_downloads",
+        label="Block Blurred Previews (Images)",
+        kind="bool",
+        help="Skip heavily blurred free teaser preview images (ignores corner watermarks).",
     ),
     SettingSpec(
         key="content_filter_options.file_size_max",
