@@ -146,7 +146,7 @@ def test_existing_config_is_written_back_unchanged():
     assert config_schema._config_diff_helper(json.loads(json.dumps(first)), again) is False
     assert first["file_options"] == {
         **EXISTING_CONFIG["file_options"],
-        # added on purpose (cloakedkeys/OF-Scraper-Community#959), with the default that keeps names as they were
+        # added on purpose, with the default that keeps names as they were
         "forbidden_characters": "remove",
     }
     assert first["metadata"] == EXISTING_CONFIG["metadata"]

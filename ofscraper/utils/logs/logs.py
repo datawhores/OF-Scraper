@@ -108,8 +108,7 @@ def is_newer(new_version, current_version):
 
 
 def pypi_url():
-    # the PyPI project this copy was installed from: 'ofscraper', or
-    # 'ofscraper-community' for installs published by OF-Scraper-Community
+    # the PyPI project this copy was installed from (see __version__)
     return f"https://pypi.org/pypi/{__dist_name__}/json"
 
 
