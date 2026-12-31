@@ -186,6 +186,16 @@ jobs:
             exit 1
           fi
 
+      - name: Smoke-test TUI and native modules in One-File executable
+        if: steps.build_onefile.outcome == 'success'
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          EXE="${{ steps.build_onefile.outputs.one_file_path }}"
+          SMOKE_HOME="$RUNNER_TEMP/ofscraper-smoke-home"
+          mkdir -p "$SMOKE_HOME"
+          HOME="$SMOKE_HOME" USERPROFILE="$SMOKE_HOME" OFSC_BUNDLE_SMOKE=1 "$EXE"
+
       - name: Upload One-File Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -229,6 +239,21 @@ jobs:
         shell: bash
         run: |
           if grep "Library not found" pyinstaller.log; then exit 1; fi
+
+      - name: Smoke-test TUI and native modules in One-Dir bundle
+        if: steps.build_onedir_zip.outcome == 'success'
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          if [ "${{ runner.os }}" == "Windows" ]; then
+            EXE_EXT=".exe"
+          else
+            EXE_EXT=""
+          fi
+          EXE="${{ steps.build_onedir_zip.outputs.dir_path }}/ofscraper${EXE_EXT}"
+          SMOKE_HOME="$RUNNER_TEMP/ofscraper-smoke-home-dir"
+          mkdir -p "$SMOKE_HOME"
+          HOME="$SMOKE_HOME" USERPROFILE="$SMOKE_HOME" OFSC_BUNDLE_SMOKE=1 "$EXE"
 
       - name: Upload Zipped One-Dir Artifact
         if: success() && steps.build_onedir_zip.outcome == 'success'

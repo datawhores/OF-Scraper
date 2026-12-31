@@ -224,6 +224,7 @@ ENV_DIRECT = {
     "DISPLAY": "Check table, Linux only: with neither this nor `WAYLAND_DISPLAY` set there's no desktop, so Open Download Folder and `o` show the folder's path instead of running `xdg-open`.",
     "LOCALAPPDATA": "Windows only: checked when locating a per-user Tesseract OCR install for `content_filter_options.block_sticker_ads`.",
     "WAYLAND_DISPLAY": "Check table, Linux only: see `DISPLAY`.",
+    "OFSC_BUNDLE_SMOKE": "Internal CI check for built executables: when set to `1`, runs `ofscraper.utils.bundle_smoke` (imports native extensions, resolves `textual.widgets.__all__`, and mounts the TUI screens headlessly) and exits without starting the scraper.",
     "OFSC_FANSLY_API_BASE": "Base URL of the Fansly API that Fansly requests go to.",
     "OFSC_FANSLY_AUTH_FILE_NAME": "Name of the Fansly credentials file in the profile folder.",
     "OFSC_STATUS_FILE": "Path to the status JSON file written for unattended runs. Unset, it is `status.json` in the active profile folder, or in the config folder for the `--profiles` daemon. A one-off run leaves alone a file a running daemon in another process writes, so `docker compose exec` beside the daemon doesn't replace it.",

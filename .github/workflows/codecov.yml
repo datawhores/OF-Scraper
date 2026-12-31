@@ -51,6 +51,10 @@ jobs:
       - name: Check global-patch baseline
         if: ${{ !cancelled() }}
         run: uv run --no-sync python scripts/lint/check_global_patches.py
+      # prevent Textual -active class collisions (#1416) and Static layout collapse (#1425)
+      - name: Check TUI CSS and widget classes
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync python scripts/lint/check_tui_css.py
       # pyright's errors in ofscraper/ may only go down
       - name: Check types against the baseline
         if: ${{ !cancelled() }}
