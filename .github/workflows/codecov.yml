@@ -40,7 +40,7 @@ jobs:
       # Linting doesn't need the package itself, whose version comes from git
       # tags this shallow checkout doesn't have.
       - name: Install dependencies
-        run: uv sync --frozen --extra test --no-install-project
+        run: uv sync --frozen --extra test --extra postgres --no-install-project
       - name: Run ruff
         run: uv run --no-sync ruff check --output-format github
       # blind excepts across ofscraper/ may only go down; no inspect.getsource in test/
@@ -51,6 +51,10 @@ jobs:
       - name: Check global-patch baseline
         if: ${{ !cancelled() }}
         run: uv run --no-sync python scripts/lint/check_global_patches.py
+      # pyright's errors in ofscraper/ may only go down
+      - name: Check types against the baseline
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync python scripts/lint/check_types.py
   run:
     runs-on: ubuntu-latest
     permissions:

@@ -1,10 +1,14 @@
 import asyncio
+from collections.abc import Callable, Coroutine
+from typing import Any, ParamSpec
 
 import ofscraper.utils.system.system as system
 
+P = ParamSpec("P")
 
-def run(coro):
-    def inner(*args, **kwargs):
+
+def run(coro: Callable[P, Coroutine[Any, Any, Any]]) -> Callable[P, Any]:
+    def inner(*args: P.args, **kwargs: P.kwargs) -> Any:
         try:
             # Get the loop or create a new one
             loop = asyncio.get_event_loop()
