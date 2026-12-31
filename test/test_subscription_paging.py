@@ -675,3 +675,20 @@ def test_overlapping_creator_ids_across_adjacent_pages_deduplicated_in_parallel(
         "a_creator_3",
     ]
     assert sorted(server.offsets) == [0, 10]
+
+
+def test_malformed_list_in_subscription_response():
+    server = OverlappingOffsetServer({0: {"list": "bad", "hasMore": True}})
+
+    with pytest.raises(RuntimeError, match="unexpected response format"):
+        asyncio.run(
+            subscriptions._fetch_subscription_page(
+                server, "subscriptionsActiveEP", "active", 0, strict=True
+            )
+        )
+
+    assert asyncio.run(
+        subscriptions._fetch_subscription_page(
+            server, "subscriptionsActiveEP", "active", 0, strict=False
+        )
+    ) == ([], False, 0)

@@ -150,8 +150,17 @@ async def _fetch_subscription_page(c, endpoint_key, label, offset, *, strict=Fal
                 return [], False, 0
 
             subs = response.get("list")
-            if not isinstance(subs, list):
+            if subs is None:
                 subs = []
+            elif not isinstance(subs, list):
+                log.debug(
+                    f"Subscription API returned unexpected list format for {url}"
+                )
+                if strict:
+                    raise RuntimeError(
+                        f"{label} subscriptions: unexpected response format"
+                    )
+                return [], False, 0
             if subs:
                 fields.warn_missing(subs, fields.MODEL)
                 log.debug(
