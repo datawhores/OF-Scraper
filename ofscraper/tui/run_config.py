@@ -239,6 +239,10 @@ def _sort_key_for(column: str):
     return lambda r: r.username.lower()
 
 
+# the After date of a full rescan: older than any post, as --redownload uses
+FULL_RESCAN_AFTER = "2000-01-01"
+
+
 @dataclass(frozen=True, slots=True)
 class RunConfig:
     """Explicit configuration built in the Run Builder TUI."""

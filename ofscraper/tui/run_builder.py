@@ -27,6 +27,7 @@ from ofscraper.tui.run_config import (
     ACTION_CHOICES,
     AREA_CHOICES,
     CHECK_AREA_CHOICES,
+    FULL_RESCAN_AFTER,
     MEDIATYPE_CHOICES,
     METADATA_MODE_CHOICES,
     CreatorFilterState,
@@ -566,6 +567,15 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                                 placeholder="Before",
                                 id="rb_input_before",
                             )
+                        with Horizontal(classes="rb_checkbox_row"):
+                            yield Checkbox(
+                                "Full Rescan",
+                                value=self._initial_config.after.strip() == FULL_RESCAN_AFTER
+                                and not self._initial_config.before.strip(),
+                                tooltip="Go through every post again, not only new ones."
+                                " Files you already have are skipped.",
+                                id="rb_opt_full_rescan",
+                            )
 
                     with Vertical(id="rb_grp_scrape_opts", classes="rb_mode_group"):
                         yield Static("Scrape Options", classes="rb_section_title")
@@ -756,6 +766,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             self._dry_run = config.dry_run
             self.query_one("#rb_input_after", Input).value = config.after
             self.query_one("#rb_input_before", Input).value = config.before
+            self.query_one("#rb_opt_full_rescan", Checkbox).value = self._dates_are_full_rescan()
             self.query_one("#rb_restricted_select", Select).value = config.restricted
 
             self._selected_usernames = set(config.usernames)
@@ -872,7 +883,15 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             self._set_checkboxes_silent({"rb_act_unlike": False})
         elif event.value and cid == "rb_act_unlike":
             self._set_checkboxes_silent({"rb_act_like": False})
+        elif cid == "rb_opt_full_rescan" and event.checkbox.value != self._dates_are_full_rescan():
+            self.query_one("#rb_input_after", Input).value = FULL_RESCAN_AFTER if event.checkbox.value else ""
+            self.query_one("#rb_input_before", Input).value = ""
         self._refresh_preview()
+
+    def _dates_are_full_rescan(self) -> bool:
+        """The checkbox only fills in the dates, so presets and the command keep them."""
+        after = self.query_one("#rb_input_after", Input).value.strip()
+        return after == FULL_RESCAN_AFTER and not self.query_one("#rb_input_before", Input).value.strip()
 
     def _set_checkboxes_silent(self, updates: dict[str, bool]) -> None:
         self._updating_controls = True
@@ -889,6 +908,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             self._filter_state = replace(self._filter_state, query=event.value)
             self._refresh_table()
         elif event.input.id in {"rb_input_after", "rb_input_before"}:
+            self._set_checkboxes_silent({"rb_opt_full_rescan": self._dates_are_full_rescan()})
             self._refresh_preview()
 
     def on_select_changed(self, event: Select.Changed) -> None:

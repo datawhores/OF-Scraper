@@ -23,8 +23,8 @@ that page. A full scan happens when any of these is true (``early_stop_for``):
 - no mark: the first run, or only scan-first runs (``--max-post-count``, the
   sort options) so far, which never read or write it;
 - the incremental switches every other scan uses: ``--after``, incremental
-  downloads off, the full-scan flag from an earlier ``--after`` run,
-  ``--retry-permanent-skips``;
+  downloads off, the full-scan flag from an earlier ``--after`` run that left
+  older posts out, ``--retry-permanent-skips``;
 - ``--post-id`` or ``--force-all``;
 - the database doesn't have both the mark's newest post and the oldest post
   of the last full scan. The mark is kept in the profile cache, so it
@@ -54,6 +54,7 @@ import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 from ofscraper.data.api.common.after import get_after_pre_checks
+from ofscraper.data.api.common.cache.write import after_leaves_posts_out
 from ofscraper.data.api.common.pending import get_posts_missing_media
 from ofscraper.db.operations_.messages import get_all_messages_ids
 from ofscraper.db.operations_.posts import get_all_post_ids
@@ -115,7 +116,7 @@ def record(ele, area, newest, full, now=None, oldest=None):
     if area not in AREAS:
         return
     s = settings.get_settings()
-    if getattr(s, "after", None) is not None or getattr(s, "post_id", None):
+    if after_leaves_posts_out(s) or getattr(s, "post_id", None):
         # a scan cut short by --after or --post-id says nothing about older pages
         return
     if scrape.start_before() is not None:
