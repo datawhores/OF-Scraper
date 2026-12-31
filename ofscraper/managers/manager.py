@@ -1,4 +1,6 @@
-from typing import Union
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Union
 
 import ofscraper.main.close.exit as exit_manager
 import ofscraper.utils.console as console
@@ -7,18 +9,11 @@ import ofscraper.utils.settings as settings
 import ofscraper.utils.system.system as system
 from ofscraper.managers.model import ModelManager
 
-
-# Forward declarations for type hinting to prevent circular imports
-class StatsManager:
-    pass
-
-
-class ProfileManager:
-    pass
-
-
-class SessionHandler:
-    pass
+# only for the type hints: importing these at startup would be circular
+if TYPE_CHECKING:
+    from ofscraper.managers.profile import ProfileManager
+    from ofscraper.managers.sessionHandler import SessionHandler
+    from ofscraper.managers.stats import StatsManager
 
 
 Manager = None

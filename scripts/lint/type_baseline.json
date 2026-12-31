@@ -1,0 +1,891 @@
+{
+ "ofscraper/classes/live_tui/app.py": {
+  "reportArgumentType": 5,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/classes/live_tui/compose.py": {
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/classes/of/base.py": {
+  "reportArgumentType": 3,
+  "reportAttributeAccessIssue": 4
+ },
+ "ofscraper/classes/of/media.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 8,
+  "reportGeneralTypeIssues": 11,
+  "reportInvalidTypeArguments": 2
+ },
+ "ofscraper/classes/of/models.py": {
+  "reportOperatorIssue": 2
+ },
+ "ofscraper/classes/of/posts.py": {
+  "reportArgumentType": 4,
+  "reportAttributeAccessIssue": 8
+ },
+ "ofscraper/classes/placeholder.py": {
+  "reportArgumentType": 19,
+  "reportAttributeAccessIssue": 27,
+  "reportCallIssue": 2,
+  "reportOperatorIssue": 2
+ },
+ "ofscraper/classes/table/app.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 67,
+  "reportCallIssue": 1
+ },
+ "ofscraper/classes/table/fields/datefield.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/classes/table/fields/downloadfield.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/classes/table/fields/mediafield.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/classes/table/fields/pricefield.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/classes/table/fields/sizefield.py": {
+  "reportAttributeAccessIssue": 7
+ },
+ "ofscraper/classes/table/fields/textsearch.py": {
+  "reportAttributeAccessIssue": 4
+ },
+ "ofscraper/classes/table/fields/timefield.py": {
+  "reportAttributeAccessIssue": 6
+ },
+ "ofscraper/classes/table/utils/open_folder.py": {
+  "reportArgumentType": 14,
+  "reportCallIssue": 1
+ },
+ "ofscraper/classes/table/utils/post_metrics.py": {
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/commands/check.py": {
+  "reportArgumentType": 10,
+  "reportAttributeAccessIssue": 26,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/commands/creator_names.py": {
+  "reportCallIssue": 4
+ },
+ "ofscraper/commands/db.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 7,
+  "reportGeneralTypeIssues": 2,
+  "reportOperatorIssue": 14
+ },
+ "ofscraper/commands/doctor.py": {
+  "reportArgumentType": 6,
+  "reportAttributeAccessIssue": 14,
+  "reportCallIssue": 1,
+  "reportOperatorIssue": 3
+ },
+ "ofscraper/commands/health.py": {
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/commands/import_ofdl.py": {
+  "reportCallIssue": 3
+ },
+ "ofscraper/commands/manual.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/commands/metadata/consumer.py": {
+  "reportAssignmentType": 1,
+  "reportAttributeAccessIssue": 19
+ },
+ "ofscraper/commands/metadata/manager.py": {
+  "reportArgumentType": 3,
+  "reportAttributeAccessIssue": 22,
+  "reportGeneralTypeIssues": 2
+ },
+ "ofscraper/commands/metadata/metadata.py": {
+  "reportArgumentType": 5,
+  "reportAttributeAccessIssue": 6
+ },
+ "ofscraper/commands/move_creator_files.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/commands/postgres_import.py": {
+  "reportAssignmentType": 3
+ },
+ "ofscraper/commands/rename_to_format.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 1,
+  "reportCallIssue": 1
+ },
+ "ofscraper/commands/run.py": {
+  "reportArgumentType": 1,
+  "reportCallIssue": 1
+ },
+ "ofscraper/commands/scan_ads.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/commands/scraper/actions/download/download.py": {
+  "reportArgumentType": 8,
+  "reportAttributeAccessIssue": 15
+ },
+ "ofscraper/commands/scraper/actions/download/managers/alt_download.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 8,
+  "reportGeneralTypeIssues": 3
+ },
+ "ofscraper/commands/scraper/actions/download/managers/downloadmanager.py": {
+  "reportArgumentType": 9,
+  "reportAttributeAccessIssue": 5,
+  "reportGeneralTypeIssues": 3,
+  "reportOperatorIssue": 3
+ },
+ "ofscraper/commands/scraper/actions/download/managers/fansly_stream_download.py": {
+  "reportArgumentType": 6,
+  "reportAttributeAccessIssue": 4
+ },
+ "ofscraper/commands/scraper/actions/download/managers/main_download.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 10
+ },
+ "ofscraper/commands/scraper/actions/download/run.py": {
+  "reportAssignmentType": 1,
+  "reportAttributeAccessIssue": 38
+ },
+ "ofscraper/commands/scraper/actions/download/stop.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/commands/scraper/actions/download/utils/chunk.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/commands/scraper/actions/download/utils/empty_twins.py": {
+  "reportAttributeAccessIssue": 10,
+  "reportGeneralTypeIssues": 1
+ },
+ "ofscraper/commands/scraper/actions/download/utils/keyhelpers.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 20
+ },
+ "ofscraper/commands/scraper/actions/download/utils/leaky.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/commands/scraper/actions/download/utils/refresh.py": {
+  "reportAttributeAccessIssue": 21,
+  "reportGeneralTypeIssues": 1
+ },
+ "ofscraper/commands/scraper/actions/download/utils/retries.py": {
+  "reportArgumentType": 4
+ },
+ "ofscraper/commands/scraper/actions/download/utils/silent.py": {
+  "reportArgumentType": 5,
+  "reportAttributeAccessIssue": 3
+ },
+ "ofscraper/commands/scraper/actions/download/utils/text.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/commands/scraper/actions/like/like.py": {
+  "reportArgumentType": 7,
+  "reportAttributeAccessIssue": 7
+ },
+ "ofscraper/commands/scraper/actions/utils/chunk.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/commands/scraper/actions/utils/general.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 1,
+  "reportGeneralTypeIssues": 3
+ },
+ "ofscraper/commands/scraper/actions/utils/globals.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/commands/scraper/actions/utils/log.py": {
+  "reportAttributeAccessIssue": 21
+ },
+ "ofscraper/commands/scraper/actions/utils/paths.py": {
+  "reportAttributeAccessIssue": 6
+ },
+ "ofscraper/commands/scraper/actions/utils/progress/update.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/commands/scraper/actions/utils/retries.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/commands/scraper/actions/utils/workers.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/commands/scraper/multi_profile.py": {
+  "reportArgumentType": 1,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/commands/scraper/scraper.py": {
+  "reportArgumentType": 6,
+  "reportAttributeAccessIssue": 7
+ },
+ "ofscraper/commands/scraper/utils/prepare.py": {
+  "reportArgumentType": 1,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/commands/scraper/utils/schedule.py": {
+  "reportAttributeAccessIssue": 3
+ },
+ "ofscraper/commands/stash_sync.py": {
+  "reportArgumentType": 4
+ },
+ "ofscraper/commands/utils/command.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 8
+ },
+ "ofscraper/commands/utils/scrape_context.py": {
+  "reportArgumentType": 2
+ },
+ "ofscraper/commands/verify.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/data/api/common/after.py": {
+  "reportAttributeAccessIssue": 5
+ },
+ "ofscraper/data/api/common/cache/read.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/data/api/common/cache/write.py": {
+  "reportAttributeAccessIssue": 1,
+  "reportOperatorIssue": 3
+ },
+ "ofscraper/data/api/common/dated_posts.py": {
+  "reportAttributeAccessIssue": 17,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/data/api/common/incomplete.py": {
+  "reportArgumentType": 2
+ },
+ "ofscraper/data/api/common/logs/logs.py": {
+  "reportAttributeAccessIssue": 6
+ },
+ "ofscraper/data/api/common/media_only.py": {
+  "reportArgumentType": 2,
+  "reportCallIssue": 1
+ },
+ "ofscraper/data/api/common/offset_pages.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/data/api/common/page.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/data/api/common/pending.py": {
+  "reportAttributeAccessIssue": 1,
+  "reportGeneralTypeIssues": 1
+ },
+ "ofscraper/data/api/common/scan_range.py": {
+  "reportArgumentType": 2
+ },
+ "ofscraper/data/api/common/timeline.py": {
+  "reportAttributeAccessIssue": 9
+ },
+ "ofscraper/data/api/common/unchanged.py": {
+  "reportAttributeAccessIssue": 22,
+  "reportOperatorIssue": 2
+ },
+ "ofscraper/data/api/highlights.py": {
+  "reportAttributeAccessIssue": 23
+ },
+ "ofscraper/data/api/init.py": {
+  "reportAssignmentType": 1,
+  "reportAttributeAccessIssue": 3,
+  "reportReturnType": 1
+ },
+ "ofscraper/data/api/labels.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 17,
+  "reportGeneralTypeIssues": 1,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/data/api/me.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/data/api/messages.py": {
+  "reportArgumentType": 4,
+  "reportAttributeAccessIssue": 36,
+  "reportCallIssue": 2,
+  "reportGeneralTypeIssues": 3,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/data/api/paid.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 21
+ },
+ "ofscraper/data/api/pinned.py": {
+  "reportAttributeAccessIssue": 7
+ },
+ "ofscraper/data/api/profile.py": {
+  "reportArgumentType": 4,
+  "reportAttributeAccessIssue": 30,
+  "reportReturnType": 1
+ },
+ "ofscraper/data/api/subscriptions/common.py": {
+  "reportAttributeAccessIssue": 3,
+  "reportReturnType": 1
+ },
+ "ofscraper/data/api/subscriptions/individual.py": {
+  "reportAttributeAccessIssue": 2,
+  "reportGeneralTypeIssues": 1
+ },
+ "ofscraper/data/api/subscriptions/lists.py": {
+  "reportAttributeAccessIssue": 20
+ },
+ "ofscraper/data/api/subscriptions/subscriptions.py": {
+  "reportAttributeAccessIssue": 16
+ },
+ "ofscraper/data/api/tasks.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/data/api/timeline.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/data/models/utils/retriver.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 9,
+  "reportOperatorIssue": 1,
+  "reportReturnType": 1
+ },
+ "ofscraper/data/posts/post.py": {
+  "reportArgumentType": 3,
+  "reportAttributeAccessIssue": 6,
+  "reportGeneralTypeIssues": 3,
+  "reportReturnType": 5
+ },
+ "ofscraper/data/posts/scrape_paid.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 2,
+  "reportReturnType": 1
+ },
+ "ofscraper/db/backup.py": {
+  "reportArgumentType": 2,
+  "reportOperatorIssue": 2
+ },
+ "ofscraper/db/merge.py": {
+  "reportAttributeAccessIssue": 1,
+  "reportGeneralTypeIssues": 12
+ },
+ "ofscraper/db/operations.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 1,
+  "reportGeneralTypeIssues": 15
+ },
+ "ofscraper/db/operations_/labels.py": {
+  "reportArgumentType": 5,
+  "reportAttributeAccessIssue": 8,
+  "reportGeneralTypeIssues": 3
+ },
+ "ofscraper/db/operations_/media.py": {
+  "reportArgumentType": 13,
+  "reportReturnType": 3
+ },
+ "ofscraper/db/operations_/messages.py": {
+  "reportArgumentType": 3,
+  "reportAttributeAccessIssue": 1,
+  "reportGeneralTypeIssues": 5
+ },
+ "ofscraper/db/operations_/others.py": {
+  "reportArgumentType": 2,
+  "reportReturnType": 2
+ },
+ "ofscraper/db/operations_/posts.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 1,
+  "reportGeneralTypeIssues": 5
+ },
+ "ofscraper/db/operations_/profile.py": {
+  "reportGeneralTypeIssues": 3,
+  "reportReturnType": 8
+ },
+ "ofscraper/db/operations_/stories.py": {
+  "reportArgumentType": 3,
+  "reportAssignmentType": 2,
+  "reportAttributeAccessIssue": 1,
+  "reportGeneralTypeIssues": 4
+ },
+ "ofscraper/db/operations_/wrapper.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 3,
+  "reportGeneralTypeIssues": 1
+ },
+ "ofscraper/db/postgres.py": {
+  "reportArgumentType": 1,
+  "reportCallIssue": 1
+ },
+ "ofscraper/db/transition.py": {
+  "reportGeneralTypeIssues": 54
+ },
+ "ofscraper/filters/media/filters.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 25,
+  "reportCallIssue": 2,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/filters/models/date.py": {
+  "reportGeneralTypeIssues": 1
+ },
+ "ofscraper/filters/models/flags.py": {
+  "reportAttributeAccessIssue": 10
+ },
+ "ofscraper/filters/models/other.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 4
+ },
+ "ofscraper/filters/models/sort.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 2,
+  "reportCallIssue": 1
+ },
+ "ofscraper/filters/models/subtype.py": {
+  "reportAttributeAccessIssue": 4
+ },
+ "ofscraper/filters/models/utils/logs.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/main/close/alerts.py": {
+  "reportArgumentType": 1,
+  "reportCallIssue": 1
+ },
+ "ofscraper/main/close/exit.py": {
+  "reportAttributeAccessIssue": 3
+ },
+ "ofscraper/main/close/exit_status.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/managers/manager.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/managers/model.py": {
+  "reportArgumentType": 13,
+  "reportAssignmentType": 8,
+  "reportAttributeAccessIssue": 5,
+  "reportReturnType": 2
+ },
+ "ofscraper/managers/postcollection.py": {
+  "reportArgumentType": 6,
+  "reportAttributeAccessIssue": 9,
+  "reportCallIssue": 1,
+  "reportInvalidTypeForm": 1,
+  "reportOperatorIssue": 3,
+  "reportReturnType": 1
+ },
+ "ofscraper/managers/profile.py": {
+  "reportArgumentType": 1,
+  "reportReturnType": 2
+ },
+ "ofscraper/managers/sessionmanager/addresses.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/managers/sessionmanager/browser.py": {
+  "reportArgumentType": 1,
+  "reportCallIssue": 1,
+  "reportGeneralTypeIssues": 1
+ },
+ "ofscraper/managers/sessionmanager/cert.py": {
+  "reportArgumentType": 5
+ },
+ "ofscraper/managers/sessionmanager/curl_transport.py": {
+  "reportArgumentType": 1,
+  "reportAssignmentType": 1,
+  "reportAttributeAccessIssue": 2,
+  "reportInvalidTypeForm": 10,
+  "reportPrivateImportUsage": 1,
+  "reportReturnType": 2
+ },
+ "ofscraper/managers/sessionmanager/ofsession.py": {
+  "reportArgumentType": 4,
+  "reportAssignmentType": 4,
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/managers/sessionmanager/sessionmanager.py": {
+  "reportArgumentType": 74,
+  "reportAssignmentType": 1,
+  "reportAttributeAccessIssue": 46,
+  "reportCallIssue": 13,
+  "reportOperatorIssue": 17,
+  "reportReturnType": 4
+ },
+ "ofscraper/managers/sessionmanager/sleepers.py": {
+  "reportArgumentType": 8
+ },
+ "ofscraper/managers/stats.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/managers/utils/state.py": {
+  "reportArgumentType": 13,
+  "reportAttributeAccessIssue": 5,
+  "reportReturnType": 1
+ },
+ "ofscraper/prompts/promptConvert.py": {
+  "reportArgumentType": 6,
+  "reportAttributeAccessIssue": 3,
+  "reportPrivateImportUsage": 10,
+  "reportRedeclaration": 2
+ },
+ "ofscraper/prompts/prompt_groups/actions.py": {
+  "reportArgumentType": 4,
+  "reportAttributeAccessIssue": 8,
+  "reportCallIssue": 1,
+  "reportIndexIssue": 10,
+  "reportPrivateImportUsage": 1,
+  "reportReturnType": 1
+ },
+ "ofscraper/prompts/prompt_groups/area.py": {
+  "reportArgumentType": 3,
+  "reportAttributeAccessIssue": 1,
+  "reportOperatorIssue": 5,
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/prompts/prompt_groups/auth.py": {
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/prompts/prompt_groups/config.py": {
+  "reportArgumentType": 10,
+  "reportAttributeAccessIssue": 1,
+  "reportCallIssue": 3,
+  "reportGeneralTypeIssues": 9,
+  "reportIndexIssue": 10,
+  "reportPrivateImportUsage": 1,
+  "reportReturnType": 1
+ },
+ "ofscraper/prompts/prompt_groups/menu.py": {
+  "reportArgumentType": 7,
+  "reportCallIssue": 1,
+  "reportPrivateImportUsage": 1,
+  "reportReturnType": 2
+ },
+ "ofscraper/prompts/prompt_groups/merge.py": {
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/prompts/prompt_groups/model.py": {
+  "reportArgumentType": 6,
+  "reportAttributeAccessIssue": 22,
+  "reportCallIssue": 3,
+  "reportGeneralTypeIssues": 3,
+  "reportInvalidTypeArguments": 1,
+  "reportPrivateImportUsage": 1,
+  "reportReturnType": 1
+ },
+ "ofscraper/prompts/prompt_groups/profile.py": {
+  "reportAttributeAccessIssue": 8,
+  "reportGeneralTypeIssues": 3,
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/prompts/prompt_validators.py": {
+  "reportArgumentType": 7,
+  "reportOperatorIssue": 3
+ },
+ "ofscraper/prompts/utils/model_helpers.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 8,
+  "reportCallIssue": 1,
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/prompts/utils/prompt_helpers.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 19,
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/prompts/utils/size_prompt.py": {
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/scripts/after_action_script.py": {
+  "reportAttributeAccessIssue": 1,
+  "reportIndexIssue": 2
+ },
+ "ofscraper/scripts/after_download_script.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/scripts/final_script.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/scripts/naming_script.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/scripts/runner.py": {
+  "reportArgumentType": 7,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/scripts/skip_download_script.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/sites/__init__.py": {
+  "reportAssignmentType": 1,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/sites/fansly/auth.py": {
+  "reportArgumentType": 5,
+  "reportAttributeAccessIssue": 1,
+  "reportCallIssue": 1
+ },
+ "ofscraper/sites/fansly/headers.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/sites/fansly/incremental.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 7,
+  "reportCallIssue": 1,
+  "reportGeneralTypeIssues": 1,
+  "reportIndexIssue": 1,
+  "reportOperatorIssue": 3
+ },
+ "ofscraper/sites/fansly/live.py": {
+  "reportArgumentType": 15,
+  "reportGeneralTypeIssues": 1,
+  "reportReturnType": 1
+ },
+ "ofscraper/sites/fansly/live_chat.py": {
+  "reportArgumentType": 3,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/sites/fansly/pipeline.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 15,
+  "reportGeneralTypeIssues": 1,
+  "reportOperatorIssue": 3
+ },
+ "ofscraper/sites/fansly/video.py": {
+  "reportArgumentType": 2,
+  "reportAssignmentType": 1
+ },
+ "ofscraper/sites/onlyfans/download_new.py": {
+  "reportArgumentType": 7,
+  "reportAttributeAccessIssue": 21,
+  "reportCallIssue": 1
+ },
+ "ofscraper/sites/onlyfans/live.py": {
+  "reportArgumentType": 7,
+  "reportAttributeAccessIssue": 7,
+  "reportGeneralTypeIssues": 2,
+  "reportOperatorIssue": 1,
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/sites/onlyfans/live_agora.py": {
+  "reportAttributeAccessIssue": 11,
+  "reportOperatorIssue": 1,
+  "reportPrivateImportUsage": 2
+ },
+ "ofscraper/sites/onlyfans/live_chat.py": {
+  "reportAttributeAccessIssue": 7,
+  "reportGeneralTypeIssues": 1
+ },
+ "ofscraper/sites/onlyfans/live_push.py": {
+  "reportArgumentType": 4,
+  "reportAttributeAccessIssue": 14,
+  "reportCallIssue": 1
+ },
+ "ofscraper/sites/onlyfans/mark_read.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 21
+ },
+ "ofscraper/tui/app.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/tui/errors.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/tui/settings_editor.py": {
+  "reportArgumentType": 1,
+  "reportOperatorIssue": 2
+ },
+ "ofscraper/tui/settings_model.py": {
+  "reportArgumentType": 10
+ },
+ "ofscraper/tui/state.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/utils/actions.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 3
+ },
+ "ofscraper/utils/args/accessors/areas.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 8,
+  "reportOperatorIssue": 3
+ },
+ "ofscraper/utils/args/accessors/quality.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/async_cached_property.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/utils/auth/data.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/auth/make.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/auth/request.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 5,
+  "reportCallIssue": 1
+ },
+ "ofscraper/utils/auth/schema.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/utils/auth/utils/browser_login.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/utils/auth/utils/prompt.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/utils/cache/cache.py": {
+  "reportAttributeAccessIssue": 4
+ },
+ "ofscraper/utils/cache/safe_disk.py": {
+  "reportAttributeAccessIssue": 5
+ },
+ "ofscraper/utils/checkers.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/config/data.py": {
+  "reportArgumentType": 10,
+  "reportIndexIssue": 5,
+  "reportOperatorIssue": 3
+ },
+ "ofscraper/utils/config/file.py": {
+  "reportArgumentType": 3
+ },
+ "ofscraper/utils/config/naming_check.py": {
+  "reportAttributeAccessIssue": 3
+ },
+ "ofscraper/utils/config/overrides.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/utils/config/schema.py": {
+  "reportArgumentType": 1,
+  "reportUnhashable": 1
+ },
+ "ofscraper/utils/config/utils/wrapper.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/utils/console.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/context/stdout.py": {
+  "reportAttributeAccessIssue": 1,
+  "reportOperatorIssue": 1
+ },
+ "ofscraper/utils/events.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/hash.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/utils/host_allowlist.py": {
+  "reportGeneralTypeIssues": 3
+ },
+ "ofscraper/utils/live/classes/progress.py": {
+  "reportAttributeAccessIssue": 3,
+  "reportReturnType": 1
+ },
+ "ofscraper/utils/live/classes/transfercol.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/live/groups.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/live/runtime.py": {
+  "reportArgumentType": 8
+ },
+ "ofscraper/utils/live/screens.py": {
+  "reportArgumentType": 2,
+  "reportAttributeAccessIssue": 2,
+  "reportRedeclaration": 1
+ },
+ "ofscraper/utils/live/updater.py": {
+  "reportArgumentType": 2
+ },
+ "ofscraper/utils/live/view.py": {
+  "reportPrivateImportUsage": 1
+ },
+ "ofscraper/utils/logs/classes/handlers/discord.py": {
+  "reportArgumentType": 4,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/logs/classes/handlers/file.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/logs/logs.py": {
+  "reportAttributeAccessIssue": 4
+ },
+ "ofscraper/utils/logs/other.py": {
+  "reportAttributeAccessIssue": 4
+ },
+ "ofscraper/utils/logs/outside.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/utils/logs/stdout.py": {
+  "reportAttributeAccessIssue": 3
+ },
+ "ofscraper/utils/logs/utils/level.py": {
+  "reportAttributeAccessIssue": 8
+ },
+ "ofscraper/utils/logs/utils/trace.py": {
+  "reportAttributeAccessIssue": 3
+ },
+ "ofscraper/utils/me.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/menu.py": {
+  "reportAttributeAccessIssue": 8
+ },
+ "ofscraper/utils/paths/common.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 1,
+  "reportOperatorIssue": 7
+ },
+ "ofscraper/utils/paths/manage.py": {
+  "reportAttributeAccessIssue": 5
+ },
+ "ofscraper/utils/paths/names.py": {
+  "reportArgumentType": 4,
+  "reportOperatorIssue": 8,
+  "reportReturnType": 1
+ },
+ "ofscraper/utils/paths/paths.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/profiles/data.py": {
+  "reportAttributeAccessIssue": 2
+ },
+ "ofscraper/utils/profiles/manage.py": {
+  "reportArgumentType": 2
+ },
+ "ofscraper/utils/profiles/tools.py": {
+  "reportReturnType": 1
+ },
+ "ofscraper/utils/system/extras.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/system/ffmpeg.py": {
+  "reportAttributeAccessIssue": 1,
+  "reportReturnType": 3
+ },
+ "ofscraper/utils/system/ffprobe.py": {
+  "reportArgumentType": 1
+ },
+ "ofscraper/utils/system/free.py": {
+  "reportArgumentType": 1,
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/system/network.py": {
+  "reportAttributeAccessIssue": 1
+ },
+ "ofscraper/utils/system/process_tree.py": {
+  "reportUndefinedVariable": 3
+ },
+ "ofscraper/utils/system/subprocess.py": {
+  "reportArgumentType": 4
+ },
+ "ofscraper/utils/text.py": {
+  "reportArgumentType": 5,
+  "reportAttributeAccessIssue": 5,
+  "reportCallIssue": 1
+ }
+}

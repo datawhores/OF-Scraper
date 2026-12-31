@@ -204,3 +204,49 @@ def test_find_unspecced_mocks_flags_only_mocks_without_spec_or_wraps(tmp_path):
     counts, details = lint.find_unspecced_mocks(test_dir=test_dir, root=tmp_path)
     assert counts == {"test/test_mocks.py": 2}
     assert details["test/test_mocks.py"] == [(2, "Mock"), (3, "AsyncMock")]
+
+
+# --- check_types.py: pyright's errors ---
+
+
+def _load_type_script():
+    spec = importlib.util.spec_from_file_location("check_types", SCRIPT_PATH.with_name("check_types.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_new_type_errors_fail_per_file_and_rule_and_fixed_ones_only_remind(tmp_path, monkeypatch, capsys):
+    check = _load_type_script()
+
+    def report(*rules):
+        return {
+            "generalDiagnostics": [
+                {
+                    "file": str(tmp_path / "ofscraper" / "a.py"),
+                    "severity": severity,
+                    "rule": rule,
+                    "message": f"about {rule}\n  more on it",
+                    "range": {"start": {"line": line, "character": 0}},
+                }
+                for line, (severity, rule) in enumerate(rules)
+            ]
+        }
+
+    def run(*rules, argv=()):
+        found = check.find_errors
+        with monkeypatch.context() as m:
+            m.setattr(check, "run_pyright", lambda: report(*rules))
+            m.setattr(check, "find_errors", lambda r: found(r, root=tmp_path))
+            m.setattr(check, "BASELINE", tmp_path / "type_baseline.json")
+            return check.main(list(argv)), capsys.readouterr().out
+
+    call, index = ("error", "reportCallIssue"), ("error", "reportIndexIssue")
+    assert run(call, ("warning", "reportIndexIssue"), argv=["--update"])[0] == 0
+    assert run(call)[0] == 0
+    # a second error of the rule, or one of another rule in its place
+    status, out = run(call, call)
+    assert status == 1 and "ofscraper/a.py:2: about reportCallIssue\n" in out
+    assert run(index)[0] == 1
+    status, out = run()
+    assert status == 0 and "--update" in out

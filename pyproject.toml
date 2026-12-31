@@ -72,6 +72,8 @@ test = [
   "hypothesis>=6.179,<7",
   # exact pin: a new ruff release can add findings to the same rules
   "ruff==0.17.8",
+  # exact pin: a new pyright release can add errors to the same code
+  "pyright==1.1.414",
 ]
 docs = ["sphinx-argparse>=0.5.2,<0.7.0"]
 ffmpeg = ["pyffmpeg>=2.5.2.3.1"]
@@ -124,6 +126,25 @@ norecursedirs = [".*", "*.egg", "build", "dist", "node_modules", "venv", "legacy
 markers = [
   "slow: subprocess, ffmpeg, real-timeout, or bulk-DB integration tests (skip locally with -m 'not slow')",
 ]
+
+[tool.pyright]
+include = ["ofscraper"]
+exclude = ["ofscraper/vendor", "**/__pycache__"]
+typeCheckingMode = "basic"
+# the oldest supported Python, and one system for the same result on every PC
+pythonVersion = "3.11"
+pythonPlatform = "Linux"
+# optional packages, such as uvloop, aren't installed for the check
+reportMissingImports = false
+reportMissingModuleSource = false
+# "this may be None" is a guess in code without type hints, and by far the most
+# common error
+reportOptionalMemberAccess = false
+reportOptionalSubscript = false
+reportOptionalIterable = false
+reportOptionalCall = false
+reportOptionalOperand = false
+reportOptionalContextManager = false
 
 [tool.ruff]
 include = ["ofscraper/**/*.py", "test/**/*.py"]
