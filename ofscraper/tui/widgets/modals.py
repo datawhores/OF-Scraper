@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, OptionList, Static
+from textual.widgets import Button, Input, OptionList, SelectionList, Static
 from textual.widgets.option_list import Option
+from textual.widgets.selection_list import Selection
+
+if TYPE_CHECKING:
+    from ofscraper.tui.run_config import CreatorRow
 
 
 class ConfirmModal(ModalScreen[bool]):
@@ -187,6 +193,125 @@ class ChoiceModal(ModalScreen[str | None]):
 
     def action_cancel(self) -> None:
         self.dismiss(None)
+
+
+class CreatorPickModal(ModalScreen[list[str] | None]):
+    """Pick creators from a searchable list, or type names that aren't on it."""
+
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("escape", "cancel", "Cancel", show=False),
+    ]
+
+    def __init__(self, title: str, creators: Sequence[CreatorRow] = (), *, watched=()) -> None:
+        super().__init__(classes="ofsc_modal_overlay")
+        self._title = title
+        self._watched = {str(name).lower() for name in watched}
+        self._creators: list[CreatorRow] = []
+        self._picked: set[str] = set()
+        self._shown: list[str] = []
+        self._note = "Loading your creators..."
+        self._sort_in(creators)
+
+    def _sort_in(self, creators: Sequence[CreatorRow]) -> None:
+        self._creators = sorted(
+            creators,
+            key=lambda r: (r.username.lower() in self._watched, not r.active, r.username.lower()),
+        )
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="ofsc_modal_box"):
+            yield Static(self._title, classes="ofsc_modal_title")
+            yield Input(placeholder="Search, or type a username", id="pick_search")
+            yield SelectionList[str](id="pick_list", classes="ofsc_modal_list")
+            yield Static("", id="pick_note", classes="ofsc_modal_message", markup=False)
+            with Horizontal(classes="ofsc_modal_actions"):
+                yield Button("Cancel", id="pick_cancel", compact=True)
+                yield Button("Add", id="pick_add", variant="primary", compact=True)
+
+    def on_mount(self) -> None:
+        self._refresh_list()
+        self.query_one("#pick_search", Input).focus()
+
+    def set_creators(self, creators: Sequence[CreatorRow], note: str = "") -> None:
+        """Show ``creators``; what's ticked and typed stays."""
+        if creators:
+            self._sort_in(creators)
+        self._note = note
+        if self.is_mounted and self.is_attached:
+            self._refresh_list()
+
+    def _typed(self) -> str:
+        return self.query_one("#pick_search", Input).value.strip()
+
+    def _matches(self) -> list[CreatorRow]:
+        needle = self._typed().lstrip("@").lower()
+        return [row for row in self._creators if needle in row.username.lower()]
+
+    def _label(self, row: CreatorRow) -> Text:
+        notes = [] if row.active else ["expired"]
+        if row.username.lower() in self._watched:
+            notes.append("already watched")
+        label = Text(row.username)
+        if notes:
+            label.append(f"  {', '.join(notes)}", style="dim")
+        return label
+
+    def _refresh_list(self) -> None:
+        rows = self._matches()
+        options = self.query_one("#pick_list", SelectionList)
+        at = options.highlighted
+        before = self._shown[at] if at is not None else None
+        self._shown = names = [row.username for row in rows]
+        options.clear_options()
+        options.add_options(
+            Selection(self._label(row), row.username, row.username in self._picked) for row in rows
+        )
+        options.display = bool(rows)
+        if rows:
+            # without a highlighted row the first Space ticks nothing
+            options.highlighted = names.index(before) if before in names else 0
+        self._refresh_note(rows)
+
+    def _refresh_note(self, rows: Sequence[CreatorRow]) -> None:
+        if self._picked:
+            note = f"{len(self._picked)} selected"
+        elif self._typed() and not rows:
+            note = "Not on your list. Press Enter to add what you typed."
+        else:
+            note = self._note or "Tick creators, then press Add."
+        self.query_one("#pick_note", Static).update(note)
+
+    def on_input_changed(self, _event: Input.Changed) -> None:
+        self._refresh_list()
+
+    def on_selection_list_selection_toggled(self, event: SelectionList.SelectionToggled) -> None:
+        self._picked ^= {event.selection.value}
+        self._refresh_note(self._matches())
+
+    def on_input_submitted(self, _event: Input.Submitted) -> None:
+        self._submit()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "pick_add":
+            self._submit()
+        elif event.button.id == "pick_cancel":
+            self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+    def _submit(self) -> None:
+        if self._picked:
+            self.dismiss([row.username for row in self._creators if row.username in self._picked])
+            return
+        names = [n for n in (part.lstrip("@") for part in re.split(r"[,\s]+", self._typed())) if n]
+        rows = self._matches()
+        # part of a listed name isn't a name to add: tick it in the list
+        exact = len(names) == 1 and any(r.username.lower() == names[0].lower() for r in rows)
+        if names and (exact or not rows):
+            self.dismiss(names)
+        elif rows:
+            self.query_one("#pick_list", SelectionList).focus()
 
 
 class SiteSwitchModal(ModalScreen[tuple[str, str] | None]):

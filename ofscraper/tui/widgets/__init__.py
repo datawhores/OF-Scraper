@@ -5,6 +5,7 @@ from __future__ import annotations
 from ofscraper.tui.widgets.modals import (
     ChoiceModal,
     ConfirmModal,
+    CreatorPickModal,
     SiteSwitchModal,
     TextInputModal,
 )
@@ -14,6 +15,7 @@ from ofscraper.tui.widgets.status_bar import StatusBar
 __all__ = [
     "ChoiceModal",
     "ConfirmModal",
+    "CreatorPickModal",
     "ResponsiveFooter",
     "SiteSwitchModal",
     "StatusBar",
