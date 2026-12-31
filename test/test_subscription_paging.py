@@ -506,3 +506,172 @@ def test_a_creator_whose_lookup_failed_isnt_taken_for_one_not_found(monkeypatch,
 def test_an_account_without_subscriptions_gets_no_warning(monkeypatch, caplog):
     assert read_all(monkeypatch, SubscriptionServer(0, 10), "active") == []
     assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+class RawPayloadServer:
+    """Returns pre-configured JSON payloads (including malformed/non-dict ones) by page index."""
+
+    def __init__(self, payloads):
+        self.payloads = list(payloads)
+        self.offsets = []
+
+    @asynccontextmanager
+    async def requests_async(self, *, url):
+        offset = int(parse_qs(urlsplit(url).query)["offset"][0])
+        self.offsets.append(offset)
+        payload = self.payloads.pop(0) if self.payloads else {"list": [], "hasMore": False}
+
+        async def json_():
+            return payload
+
+        yield SimpleNamespace(status=200, json_=json_)
+
+
+@pytest.mark.parametrize("worker,endpoint_key", WORKERS, ids=["active", "expired"])
+@pytest.mark.parametrize("bad_payload", [[], None, "not-a-dict", 42])
+def test_non_dict_subscription_page_non_strict_stops_without_attribute_error(
+    worker, endpoint_key, bad_payload, caplog
+):
+    server = RawPayloadServer([bad_payload])
+    with caplog.at_level("DEBUG", logger="shared"):
+        assert collect(worker, server) == []
+    assert server.offsets == [0]
+    assert "unexpected format" in caplog.text
+
+
+@pytest.mark.parametrize("worker,endpoint_key", WORKERS, ids=["active", "expired"])
+@pytest.mark.parametrize("bad_payload", [[], None, "not-a-dict"])
+def test_non_dict_subscription_page_strict_raises_runtime_error(
+    worker, endpoint_key, bad_payload
+):
+    server = RawPayloadServer([bad_payload])
+
+    async def run():
+        return [item async for batch in worker(server, strict=True) for item in batch]
+
+    with pytest.raises(RuntimeError, match="unexpected response format"):
+        asyncio.run(run())
+    assert server.offsets == [0]
+
+
+@pytest.mark.parametrize("account", ["active", "expired"])
+@pytest.mark.parametrize("bad_payload", [[], None])
+def test_non_dict_second_page_keeps_first_page_and_warns_incomplete(
+    monkeypatch, caplog, account, bad_payload
+):
+    server = RawPayloadServer(
+        [
+            {"list": [{"id": 1, "username": "a_creator"}], "hasMore": True},
+            bad_payload,
+        ]
+    )
+    found = read_all(monkeypatch, server, account)
+    assert [u["id"] for u in found] == [1]
+    (warning,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "incomplete" in warning
+    assert "unexpected response format" in warning
+
+
+@pytest.mark.parametrize("worker,endpoint_key", WORKERS, ids=["active", "expired"])
+@pytest.mark.parametrize("strict", [False, True], ids=["non_strict", "strict"])
+def test_null_list_field_in_subscription_page_stops_cleanly(worker, endpoint_key, strict):
+    server = RawPayloadServer([{"list": None, "hasMore": False}])
+
+    async def run():
+        return [item async for batch in worker(server, strict=strict) for item in batch]
+
+    assert asyncio.run(run()) == []
+    assert server.offsets == [0]
+
+
+class OverlappingOffsetServer:
+    """Simulates offset drift where adjacent pages repeat overlapping creator IDs."""
+
+    def __init__(self, pages_by_offset):
+        self.pages_by_offset = pages_by_offset
+        self.offsets = []
+
+    @asynccontextmanager
+    async def requests_async(self, *, url):
+        offset = int(parse_qs(urlsplit(url).query)["offset"][0])
+        self.offsets.append(offset)
+        payload = self.pages_by_offset.get(offset, {"list": [], "hasMore": False})
+
+        async def json_():
+            return payload
+
+        yield SimpleNamespace(status=200, json_=json_)
+
+
+@pytest.mark.parametrize("account", ["active", "expired"])
+def test_overlapping_creator_ids_across_adjacent_pages_deduplicated_sequentially(
+    monkeypatch, caplog, account
+):
+    server = OverlappingOffsetServer(
+        {
+            0: {
+                "list": [
+                    {"id": 1, "username": "a_creator_1"},
+                    {"id": 2, "username": "a_creator_2_first"},
+                ],
+                "hasMore": True,
+            },
+            10: {
+                "list": [
+                    {"id": 2, "username": "a_creator_2_dup"},
+                    {"id": 3, "username": "a_creator_3"},
+                ],
+                "hasMore": True,
+            },
+            20: {
+                "list": [
+                    {"id": 3, "username": "a_creator_3_dup"},
+                    {"id": 4, "username": "a_creator_4"},
+                ],
+                "hasMore": False,
+            },
+        }
+    )
+
+    found = read_all(monkeypatch, server, account)
+
+    assert [u["id"] for u in found] == [1, 2, 3, 4]
+    assert [u["username"] for u in found] == [
+        "a_creator_1",
+        "a_creator_2_first",
+        "a_creator_3",
+        "a_creator_4",
+    ]
+    assert server.offsets == [0, 10, 20]
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+def test_overlapping_creator_ids_across_adjacent_pages_deduplicated_in_parallel():
+    server = OverlappingOffsetServer(
+        {
+            0: {
+                "list": [
+                    {"id": 1, "username": "a_creator_1"},
+                    {"id": 2, "username": "a_creator_2_first"},
+                ],
+                "hasMore": True,
+            },
+            10: {
+                "list": [
+                    {"id": 2, "username": "a_creator_2_dup"},
+                    {"id": 3, "username": "a_creator_3"},
+                ],
+                "hasMore": False,
+            },
+        }
+    )
+
+    found = asyncio.run(subscriptions.activeHelper(20, server, strict=True))
+
+    assert [u["id"] for u in found] == [1, 2, 3]
+    assert [u["username"] for u in found] == [
+        "a_creator_1",
+        "a_creator_2_first",
+        "a_creator_3",
+    ]
+    assert sorted(server.offsets) == [0, 10]
