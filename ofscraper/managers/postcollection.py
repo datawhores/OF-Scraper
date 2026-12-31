@@ -179,9 +179,12 @@ class PostCollection:
         if downloaded:
             reasons.insert(0, f"{downloaded} already downloaded")
             if settings.get_settings().command == "metadata":
-                hint = " (--force-all updates their metadata too)"
+                hint = " (Force All / --force-all updates their metadata too)"
             else:
-                hint = " (--force-all downloads them again, or manual --url for one post)"
+                hint = (
+                    " (Force All / --force-all downloads them again,"
+                    " Verify Library resets missing files, or manual --url for one post)"
+                )
         total = downloaded + sum(totals.values())
         log.info(
             f"[{self.username}] {total} media left out: {', '.join(reasons)}{hint}"

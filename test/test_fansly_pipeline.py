@@ -1402,5 +1402,6 @@ def test_media_already_downloaded_is_reported_once(harness, caplog):
     assert harness.downloads == [102]
     assert [r.getMessage() for r in caplog.records if "media left out" in r.getMessage()] == [
         f"[{NAME}] 2 media left out: 2 already downloaded"
-        " (--force-all downloads them again, or manual --url for one post)"
+        " (Force All / --force-all downloads them again,"
+        " Verify Library resets missing files, or manual --url for one post)"
     ]

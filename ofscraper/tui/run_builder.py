@@ -576,6 +576,16 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                                 " Files you already have are skipped.",
                                 id="rb_opt_full_rescan",
                             )
+                            yield Checkbox(
+                                "Force All",
+                                value=self._initial_config.force_all,
+                                tooltip=(
+                                    "Download or update items even if already marked downloaded "
+                                    "in the database (--force-all). To re-download only missing "
+                                    "files, use Tools & Doctor -> Verify Library."
+                                ),
+                                id="rb_opt_force_all",
+                            )
 
                     with Vertical(id="rb_grp_scrape_opts", classes="rb_mode_group"):
                         yield Static("Scrape Options", classes="rb_section_title")
@@ -735,6 +745,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             block_ads=self.query_one("#rb_opt_block_ads", Checkbox).value if mode == "scrape" else False,
             nfo=self.query_one("#rb_opt_nfo", Checkbox).value if mode == "scrape" else False,
             allow_dupes=self.query_one("#rb_opt_allow_dupes", Checkbox).value if mode == "scrape" else False,
+            force_all=self.query_one("#rb_opt_force_all", Checkbox).value if mode != "check" else False,
             self_media_only=self.query_one("#rb_opt_self_media_only", Checkbox).value if mode == "scrape" else False,
             dry_run=self._dry_run if mode == "scrape" else False,
             after=self.query_one("#rb_input_after", Input).value.strip(),
@@ -762,6 +773,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             self.query_one("#rb_opt_block_ads", Checkbox).value = config.block_ads
             self.query_one("#rb_opt_nfo", Checkbox).value = config.nfo
             self.query_one("#rb_opt_allow_dupes", Checkbox).value = config.allow_dupes
+            self.query_one("#rb_opt_force_all", Checkbox).value = config.force_all
             self.query_one("#rb_opt_self_media_only", Checkbox).value = config.self_media_only
             self._dry_run = config.dry_run
             self.query_one("#rb_input_after", Input).value = config.after

@@ -258,6 +258,7 @@ class RunConfig:
     block_ads: bool = False
     nfo: bool = False
     allow_dupes: bool = False
+    force_all: bool = False
     self_media_only: bool = False
     dry_run: bool = False
     after: str = ""
@@ -367,6 +368,8 @@ def run_config_to_preset(config: RunConfig) -> dict[str, Any]:
         preset["nfo"] = True
     if config.allow_dupes:
         preset["allow_dupe_downloads"] = True
+    if config.force_all:
+        preset["force_all"] = True
     if config.self_media_only:
         preset["self_media_only"] = True
     if config.dry_run:
@@ -404,6 +407,8 @@ def build_cli_argv(config: RunConfig) -> list[str]:
             argv.extend(["--after", config.after.strip()])
         if config.before.strip():
             argv.extend(["--before", config.before.strip()])
+        if config.force_all:
+            argv.append("--force-all")
         return argv
 
     # mode == "scrape": reuse commands/run.py preset_argv so CLI preview and presets never drift
@@ -527,6 +532,13 @@ def run_config_from_preset(preset: Mapping[str, Any]) -> RunConfig:
             preset.get("allow_dupe_downloads")
             or preset.get("allow_dupes")
             or preset.get("allow-dupes")
+        ),
+        force_all=bool(
+            preset.get("force_all")
+            or preset.get("force-all")
+            or preset.get("dupe")
+            or preset.get("dupe_all")
+            or preset.get("dupe-all")
         ),
         self_media_only=bool(
             preset.get("self_media_only") or preset.get("self-media-only")

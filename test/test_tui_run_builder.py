@@ -100,6 +100,7 @@ def _sample_creators() -> list[CreatorRow]:
             block_ads=True,
             nfo=True,
             allow_dupes=True,
+            force_all=True,
             self_media_only=True,
             dry_run=True,
             after="2025-01-01",
@@ -119,6 +120,7 @@ def _sample_creators() -> list[CreatorRow]:
             areas=("Timeline", "Messages"),
             usernames=("a_creator",),
             mediatypes=("Videos",),
+            force_all=True,
             after="2025-01-01",
             before="2025-06-01",
         ),
@@ -154,6 +156,7 @@ def test_run_config_to_preset_passes_preset_argv_and_click():
         block_ads=True,
         nfo=True,
         allow_dupes=True,
+        force_all=True,
         self_media_only=True,
         after="2025-02-01",
         before="2025-08-01",
@@ -166,6 +169,7 @@ def test_run_config_to_preset_passes_preset_argv_and_click():
     assert parsed["nfo"] is True
     assert parsed["block_ads"] is True
     assert parsed["scrape_paid"] is True
+    assert parsed["force_all"] is True
 
     # Non-scrape modes refuse preset serialization so invalid presets can never be written
     with pytest.raises(ValueError, match="Scrape mode"):
@@ -863,3 +867,112 @@ def test_run_builder_responsive_footer_and_action_bar_on_small_terminals():
             assert screen.query_one("#rb_cmd_preview").has_class("-short")
 
     asyncio.run(_exercise())
+
+
+@pytest.mark.parametrize("mode", ["scrape", "metadata"])
+def test_force_all_checkbox_in_scrape_and_metadata_modes(mode):
+    async def _exercise():
+        app = RunBuilderApp(
+            _sample_creators(),
+            initial_config=RunConfig(mode=mode, usernames=("a_creator",)),
+            snapshot=_sample_snapshot(),
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            box = screen.query_one("#rb_opt_force_all", Checkbox)
+            assert box.value is False
+            assert "--force-all" not in str(
+                screen.query_one("#rb_cmd_preview", Static).render()
+            )
+
+            box.toggle()
+            await pilot.pause()
+            cfg = screen.current_config()
+            assert cfg.force_all is True
+            assert "--force-all" in str(
+                screen.query_one("#rb_cmd_preview", Static).render()
+            )
+
+            # Check mode hides #rb_grp_areas and must not carry force_all
+            screen.query_one("#rb_mode_select", Select).value = "check"
+            await pilot.pause()
+            assert screen.current_config().force_all is False
+
+            # apply_config restores Force All state
+            screen.apply_config(cfg)
+            await pilot.pause()
+            assert box.value is True
+            screen.apply_config(RunConfig(mode=mode, usernames=("a_creator",)))
+            await pilot.pause()
+            assert box.value is False
+        return cfg
+
+    cfg = asyncio.run(_exercise())
+    args = apply_run_config_to_args(AutoDotDict({}), cfg)
+    assert args.force_all is True
+
+
+@pytest.mark.parametrize(
+    "preset_key", ["force_all", "force-all", "dupe", "dupe_all", "dupe-all"]
+)
+def test_run_config_from_preset_hydrates_force_all_aliases(preset_key):
+    cfg = run_config_from_preset({"actions": ["download"], preset_key: True})
+    assert cfg.force_all is True
+    assert run_config_to_preset(cfg)["force_all"] is True
+
+
+def test_full_rescan_and_force_all_coexist_without_collision():
+    async def _exercise():
+        app = RunBuilderApp(
+            _sample_creators(),
+            initial_config=RunConfig(usernames=("a_creator",)),
+            snapshot=_sample_snapshot(),
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            full_rescan = screen.query_one("#rb_opt_full_rescan", Checkbox)
+            force_all = screen.query_one("#rb_opt_force_all", Checkbox)
+
+            full_rescan.scroll_visible(animate=False)
+            await pilot.pause()
+
+            # Both checkboxes render cleanly side by side without overlapping
+            assert full_rescan.region.area > 0
+            assert force_all.region.area > 0
+            assert full_rescan.region.right <= force_all.region.x
+
+            # Arrow navigation moves cleanly between them
+            full_rescan.focus()
+            await pilot.pause()
+            await pilot.press("right")
+            await pilot.pause()
+            assert app.focused is force_all
+            await pilot.press("left")
+            await pilot.pause()
+            assert app.focused is full_rescan
+
+            # Both can be enabled independently and coexist in config/CLI
+            full_rescan.toggle()
+            await pilot.pause()
+            assert full_rescan.value is True
+            assert force_all.value is False
+
+            force_all.toggle()
+            await pilot.pause()
+            assert full_rescan.value is True
+            assert force_all.value is True
+
+            cfg = screen.current_config()
+            preview = str(screen.query_one("#rb_cmd_preview", Static).render())
+            assert cfg.after == "2000-01-01"
+            assert cfg.force_all is True
+            assert "--after=2000-01-01" in preview
+            assert "--force-all" in preview
+        return cfg
+
+    cfg = asyncio.run(_exercise())
+    args = apply_run_config_to_args(AutoDotDict({}), cfg)
+    assert args.after.year == 2000
+    assert args.force_all is True
