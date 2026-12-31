@@ -326,6 +326,21 @@ def test_rewrite_of_a_config_with_wrong_types_writes_the_defaults(config_path):
 
 
 def test_the_app_starts_on_the_main_page_unless_told_otherwise():
-    assert data.get_start_in_scrape(config=False) is False
-    assert data.get_start_in_scrape(config={"advanced_options": {}}) is False
-    assert data.get_start_in_scrape(config={"advanced_options": {"start_in_scrape": True}}) is True
+    assert data.get_open_in_scrape(config=False) is False
+    assert data.get_open_in_scrape(config={"advanced_options": {}}) is False
+    assert data.get_open_in_scrape(config={"advanced_options": {"open_in_scrape": True}}) is True
+
+
+def test_the_scrape_start_page_that_older_versions_saved_by_themselves_is_dropped():
+    """3.20.0 and 3.20.1 wrote start_in_scrape: true into every config.json."""
+    from ofscraper.utils.config import schema
+
+    old = schema.get_current_config_schema({})
+    old["advanced_options"].pop("open_in_scrape")
+    old["advanced_options"]["start_in_scrape"] = True
+
+    assert data.get_open_in_scrape(config=old) is False
+    assert schema.config_diff(old)
+    updated = schema.get_current_config_schema(old)
+    assert updated["advanced_options"]["open_in_scrape"] is False
+    assert "start_in_scrape" not in updated["advanced_options"]

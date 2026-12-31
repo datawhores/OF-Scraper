@@ -78,9 +78,9 @@ GETTER_PATHS = {
         "advanced_options.incremental_downloads",
         "advanced_options.enable_auto_after",
     ],
-    "get_start_in_scrape": [
-        "start_in_scrape",
-        "advanced_options.start_in_scrape",
+    "get_open_in_scrape": [
+        "open_in_scrape",
+        "advanced_options.open_in_scrape",
     ],
     "get_default_userlist": ["default_user_list", "advanced_options.default_user_list"],
     "get_default_blacklist": [
@@ -376,7 +376,7 @@ EXPECTED_GETTERS = {
     "get_default_userlist": (166, "e126bfc743c978c2"),
     "get_default_blacklist": (166, "9b8e95a97c907b6f"),
     "get_logs_expire": (166, "7d69eaa69b9ac057"),
-    "get_start_in_scrape": (166, "73aff06e5bce2903"),
+    "get_open_in_scrape": (166, "5776826586e1ad76"),
     "get_ssl_verify": (166, "eb0d01bd3b25af97"),
     "get_after_action_script": (403, "ad7fdaf7391c96f9"),
     "get_post_script": (736, "a9b5f1c70ee0e89b"),
@@ -605,17 +605,18 @@ def _schema_results(path):
 # and type_options sections (#850), file_options.forbidden_characters:
 # remove, creator_options, empty live_options.download_new and mark_read lists,
 # download_options.photo_preview_fallback (true),
-# download_options.nfo (false) and an empty presets section
+# download_options.nfo (false), an empty presets section and
+# advanced_options.open_in_scrape (false; was start_in_scrape)
 EXPECTED_SCHEMA = {
-    "false": "7ad3342373178b23",
-    "empty": "7ad3342373178b23",
-    "empty:written": "7ad3342373178b23",
-    "flat_legacy": "483d066013619d94",
-    "flat_legacy:written": "483d066013619d94",
-    "nested_legacy": "6a57261005c0b87f",
-    "nested_legacy:written": "6a57261005c0b87f",
-    "explicit_falsy": "ad20b1638ddca6af",
-    "explicit_falsy:written": "ad20b1638ddca6af",
+    "false": "efbf43518a407c31",
+    "empty": "efbf43518a407c31",
+    "empty:written": "efbf43518a407c31",
+    "flat_legacy": "584a41bb63dbd80d",
+    "flat_legacy:written": "584a41bb63dbd80d",
+    "nested_legacy": "84571067e3eb3576",
+    "nested_legacy:written": "84571067e3eb3576",
+    "explicit_falsy": "948ca9283b256a1f",
+    "explicit_falsy:written": "948ca9283b256a1f",
 }
 
 

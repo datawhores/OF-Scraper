@@ -70,7 +70,7 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
         help="Default profile folder name.",
     ),
     SettingSpec(
-        key="advanced_options.start_in_scrape",
+        key="advanced_options.open_in_scrape",
         tab="tab_general",
         label="Start Directly in Scrape",
         kind="bool",

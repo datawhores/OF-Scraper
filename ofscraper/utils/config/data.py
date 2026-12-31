@@ -254,13 +254,15 @@ def get_incremental_downloads(config=None):
 
 
 @wrapper.config_reader
-def get_start_in_scrape(config=None):
+def get_open_in_scrape(config=None):
+    # was start_in_scrape: 3.20.0 and 3.20.1 saved that as true on their own,
+    # so its value isn't the user's choice and isn't read
     if config is False:
         return False
     val = _first_set(
         config,
-        "start_in_scrape",
-        "advanced_options.start_in_scrape",
+        "open_in_scrape",
+        "advanced_options.open_in_scrape",
     )
     return bool(val) if val is not None else False
 
