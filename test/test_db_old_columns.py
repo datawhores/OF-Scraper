@@ -174,21 +174,19 @@ def schema(path):
 
 
 @pytest.fixture
-def run_db(monkeypatch):
+def run_db(monkeypatch, patch_settings):
     """Run `ofscraper db` over all areas on one database; returns its rows."""
 
-    def run(path, areas=ALL_AREAS):
-        args = SimpleNamespace(
+    def run(path, areas=ALL_AREAS, **overrides):
+        defaults = dict(
             download_area=areas,
             downloaded=None,
-            protected=False,
-            normal=False,
+            download_type=None,
             unlocked=None,
             preview=None,
             post_id=None,
             media_id=None,
-        )
-        options = SimpleNamespace(
+            unmark_permanent_skips=False,
             size_max=None,
             size_min=None,
             length_max=None,
@@ -203,8 +201,9 @@ def run_db(monkeypatch):
             db_sort="mediaid",
             export=None,
         )
-        monkeypatch.setattr(db_command.settings, "get_args", lambda: args)
-        monkeypatch.setattr(db_command.settings, "get_settings", lambda: options)
+        defaults.update(overrides)
+        stub = patch_settings(**defaults)
+        monkeypatch.setattr(db_command.settings, "get_args", lambda: stub)
         real = media_ops.get_all_medias
 
         async def get_all_medias(**kwargs):
@@ -505,7 +504,9 @@ def test_db_all_areas_shows_only_that_creators_rows(tmp_path, run_db):
     assert {row["model_id"] for row in rows} == {5}
 
 
-def test_db_all_areas_export_has_only_each_creators_rows(tmp_path, monkeypatch):
+def test_db_all_areas_export_has_only_each_creators_rows(
+    tmp_path, monkeypatch, patch_settings
+):
     # Given a database with two creators, both selected
     path = tmp_path / "user_data.db"
     make_db(path, media_ops.mediaCreate, "medias", creator_rows(5) + creator_rows(6))
@@ -517,18 +518,16 @@ def test_db_all_areas_export_has_only_each_creators_rows(tmp_path, monkeypatch):
     monkeypatch.setattr(db_command.actions, "select_areas", lambda: None)
     monkeypatch.setattr(db_command.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(db_command.DBManager, "print_dictionary_table", lambda self: None)
-    args = SimpleNamespace(
+    export = tmp_path / "out"
+    stub = patch_settings(
         download_area=ALL_AREAS,
         downloaded=None,
-        protected=False,
-        normal=False,
+        download_type=None,
         unlocked=None,
         preview=None,
         post_id=None,
         media_id=None,
-    )
-    export = tmp_path / "out"
-    options = SimpleNamespace(
+        unmark_permanent_skips=False,
         size_max=None,
         size_min=None,
         length_max=None,
@@ -543,8 +542,7 @@ def test_db_all_areas_export_has_only_each_creators_rows(tmp_path, monkeypatch):
         db_sort="mediaid",
         export=export,
     )
-    monkeypatch.setattr(db_command.settings, "get_args", lambda: args)
-    monkeypatch.setattr(db_command.settings, "get_settings", lambda: options)
+    monkeypatch.setattr(db_command.settings, "get_args", lambda: stub)
     real = media_ops.get_all_medias
 
     async def get_all_medias(**kwargs):
@@ -562,7 +560,7 @@ def test_db_all_areas_export_has_only_each_creators_rows(tmp_path, monkeypatch):
         asyncio.set_event_loop(None)
 
     # Then the CSV holds each creator's rows once
-    with open(export.with_suffix(".csv"), newline="") as f:
+    with open(export.with_suffix(".csv"), encoding="utf-8", newline="") as f:
         written = [(int(r["model_id"]), int(r["media_id"])) for r in csv.DictReader(f)]
     expected = [(m, row["media_id"]) for m in (5, 6) for row in AREA_ROWS]
     assert written == expected
@@ -606,3 +604,109 @@ def test_db_all_areas_and_per_area_give_same_columns(tmp_path, run_db, create, a
     assert len(one) == 1
     assert set(one[0]) == set(every[0])
     assert "skip_permanent" in one[0]
+
+
+@pytest.mark.parametrize("areas", [ALL_AREAS, ["Timeline", "Messages"]], ids=["all", "per-area"])
+def test_db_unlocked_filter_on_old_schema_without_unlocked_column(tmp_path, run_db, areas):
+    """On a DB missing the unlocked column (returned as None), --unlocked and
+    --locked form a disjoint partition matching --downloaded/--not-downloaded:
+    missing/NULL counts as falsy (not unlocked), and the schema is untouched."""
+    path = tmp_path / "user_data.db"
+    make_db(path, MEDIAS_BEFORE_HASH, "medias", MEDIA_ROWS)
+    before = schema(path)
+
+    all_ids = [row["media_id"] for row in run_db(path, areas, unlocked=None)]
+    unlocked_ids = [row["media_id"] for row in run_db(path, areas, unlocked=True)]
+    locked_ids = [row["media_id"] for row in run_db(path, areas, unlocked=False)]
+
+    assert all_ids == [1, 2]
+    assert unlocked_ids == []
+    assert locked_ids == [1, 2]
+    assert set(unlocked_ids).isdisjoint(locked_ids)
+    assert set(unlocked_ids) | set(locked_ids) == set(all_ids)
+    assert schema(path) == before
+
+
+def test_db_unlocked_filter_partitions_true_false_and_null_rows(tmp_path, run_db):
+    """When the unlocked column exists with 1, 0, and NULL values, --unlocked
+    keeps only 1 and --locked (unlocked=False) keeps both 0 and NULL."""
+    path = tmp_path / "user_data.db"
+    rows_with_null = [
+        MEDIA_ROWS[0],  # unlocked=1
+        MEDIA_ROWS[1],  # unlocked=0
+        dict(MEDIA_ROWS[0], media_id=3, post_id=102, unlocked=None),
+    ]
+    make_db(path, MEDIAS_BEFORE_SKIP_PERMANENT, "medias", rows_with_null)
+
+    all_ids = [row["media_id"] for row in run_db(path, unlocked=None)]
+    unlocked_ids = [row["media_id"] for row in run_db(path, unlocked=True)]
+    locked_ids = [row["media_id"] for row in run_db(path, unlocked=False)]
+
+    assert all_ids == [1, 2, 3]
+    assert unlocked_ids == [1]
+    assert locked_ids == [2, 3]
+    assert set(unlocked_ids).isdisjoint(locked_ids)
+    assert set(unlocked_ids) | set(locked_ids) == set(all_ids)
+
+
+def test_db_length_filters_on_missing_and_present_duration_columns(tmp_path, run_db):
+    """--length-min and --length-max work without crashing when duration is
+    missing (counts as 0 seconds) and filter accurately when present."""
+    old_path = tmp_path / "old.db"
+    make_db(old_path, MEDIAS_BEFORE_HASH, "medias", MEDIA_ROWS)
+    before = schema(old_path)
+
+    assert [row["media_id"] for row in run_db(old_path, length_min=5)] == []
+    assert [row["media_id"] for row in run_db(old_path, length_min=0)] == [1, 2]
+    assert [row["media_id"] for row in run_db(old_path, length_max=5)] == [1, 2]
+    assert schema(old_path) == before
+
+    newer_path = tmp_path / "newer.db"
+    make_db(newer_path, MEDIAS_BEFORE_SKIP_PERMANENT, "medias", MEDIA_ROWS)
+    assert [row["media_id"] for row in run_db(newer_path, length_min=5)] == [1]
+    assert [row["media_id"] for row in run_db(newer_path, length_max=5)] == [2]
+
+
+@pytest.mark.parametrize(
+    "db_sort,db_asc,expected_ids",
+    [
+        ("mediaid", True, [1, 2]),
+        ("mediaid", False, [2, 1]),
+        ("postid", True, [1, 2]),
+        ("postid", False, [2, 1]),
+        ("size", True, [2, 1]),
+        ("size", False, [1, 2]),
+        ("filename", True, [2, 1]),
+        ("filename", False, [1, 2]),
+        ("posted", True, [1, 2]),
+        ("posted", False, [2, 1]),
+        ("created", True, [1, 2]),
+        ("created", False, [2, 1]),
+        ("length", True, [1, 2]),
+        ("length", False, [1, 2]),
+    ],
+)
+def test_db_sort_flags_on_old_schema_without_duration_column(
+    tmp_path, run_db, db_sort, db_asc, expected_ids
+):
+    """Every --sort key (including length on missing duration and size/filename
+    with NULL values) sorts cleanly on an old-schema DB without modifying it."""
+    path = tmp_path / "user_data.db"
+    make_db(path, MEDIAS_BEFORE_HASH, "medias", MEDIA_ROWS)
+    before = schema(path)
+
+    rows = run_db(path, db_sort=db_sort, db_asc=db_asc)
+
+    assert [row["media_id"] for row in rows] == expected_ids
+    assert schema(path) == before
+
+
+def test_db_sort_length_orders_duration_and_null_rows(tmp_path, run_db):
+    path = tmp_path / "user_data.db"
+    make_db(path, MEDIAS_BEFORE_SKIP_PERMANENT, "medias", MEDIA_ROWS)
+
+    asc = [row["media_id"] for row in run_db(path, db_sort="length", db_asc=True)]
+    desc = [row["media_id"] for row in run_db(path, db_sort="length", db_asc=False)]
+
+    assert asc == [2, 1]
+    assert desc == [1, 2]
