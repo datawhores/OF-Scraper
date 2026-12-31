@@ -614,3 +614,39 @@ def test_home_shell_shows_cached_creators_immediately_then_refreshes_and_saves()
             assert saved == [fresh]
 
     asyncio.run(_exercise())
+
+
+@pytest.mark.parametrize("size", [(120, 30), (150, 45), (100, 24), (70, 20)])
+def test_the_arrow_keys_work_as_soon_as_the_main_page_opens(size):
+    async def _exercise():
+        _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            start_workspace="home",
+        )
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause(0.2)
+            nav = list(app.screen.query("#home_nav_grid Button"))
+
+            def selected():
+                """The focused button, which must be the only one that stands out."""
+                stands_out = [b for b in nav if b.styles.background != nav_plain]
+                assert stands_out == [app.focused]
+                return app.focused.id
+
+            nav_plain = nav[-1].styles.background
+            assert selected() == "nav_scrape"
+            await pilot.press("right")
+            assert selected() == "nav_check"
+            await pilot.press("left", "down")
+            assert selected() in ("nav_live", "nav_manual")  # 2 or 3 columns
+            # a click beside the buttons keeps the selection
+            await pilot.click("#home_footer_bar", offset=(1, 0))
+            await pilot.press("up")
+            assert selected() == "nav_scrape"
+
+    asyncio.run(_exercise())
