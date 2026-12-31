@@ -100,6 +100,7 @@ def browser_window_login(name, site=None):
         f"  1. Log in to {site.name} in the window that opens.\n"
         "  2. Finish any age or ID check it asks for.\n"
         "  3. Once you see your feed, close the window. Then wait here: it can take up to 10 seconds.\n"
+        "  To stop without logging in, close the window.\n"
         f"{safari_note}",
         style="yellow",
     )
