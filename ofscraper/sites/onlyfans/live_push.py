@@ -250,9 +250,8 @@ class MuteNotes:
         self.told = set(names)
         if new:
             log.warning(
-                f"OnlyFans doesn't send live alerts for creators whose notifications are muted: {', '.join(new)}. "
-                "Their livestreams are still found by the timed checks, a little later. To get alerts, choose "
-                "Unmute notifications in the creator's chat or profile menu"
+                f"Live alerts muted for {', '.join(new)} "
+                "(still caught by timed checks; unmute in their chat or profile)"
             )
 
 
@@ -289,7 +288,7 @@ async def listen(c, path, on_push):
                     if not told or sub.saved["endpoint"] != before:
                         await _tell_onlyfans(c, sub)
                         told = True
-                        log.info("Listening for OnlyFans' New Stream alerts")
+                        log.info("Listening for OnlyFans live alerts")
                     started = time.monotonic()
                     try:
                         await _receive(ws, sub, on_push)
@@ -302,8 +301,8 @@ async def listen(c, path, on_push):
                 # once, and only when none could be received at all: the timed checks go on
                 log.log(
                     logging.DEBUG if told or warned else logging.WARNING,
-                    "OnlyFans' New Stream alerts aren't being received, so streams are found by the "
-                    f"timed checks. Trying again in {wait}s: {type(e).__name__}: {e}",
+                    f"OnlyFans live alerts unavailable; using timed checks (retrying in {wait}s): "
+                    f"{type(e).__name__}: {e}",
                 )
                 warned = True
             await asyncio.sleep(wait)

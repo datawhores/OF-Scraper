@@ -100,6 +100,7 @@ Screen {
     height: 1;
     color: $text-muted;
     text-style: bold;
+    margin-bottom: 1;
 }
 
 #live_console, #live_chat_log {

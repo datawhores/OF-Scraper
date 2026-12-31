@@ -1,7 +1,10 @@
 import contextlib
+import datetime
+import logging
 import threading
 from typing import ClassVar
 
+from rich.text import Text
 from textual.containers import Horizontal, Vertical
 from textual.dom import NoActiveAppError
 from textual.widgets import Button, Input, RichLog, Static
@@ -17,6 +20,33 @@ class LiveConsole(RichLog):
 
         logger.remove_widget(self)
 
+    def format_log_record(self, message: str, record: logging.LogRecord) -> Text:
+        cleaned = message.rstrip()
+        if not cleaned.strip():
+            return Text("")
+        stamp = datetime.datetime.fromtimestamp(record.created).strftime("%H:%M")
+        line = Text()
+        line.append(f"{stamp} ", style="dim")
+        if record.levelno >= logging.ERROR:
+            line.append("ERR ", style="bold red")
+            line.append(cleaned, style="red")
+        elif record.levelno >= logging.WARNING:
+            line.append("WARN ", style="bold yellow")
+            line.append(cleaned, style="yellow")
+        elif record.levelno < logging.INFO:
+            line.append(cleaned, style="dim")
+        else:
+            line.append(cleaned)
+        return line
+
+    def _write_separated(self, *args, **kwargs):
+        content = args[0] if args else kwargs.get("content", "")
+        if not str(content).strip():
+            return self
+        if self.lines:
+            super().write("", scroll_end=False)
+        return super().write(*args, **kwargs)
+
     def write(self, *args, **kwargs):
         if not self.is_mounted:
             return self
@@ -27,10 +57,10 @@ class LiveConsole(RichLog):
         app_thread = getattr(app, "_thread_id", None)
         if app_thread is not None and app_thread != threading.get_ident():
             with contextlib.suppress(NoActiveAppError, RuntimeError):
-                app.call_from_thread(super().write, *args, **kwargs)
+                app.call_from_thread(self._write_separated, *args, **kwargs)
             return self
         with contextlib.suppress(NoActiveAppError, RuntimeError):
-            return super().write(*args, **kwargs)
+            return self._write_separated(*args, **kwargs)
         return self
 
 
@@ -77,7 +107,7 @@ def compose_live_tui():
             # min_width=0: RichLog's default (78) lays lines out wider than a
             # narrow pane and cuts off their right
             yield LiveConsole(
-                id="live_console", wrap=True, min_width=0, highlight=True, markup=False, max_lines=1000
+                id="live_console", wrap=True, min_width=0, highlight=False, markup=False, max_lines=1000
             )
         with Vertical(id="chat_pane", classes="pane_box"):
             yield Static("Live Chat", id="chat_pane_title", classes="pane_title")
