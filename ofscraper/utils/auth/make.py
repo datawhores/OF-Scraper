@@ -10,6 +10,7 @@ import ofscraper.utils.auth.utils.browser_login as browser_login
 import ofscraper.utils.auth.utils.dict as auth_dict
 import ofscraper.utils.auth.utils.prompt as auth_prompt
 import ofscraper.utils.console as console_
+import ofscraper.utils.interactive as interactive
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.settings as settings
 from ofscraper.prompts.cancel import cancel_scope
@@ -22,6 +23,8 @@ def make_auth(auth=None,include_main_menu=False):
     if settings.get_settings().auth_fail:
         logging.getLogger("shared").info("auth failed quitting on error")
         raise SystemExit(exit_status.AUTH)
+    if interactive.tui_active():
+        interactive.require_console("OnlyFans login")
     # once: after a login that failed, the reason is what should be above the menu
     authwarning(common_paths.get_auth_file())
     while True:
