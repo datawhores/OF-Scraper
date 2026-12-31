@@ -40,7 +40,7 @@ def opened(monkeypatch):
 
     monkeypatch.setattr(checkers, "check_auth", login)
 
-    def dashboard(watch, runner=None, menu=False):
+    def dashboard(watch, runner=None, menu=False, login_check=None):
         found.append((watch, menu, live.options()["tui"], live.options()["watch"], list(settings.get_args().actions)))
         return True
 

@@ -31,6 +31,8 @@
 - ``live_watcher``, ``live_poll``, ``live_stream``, ``live_chat``: lifecycle,
   polling, per-creator recording state, and Fansly chat events emitted by the
   livestream watcher and recorders via ``emit_sync``.
+- ``login_refused()``: OnlyFans or Fansly refused an API request with 400 or
+  401, which can mean the login no longer works. Sent for every such try.
 
 Subscribers get the event's values as keyword arguments, in the order they
 subscribed. They run in the download's own thread and event loop: a plain
@@ -58,6 +60,7 @@ EVENTS = (
     "live_stream",
     "live_chat",
     "creators_progress",
+    "login_refused",
 )
 
 _subscribers = {}

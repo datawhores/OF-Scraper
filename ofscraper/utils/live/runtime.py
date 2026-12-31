@@ -1054,8 +1054,12 @@ class LiveThread(threading.Thread):
         self.finished.wait(1)
 
 
-def run_blocking(watch: bool, runner=None, menu=False, *, thread_cls=None):
-    """Record in the foreground; Ctrl+C and SIGTERM (docker stop, systemd) stop the recordings cleanly first."""
+def run_blocking(watch: bool, runner=None, menu=False, *, login_check=None, thread_cls=None):
+    """Record in the foreground; Ctrl+C and SIGTERM (docker stop, systemd) stop the recordings cleanly first.
+
+    ``login_check`` is called before watching starts: inside the dashboard when
+    it's used, else here, where it can ask on the console.
+    """
     import signal
     import sys
 
@@ -1065,8 +1069,10 @@ def run_blocking(watch: bool, runner=None, menu=False, *, thread_cls=None):
     if tui_enabled() and not output_args.low_output() and sys.stdout.isatty():
         from ofscraper.classes.live_tui import run_live_tui
 
-        return run_live_tui(watch=watch, runner=runner, menu=menu)
+        return run_live_tui(watch=watch, runner=runner, menu=menu, login_check=login_check)
 
+    if login_check is not None:
+        login_check()
     thread = (thread_cls or LiveThread)(watch, runner)
     before = signal.getsignal(signal.SIGTERM)
     try:

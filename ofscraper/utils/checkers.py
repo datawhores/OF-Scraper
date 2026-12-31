@@ -4,6 +4,7 @@ import ofscraper.data.api.init as init
 import ofscraper.sites as sites
 import ofscraper.utils.auth.file as auth_file
 import ofscraper.utils.auth.make as make
+import ofscraper.utils.auth.recent as recent
 import ofscraper.utils.console as console
 import ofscraper.utils.interactive as interactive
 import ofscraper.utils.settings as settings
@@ -20,6 +21,13 @@ class AuthCheckUnavailable(Exception):
 
 class AuthCheckLeft(Exception):
     """The user chose "Go to Main Menu" in the auth prompt."""
+
+
+class LoginNeeded(Exception):
+    """A screen's login check failed and it closed: the login has to be done again.
+
+    The message is for the main page, which opens the login page with it.
+    """
 
 
 class LoginRejected(Exception):
@@ -68,6 +76,7 @@ def check_login_after_failure(error):
     import ofscraper.main.close.status_file as status_file
 
     exit_status.record(exit_status.AUTH)
+    recent.rejected()
     status_file.set_auth("failed")
     alerts.failing(alerts.LOGIN, f"{_site_label()} rejected the login during the run; update the auth")
     raise LoginRejected(f"{_site_label()} rejected the login") from error
@@ -115,6 +124,7 @@ def check_auth(include_main_menu=False):
             raise AuthCheckUnavailable(f"Couldn't check the auth: {message}")
         if status != "UP":
             log.info("Auth Failed")
+            recent.rejected()
             import ofscraper.main.close.alerts as alerts
             import ofscraper.main.close.status_file as status_file
 
@@ -157,5 +167,6 @@ def check_auth(include_main_menu=False):
             import ofscraper.main.close.status_file as status_file
 
             status_file.set_auth("ok")
+            recent.worked()
             alerts.recovered(alerts.LOGIN, f"{_site_label()} login works again")
             break

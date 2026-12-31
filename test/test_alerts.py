@@ -20,7 +20,7 @@ def sent(monkeypatch, tmp_path):
     """Alerts as they'd reach Discord and alert_script."""
     script = tmp_path / "alert.py"
     script.write_text("", encoding="utf-8")
-    s = SimpleNamespace(discord_level="LOW", alert_script=str(script), site="onlyfans", system_free_min=0, anon=False)
+    s = SimpleNamespace(discord_level="LOW", alert_script=str(script), site="onlyfans", system_free_min=0, anon=False, profile="main_profile")
     monkeypatch.setattr(alerts.settings, "get_settings", lambda: s)
     monkeypatch.setattr(free.settings, "get_settings", lambda: s)
     import ofscraper.utils.profiles.data as profile_data

@@ -32,7 +32,7 @@ class AuthPrompted(Exception):
 @pytest.fixture
 def rule_host_replies(monkeypatch, patch_settings):
     """The dynamic-rule host answers with the given JSON."""
-    patch_settings(anon=False, dynamic_rules="xagler")
+    patch_settings(anon=False, dynamic_rules="xagler", profile="main_profile")
     monkeypatch.setattr(init.log, "traceback_", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(checkers.auth_file, "read_auth", lambda: {})
     # no rule cached from an earlier check, and nothing written to the cache

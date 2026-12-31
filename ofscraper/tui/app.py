@@ -328,6 +328,7 @@ class HomeScreen(Screen[ShellAction]):
     ) -> None:
         """``start_workspace="scrape"`` opens the Run Builder over the launcher
         when the shell starts (with auth set up); Esc returns to the launcher.
+        ``"auth"`` opens Auth & Profiles over it, for a login that was rejected.
         ``None`` starts on the launcher."""
         super().__init__()
         self._start_workspace = start_workspace
@@ -396,7 +397,7 @@ class HomeScreen(Screen[ShellAction]):
         self._sync_compact(width, height)
         if self._update_checker is not None:
             self._check_for_update()
-        if self._start_workspace == "scrape":
+        if self._start_workspace in ("scrape", "auth"):
             self.call_after_refresh(self._open_start_workspace)
 
     @work(thread=True)
@@ -422,6 +423,10 @@ class HomeScreen(Screen[ShellAction]):
         self.app.notify(msg, title="Update Available", severity="information", timeout=10)
 
     def _open_start_workspace(self) -> None:
+        if self._start_workspace == "auth":
+            self.notify(self._initial_banner, severity="error", markup=False)
+            self._open_auth()
+            return
         # without auth, the launcher stays up: Scrape would only send the
         # user to Settings & Auth
         ready, _summary = self._auth_is_ready()
@@ -462,6 +467,22 @@ class HomeScreen(Screen[ShellAction]):
 
     # --- Async creator loading (never blocks UI thread or starts InquirerPy/Rich Live) ---
 
+    def _open_auth(self) -> None:
+        def _on_closed(_saved: bool | None) -> None:
+            if self._start_workspace == "auth":
+                self._set_banner("")  # it said why this page opened
+            self._refresh_status_bar()
+
+        self.app.push_screen(
+            SettingsEditorScreen(
+                initial_tab="tab_auth",
+                snapshot=self._snapshot_loader(),
+                auth_loader=self._auth_loader,
+                **self._settings_kwargs,
+            ),
+            _on_closed,
+        )
+
     def _send_to_auth_unless_ready(self) -> tuple[bool, AuthSummary]:
         """(ready, summary); when auth isn't ready, says so and opens Auth & Profiles"""
         ready, summary = self._auth_is_ready()
@@ -471,15 +492,7 @@ class HomeScreen(Screen[ShellAction]):
                 "opening Auth & Profiles.",
                 severity="warning",
             )
-            self.app.push_screen(
-                SettingsEditorScreen(
-                    initial_tab="tab_auth",
-                    snapshot=self._snapshot_loader(),
-                    auth_loader=self._auth_loader,
-                    **self._settings_kwargs,
-                ),
-                lambda _saved: self._refresh_status_bar(),
-            )
+            self._open_auth()
         return ready, summary
 
     def _load_stale_creators(self) -> list[CreatorRow]:
