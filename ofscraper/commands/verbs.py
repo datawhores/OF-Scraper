@@ -28,7 +28,8 @@ OPTIONS are any of ofscraper's own, or live_tui's with --tui.""",
 
 Watches the named creators (or all active creators when none or 'all' are
 given) for new posts, new messages, and/or livestreams. Only what's posted or
-sent after it starts is downloaded, not older posts and messages.
+sent from when it starts (with a 5-minute clock-skew margin) is downloaded, not
+older posts and messages.
 Use --areas (e.g. posts,messages or live) and -mt/--mediatype (e.g. videos,images)
 to control what is watched and downloaded. Pass --tui for the live dashboard.""",
 }

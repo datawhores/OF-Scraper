@@ -1916,3 +1916,31 @@ def test_messages_arent_collected_when_nobody_can_be_marked_read(monkeypatch, on
     asyncio.run(live.run(True))
     # --download-new's own handler stays
     assert [taker.__name__ for taker in kept["handlers"][live.mark_read.EVENT]] == ["on_message"]
+
+
+def test_onlyfans_watch_passes_clock_skew_margin_to_download_new(monkeypatch, onlyfans_settings):
+    import arrow
+
+    onlyfans_settings(
+        live_watch=True,
+        live=False,
+        watch_areas=["posts", "live"],
+        download_new=["creator_a"],
+    )
+    install_session(monkeypatch, Client(Response(200, {})))
+    fixed_now = arrow.get("2026-05-01T12:00:00+00:00")
+    monkeypatch.setattr(live.download_new.arrow, "utcnow", lambda: fixed_now)
+    captured = {}
+
+    async def fake_download_new(c, wanted, handlers, *, areas=None, mediatypes=(), since=None):
+        captured["since"] = since
+        captured["areas"] = areas
+
+    async def watching(self, stop=None):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(live.download_new, "run", fake_download_new)
+    monkeypatch.setattr(shared.LiveWatcher, "run", watching)
+    asyncio.run(live.run(True))
+    assert captured["since"] == "2026-05-01 11:55:00"
+    assert captured["areas"] == ("posts",)
