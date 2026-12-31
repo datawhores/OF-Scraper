@@ -1,7 +1,10 @@
 """Shared inputs for PyInstaller's single-file and directory builds."""
 
 import os
+import pkgutil
 from pathlib import Path
+
+import textual.widgets
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EXE_OPTIONS = {
@@ -34,13 +37,19 @@ def staged_ffprobe():
     return [(binary, ".")] if binary else []
 
 
+def textual_widgets():
+    """Every Textual widget module; Textual imports them by a computed name,
+    so PyInstaller misses any that nothing imports directly."""
+    return [m.name for m in pkgutil.iter_modules(textual.widgets.__path__, "textual.widgets.")]
+
+
 def analyze(analysis):
     return analysis(
         [str(PROJECT_ROOT / "ofscraper" / "__main__.py")],
         pathex=[str(PROJECT_ROOT)],
         binaries=ffmpeg_binaries(),
         datas=staged_ffprobe(),
-        hiddenimports=["diskcache"],
+        hiddenimports=["diskcache", *textual_widgets()],
         hookspath=[],
         hooksconfig={},
         runtime_hooks=[],
