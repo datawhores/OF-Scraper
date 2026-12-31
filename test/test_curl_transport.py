@@ -908,3 +908,32 @@ def test_curl_sync_client_exit_closes_all_sessions_even_if_one_raises():
     assert closed == ["main", "p1", "p2"]
     assert client._session is None
     assert client._proxy_sessions == {}
+
+
+def test_curl_async_client_aexit_closes_all_sessions_even_if_one_raises():
+    from ofscraper.managers.sessionmanager.curl_transport import CurlAsyncClient
+
+    closed = []
+
+    class FakeAsyncSession:
+        def __init__(self, name, fail=False):
+            self.name = name
+            self.fail = fail
+
+        async def close(self):
+            closed.append(self.name)
+            if self.fail:
+                raise RuntimeError(f"boom {self.name}")
+
+    client = CurlAsyncClient.__new__(CurlAsyncClient)
+    client._session = FakeAsyncSession("main", fail=True)
+    client._override_sessions = {"host": FakeAsyncSession("override")}
+    client._retired_sessions = [FakeAsyncSession("retired")]
+
+    with pytest.raises(RuntimeError, match="boom main"):
+        asyncio.run(client.__aexit__(None, None, None))
+
+    assert closed == ["main", "override", "retired"]
+    assert client._session is None
+    assert client._override_sessions == {}
+    assert client._retired_sessions == []
