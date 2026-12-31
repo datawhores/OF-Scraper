@@ -258,6 +258,8 @@ async def scrape_messages(
     current_message_id = message_id
     seen_cursors = {str(message_id)}
     has_more = True
+    aborted = False
+    completed = False
 
     try:
         while has_more:
@@ -281,21 +283,34 @@ async def scrape_messages(
             async with c.requests_async(url=url) as r:
                 if not (200 <= r.status < 300):
                     log.debug(f"Messages API Error: {r.status} for {url}")
+                    aborted = True
                     incomplete.mark_incomplete(model_id, API, f"HTTP {r.status}")
                     break
 
                 data = await r.json_()
                 if not isinstance(data, dict):
                     log.debug(f"API returned unexpected format (not a dict) for {url}")
+                    aborted = True
                     incomplete.mark_incomplete(
                         model_id, API, "unexpected response format"
                     )
                     break
 
-                batch = data.get("list", [])
+                batch = data.get("list")
+                if batch is None:
+                    batch = []
+                if not isinstance(batch, list):
+                    log.debug(f"API returned unexpected list format for {url}")
+                    aborted = True
+                    incomplete.mark_incomplete(
+                        model_id, API, "unexpected response format"
+                    )
+                    break
+
                 has_more = data.get("hasMore", False)
                 if not batch:
                     if has_more:
+                        aborted = True
                         incomplete.mark_incomplete(model_id, API, "empty page with more messages")
                     break
                 fields.warn_missing(batch, fields.MESSAGE)
@@ -381,18 +396,20 @@ async def scrape_messages(
                 if has_more and (
                     not current_message_id or str(current_message_id) in seen_cursors
                 ):
+                    aborted = True
                     incomplete.mark_incomplete(model_id, API, "page cursor did not advance")
                     # The page collector keeps only new IDs.
                     yield out_batch
                     break
                 seen_cursors.add(str(current_message_id))
                 yield out_batch
+        completed = not aborted
 
     except Exception as E:
         incomplete.mark_incomplete(model_id, API, f"{type(E).__name__}: {E}")
         log.traceback_(traceback.format_exc())
     finally:
-        if all_ghosts_found:
+        if completed and all_ghosts_found:
             log.info(
                 f"Worker finished. Flagging {len(all_ghosts_found)} ghost messages in database."
             )

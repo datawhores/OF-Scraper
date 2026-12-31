@@ -258,6 +258,8 @@ async def scrape_posts(
     # after the first page the cursor is a post's date, which is used even if 0
     paged = False
     has_more = True
+    aborted = False
+    completed = False
 
     try:
         while has_more:
@@ -273,13 +275,41 @@ async def scrape_posts(
             async with c.requests_async(url=url) as r:
                 if not (200 <= r.status < 300):
                     log.debug(f"{area.api} API Error: {r.status} for {url}")
+                    aborted = True
                     incomplete.mark_incomplete(model_id, area.api, f"HTTP {r.status}")
                     break
 
                 data = await r.json_()
-                batch = data.get("list", [])
+                if not isinstance(data, dict):
+                    log.debug(
+                        f"{area.api} API returned unexpected format (not a dict) for {url}"
+                    )
+                    aborted = True
+                    incomplete.mark_incomplete(
+                        model_id, area.api, "unexpected response format"
+                    )
+                    break
+
+                batch = data.get("list")
+                if batch is None:
+                    batch = []
+                if not isinstance(batch, list):
+                    log.debug(
+                        f"{area.api} API returned unexpected list format for {url}"
+                    )
+                    aborted = True
+                    incomplete.mark_incomplete(
+                        model_id, area.api, "unexpected response format"
+                    )
+                    break
+
                 has_more = data.get("hasMore", False)
                 if not batch:
+                    if has_more:
+                        aborted = True
+                        incomplete.mark_incomplete(
+                            model_id, area.api, "empty page with more posts"
+                        )
                     break
                 log.debug(f"Received batch with {len(batch)} items.")
                 fields.warn_missing(batch, fields.POST)
@@ -298,6 +328,7 @@ async def scrape_posts(
                         f"{area.api}: no post on this page has a date, stopping the scan here"
                     )
                     if has_more:
+                        aborted = True
                         incomplete.mark_incomplete(
                             model_id, area.api, "no post on page has a date"
                         )
@@ -357,6 +388,7 @@ async def scrape_posts(
                     log.warning(
                         f"{area.api}: page cursor did not advance, stopping the scan here"
                     )
+                    aborted = True
                     incomplete.mark_incomplete(
                         model_id, area.api, "page cursor did not advance"
                     )
@@ -366,12 +398,13 @@ async def scrape_posts(
                 current_timestamp = max_ts
                 paged = True
                 yield batch
+        completed = not aborted
 
     except Exception as E:
         incomplete.mark_incomplete(model_id, area.api, f"{type(E).__name__}: {E}")
         log.traceback_(traceback.format_exc())
     finally:
-        if all_ghosts_found:
+        if completed and all_ghosts_found:
             log.info(
                 f"Worker finished. Flagging {len(all_ghosts_found)} {area.ghosts}"
             )

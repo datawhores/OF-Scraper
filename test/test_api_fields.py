@@ -399,3 +399,103 @@ def test_stories_and_highlights_without_video_sources_or_duration_do_not_warn(ca
         " Its API may have changed, and some content may be missed or misnamed until"
         " OF-Scraper is updated. Please report this message"
     ]
+
+
+def test_messy_post_payload_with_null_author_media_and_price(caplog):
+    raw = {
+        **POST,
+        "author": None,
+        "media": None,
+        "price": None,
+    }
+    post = Post(raw, CREATOR, "a_creator")
+    assert post.id == 1
+    assert post.responsetype == "Timeline"
+    assert post.fromuser == CREATOR
+    assert post.price == 0.0
+    assert post.value == "free"
+    assert post.free is True
+    assert post.post_media == []
+    assert post.all_media == []
+    assert post.media == []
+
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        api.warn_missing([raw] * api.ENOUGH_ITEMS, api.POST)
+    assert caplog.records == []
+
+
+def test_messy_message_payload_with_null_from_user_media_and_price(caplog):
+    raw = {
+        **MESSAGE,
+        "fromUser": None,
+        "media": None,
+        "price": None,
+    }
+    post = Post(raw, CREATOR, "a_creator")
+    assert post.id == 2
+    assert post.responsetype == "Messages"
+    assert post.fromuser == CREATOR
+    assert post.price == 0.0
+    assert post.value == "free"
+    assert post.free is True
+    assert post.post_media == []
+    assert post.all_media == []
+    assert post.media == []
+
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        api.warn_missing([raw] * api.ENOUGH_ITEMS, api.MESSAGE)
+    assert caplog.records == []
+
+
+@pytest.mark.parametrize("media_type", ["photo", "video"])
+@pytest.mark.parametrize(
+    "files_val",
+    [None, {"full": None}],
+    ids=["files_none", "files_full_none"],
+)
+def test_messy_media_payload_with_null_files_and_empty_list_video_sources(
+    caplog, media_type, files_val
+):
+    raw_media = {
+        **MEDIA,
+        "type": media_type,
+        "files": files_val,
+        "videoSources": [],
+    }
+    raw_post = {**POST, "media": [raw_media]}
+    post = Post(raw_post, CREATOR, "a_creator")
+    (item,) = post.all_media
+
+    assert item.id == 11
+    assert item.quality == {}
+    assert item.normal_quality_helper() == "source"
+    assert item.url is None
+    assert item.mpd is None
+    assert item.hls is None
+    assert item.policy is None
+    assert item.canview is False
+    assert item.linked is False
+    assert item.downloadtype == "Normal"
+    assert post.media == []
+
+    with caplog.at_level(logging.WARNING, logger="shared"):
+        api.warn_missing([raw_post] * api.ENOUGH_ITEMS, api.POST)
+    assert caplog.records == []
+
+
+def test_video_with_empty_list_video_sources_falls_back_to_full_file_url():
+    raw_media = {
+        **MEDIA,
+        "type": "video",
+        "files": {"full": {"url": "https://cdn.example.invalid/11.mp4"}},
+        "videoSources": [],
+    }
+    post = Post({**POST, "media": [raw_media]}, CREATOR, "a_creator")
+    (item,) = post.media
+
+    assert item.mediatype == "Videos"
+    assert item.quality == {}
+    assert item.normal_quality_helper() == "source"
+    assert item.url == "https://cdn.example.invalid/11.mp4"
+    assert item.canview is True
+    assert item.protected is False

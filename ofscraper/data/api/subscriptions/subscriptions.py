@@ -139,7 +139,19 @@ async def _fetch_subscription_page(c, endpoint_key, label, offset, *, strict=Fal
                 return [], False, 0
 
             response = await r.json_()
-            subs = response.get("list", [])
+            if not isinstance(response, dict):
+                log.debug(
+                    f"Subscription API returned unexpected format (not a dict) for {url}"
+                )
+                if strict:
+                    raise RuntimeError(
+                        f"{label} subscriptions: unexpected response format"
+                    )
+                return [], False, 0
+
+            subs = response.get("list")
+            if not isinstance(subs, list):
+                subs = []
             if subs:
                 fields.warn_missing(subs, fields.MODEL)
                 log.debug(

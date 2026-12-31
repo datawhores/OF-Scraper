@@ -13,9 +13,11 @@ next run of the area starts where the incomplete scan started.
 import asyncio
 import logging
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, create_autospec
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from settings_helpers import build_settings
 
 import ofscraper.data.api.common.incomplete as incomplete
 from ofscraper.data.api import archive, messages, streams, timeline
@@ -45,11 +47,14 @@ class FakeCache:
 
 
 class FakeResponse:
-    def __init__(self, data=None, status=200):
+    def __init__(self, data=None, status=200, *, json_error=None):
         self.status = status
         self._data = data
+        self._json_error = json_error
 
     async def json_(self):
+        if self._json_error is not None:
+            raise self._json_error
         return self._data
 
     async def __aenter__(self):
@@ -67,6 +72,8 @@ class FakeClient:
 
     def requests_async(self, url, **kwargs):
         page = self.pages.pop(0)
+        if isinstance(page, FakeResponse):
+            return page
         if isinstance(page, Exception):
             raise page
         if isinstance(page, int):
@@ -468,3 +475,269 @@ def test_a_later_chunk_whose_last_message_has_no_id_stops_instead_of_restarting(
     asyncio.run(go())
     # the newest messages aren't fetched again from the start
     assert len(urls) == 1
+
+
+DATED_AREAS = ("timeline", "archive", "streams")
+
+
+@pytest.mark.parametrize("area", DATED_AREAS)
+@pytest.mark.parametrize("second", [[], [2001], [2000, 2001]])
+def test_dated_posts_stalled_page_preserves_earliest_start(
+    monkeypatch, cache, explicit_after, warnings, area, second
+):
+    entry = setup_area(monkeypatch, area)
+    api = AREAS[area][0].API
+    client = FakeClient([page([2001]), page(second, has_more=True)])
+
+    found = scan(entry, client)
+
+    assert ids(found) == sorted({2001, *second})
+    write.set_after_checks(MODEL_ID, api)
+    assert incomplete.start_scan(MODEL_ID, api, 2001) == AFTER
+    assert not client.pages
+    assert any("scan stopped early" in w for w in warnings())
+
+
+@pytest.mark.parametrize("area", AREAS)
+@pytest.mark.parametrize("payload", [[], None])
+def test_non_dict_json_response_marks_incomplete_without_crashing(
+    monkeypatch, cache, explicit_after, warnings, area, payload
+):
+    entry = setup_area(monkeypatch, area)
+    api = AREAS[area][0].API
+    client = FakeClient([page([2001, 2002]), FakeResponse(payload)])
+
+    found = scan(entry, client)
+
+    assert ids(found) == [2001, 2002]
+    assert cache.get(incomplete._cache_key(MODEL_ID, api)) == AFTER
+    shown = warnings()
+    assert any("unexpected response format" in w for w in shown)
+    assert any(f"{api} scan is incomplete" in w for w in shown)
+
+
+@pytest.mark.parametrize("area", AREAS)
+@pytest.mark.parametrize("status", [500, 502, 503])
+def test_server_error_status_marks_incomplete_and_keeps_fetched_posts(
+    monkeypatch, cache, explicit_after, warnings, area, status
+):
+    entry = setup_area(monkeypatch, area)
+    api = AREAS[area][0].API
+    client = FakeClient([page([2001, 2002]), status])
+
+    found = scan(entry, client)
+
+    assert ids(found) == [2001, 2002]
+    assert cache.get(incomplete._cache_key(MODEL_ID, api)) == AFTER
+    shown = warnings()
+    assert any(f"HTTP {status}" in w for w in shown)
+    assert any(f"{api} scan is incomplete" in w for w in shown)
+
+
+@pytest.mark.parametrize("area", AREAS)
+def test_json_parse_error_inside_context_manager_marks_incomplete(
+    monkeypatch, cache, explicit_after, warnings, area
+):
+    entry = setup_area(monkeypatch, area)
+    api = AREAS[area][0].API
+    client = FakeClient(
+        [page([2001, 2002]), FakeResponse(json_error=ValueError("truncated JSON body"))]
+    )
+
+    found = scan(entry, client)
+
+    assert ids(found) == [2001, 2002]
+    assert cache.get(incomplete._cache_key(MODEL_ID, api)) == AFTER
+    shown = warnings()
+    assert any("ValueError: truncated JSON body" in w for w in shown)
+    assert any(f"{api} scan is incomplete" in w for w in shown)
+
+
+CHUNK_BASE = 1_700_000_000.25
+
+
+def _chunk_ts(n):
+    return CHUNK_BASE + n * 3600
+
+
+def _chunk_item(n):
+    return {"id": n, "postedAtPrecise": str(_chunk_ts(n)), "createdAt": _chunk_ts(n)}
+
+
+def _setup_real_multi_chunk_area(monkeypatch, area, cached_ids, after):
+    module, entry, _ = AREAS[area]
+    cache_getter = {
+        "timeline": "get_timeline_posts_info",
+        "archive": "get_archived_post_info",
+        "streams": "get_streams_post_info",
+        "messages": "get_messages_post_info",
+    }[area]
+    delete_attr = "mark_message_as_deleted" if area == "messages" else "mark_post_as_deleted"
+
+    test_settings = build_settings(
+        api_cached_disabled=False,
+        before=None,
+        after=None,
+        discord_level="OFF",
+        log_level="OFF",
+        output_level="OFF",
+    )
+    monkeypatch.setattr(module.settings, "get_settings", lambda: test_settings)
+    monkeypatch.setattr(incomplete.settings, "get_settings", lambda: test_settings)
+    monkeypatch.setattr(write.settings, "get_settings", lambda: test_settings)
+    monkeypatch.setattr(
+        module.progress_utils,
+        "api",
+        SimpleNamespace(
+            add_overall_task=lambda *a, **k: 1,
+            update_overall_task=lambda *a, **k: None,
+            remove_overall_task=lambda *a, **k: None,
+        ),
+    )
+
+    async def fake_get_after(model_id, username):
+        return after
+
+    async def fake_cache_rows(**kwargs):
+        return [{"post_id": i, "created_at": _chunk_ts(i)} for i in cached_ids]
+
+    flagged = []
+
+    async def fake_mark_deleted(post_ids=None, **kwargs):
+        flagged.extend(post_ids or ())
+
+    monkeypatch.setattr(module, "get_after", fake_get_after)
+    monkeypatch.setattr(module, "time_log", create_autospec(module.time_log, spec_set=True))
+    monkeypatch.setattr(module, cache_getter, fake_cache_rows)
+    monkeypatch.setattr(module, "get_min_posts_batch", lambda total, api: 3)
+    monkeypatch.setattr(module, delete_attr, fake_mark_deleted)
+    return getattr(module, entry), flagged
+
+
+class MultiChunkDatedClient:
+    """Routes real oldest-first afterPublishTime requests across chunks and
+    injects a mid-scan failure on the second page of chunk 2."""
+
+    def __init__(self, failure):
+        self.failure = failure
+        self.requests = []
+        # Post 5 is absent on chunk 2's first page so the worker records it as
+        # a candidate ghost before failing on the next page.
+        self.live_posts = [_chunk_item(i) for i in (1, 2, 3, 4, 6)]
+
+    def requests_async(self, url, **kwargs):
+        start = parse_qs(urlsplit(url).query).get("afterPublishTime", [None])[0]
+        self.requests.append(start)
+        if start is not None and float(start) >= _chunk_ts(6):
+            if isinstance(self.failure, FakeResponse):
+                return self.failure
+            if isinstance(self.failure, Exception):
+                raise self.failure
+            if isinstance(self.failure, int):
+                return FakeResponse(status=self.failure)
+            return FakeResponse(self.failure)
+        newer = [
+            p
+            for p in self.live_posts
+            if start is None or float(p["postedAtPrecise"]) > float(start)
+        ]
+        batch = newer[:2]
+        # Keep hasMore=True at the end of live_posts so chunk 2 always fetches
+        # the failing next page at cursor ts(6).
+        return FakeResponse({"list": batch, "hasMore": True})
+
+
+class MultiChunkMessagesClient:
+    """Routes real newest-first message id cursor requests across chunks and
+    injects a mid-scan failure on the second page of chunk 2."""
+
+    def __init__(self, failure):
+        self.failure = failure
+        self.requests = []
+        # Message 2 is absent on chunk 2's first page (id=4 -> [3, 1]) so the
+        # worker records it as a candidate ghost before failing at cursor id=1.
+        self.live_messages = [_chunk_item(i) for i in (6, 5, 4, 3, 1)]
+
+    def requests_async(self, url, **kwargs):
+        cursor = parse_qs(urlsplit(url).query).get("id", [None])[0]
+        self.requests.append(cursor)
+        if cursor == "1":
+            if isinstance(self.failure, FakeResponse):
+                return self.failure
+            if isinstance(self.failure, Exception):
+                raise self.failure
+            if isinstance(self.failure, int):
+                return FakeResponse(status=self.failure)
+            return FakeResponse(self.failure)
+        if cursor is None:
+            older = self.live_messages
+        else:
+            older = [m for m in self.live_messages if m["id"] < int(cursor)]
+        batch = older[:2]
+        return FakeResponse({"list": batch, "hasMore": True})
+
+
+MULTI_CHUNK_FAILURES = {
+    "http_503": lambda: 503,
+    "runtime_error": lambda: RuntimeError("connection dropped mid-chunk"),
+    "json_error": lambda: FakeResponse(json_error=ValueError("bad json mid-chunk")),
+    "non_dict": lambda: FakeResponse([]),
+    "stalled_empty": lambda: {"list": [], "hasMore": True},
+}
+
+
+@pytest.mark.parametrize("area", AREAS)
+@pytest.mark.parametrize("failure_name", MULTI_CHUNK_FAILURES)
+def test_multi_chunk_partial_failure_preserves_after_and_skips_aborted_ghosts(
+    monkeypatch, cache, warnings, area, failure_name
+):
+    after = _chunk_ts(1)
+    entry, flagged = _setup_real_multi_chunk_area(
+        monkeypatch, area, cached_ids=[1, 2, 3, 4, 5, 6], after=after
+    )
+    api = AREAS[area][0].API
+    failure = MULTI_CHUNK_FAILURES[failure_name]()
+    client = (
+        MultiChunkMessagesClient(failure)
+        if area == "messages"
+        else MultiChunkDatedClient(failure)
+    )
+
+    found = scan(entry, client)
+
+    # Chunk 1 succeeded and chunk 2's first page was kept despite chunk 2 aborting.
+    assert ids(found) == [1, 3, 4, 5, 6] if area == "messages" else [1, 2, 3, 4, 6]
+    # Multiple chunks actually ran against the real splitter (not a single mocked chunk).
+    assert len(client.requests) >= 4
+    # Earliest `after` is preserved across save and next run's start_scan.
+    write.set_after_checks(MODEL_ID, api)
+    assert cache.get(incomplete._cache_key(MODEL_ID, api)) == after
+    assert incomplete.start_scan(MODEL_ID, api, _chunk_ts(6)) == after
+    # Candidate ghost discovered by the chunk that aborted MUST NOT be flagged deleted.
+    assert flagged == []
+    assert any(f"{api} scan is incomplete" in w for w in warnings())
+
+
+@pytest.mark.parametrize("area", AREAS)
+def test_multi_chunk_clean_completion_still_flags_deleted_ghosts(
+    monkeypatch, cache, area
+):
+    after = _chunk_ts(1)
+    entry, flagged = _setup_real_multi_chunk_area(
+        monkeypatch, area, cached_ids=[1, 2, 3, 4, 5, 6], after=after
+    )
+    api = AREAS[area][0].API
+    clean_end = {"list": [], "hasMore": False}
+    client = (
+        MultiChunkMessagesClient(clean_end)
+        if area == "messages"
+        else MultiChunkDatedClient(clean_end)
+    )
+
+    found = scan(entry, client)
+
+    expected_ids = [1, 3, 4, 5, 6] if area == "messages" else [1, 2, 3, 4, 6]
+    expected_ghost = [2] if area == "messages" else [5]
+    assert ids(found) == expected_ids
+    assert cache.get(incomplete._cache_key(MODEL_ID, api)) is None
+    assert flagged == expected_ghost
