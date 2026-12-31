@@ -573,8 +573,15 @@ class CurlAsyncClient:
         if self._retired_sessions:
             sessions.extend(self._retired_sessions)
             self._retired_sessions.clear()
+        first_error = None
         for session in sessions:
-            await session.close()
+            try:
+                await session.close()
+            except Exception as exc:  # noqa: BLE001
+                if first_error is None:
+                    first_error = exc
+        if first_error is not None:
+            raise first_error
 
     async def request(
         self,
