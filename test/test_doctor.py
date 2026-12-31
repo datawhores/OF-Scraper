@@ -1253,7 +1253,7 @@ def test_each_override_save_folder_is_checked(home, tmp_path):
     assert not [r for r in report.results if "type_options.text" in r["check"]]
 
 
-# ---------------------------------------------------------------- ssl_verify (cloakedkeys/OF-Scraper-Community#952)
+# ---------------------------------------------------------------- ssl_verify
 
 
 @pytest.mark.parametrize(

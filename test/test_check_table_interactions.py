@@ -490,7 +490,7 @@ def test_unavailable_or_disabled_cache_defaults_to_hidden(monkeypatch, disabled)
 
 
 def test_media_page_buttons_update_the_view_bar(fake_cache):
-    # cloakedkeys/OF-Scraper-Community#941: paging updates the page label on the pagination bar
+    # paging updates the page label on the pagination bar
     async def drive():
         app = _app()
         async with app.run_test(size=(240, 60)) as pilot:

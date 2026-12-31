@@ -1,6 +1,6 @@
 """--nfo writes an .nfo file next to each downloaded video, from the
 creator's database, so Jellyfin, Kodi and Emby show the post's caption, date
-and creator (cloakedkeys/OF-Scraper-Community#962).
+and creator.
 
 Each test builds a real SQLite database with the app's own create and
 migration code.
