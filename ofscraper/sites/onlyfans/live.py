@@ -929,37 +929,48 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     watched.update({t["accountId"]: t["username"] for t in targets if t.get("accountId") is not None})
 
             async def _all_active_creators(session):
-                import ofscraper.data.api.subscriptions.subscriptions as subscriptions
-
-                active = await subscriptions.activeHelper(None, session, strict=True)
-                excluded_keys = username_match.username_keys(opts["excluded"])
+                all_cache: dict = {}
+                models = await _fetch_models(session, all_cache, None)
+                targets, _, _ = await _resolve_target_creators(
+                    None, opts["excluded"], True, opts["has_filters"], models, all_cache
+                )
                 return {
-                    str(u["id"]): str(u["username"])
-                    for u in (active or ())
-                    if isinstance(u, dict)
-                    and u.get("id") is not None
-                    and u.get("username")
-                    and username_match.username_key(u["username"]) not in excluded_keys
+                    str(t["accountId"]): str(t["username"])
+                    for t in (targets or ())
+                    if t.get("accountId") is not None and t.get("username")
                 }
+
+            def _log_task_crash(label: str):
+                def _done(task: asyncio.Task) -> None:
+                    if task.cancelled():
+                        return
+                    exc = task.exception()
+                    if exc is not None:
+                        log.warning(f"OnlyFans {label} watcher stopped unexpectedly: {type(exc).__name__}: {exc}")
+                return _done
 
             if watch:
                 import ofscraper.utils.auth.file as auth_file
 
                 if watch_live:
                     handlers[live_start.EVENT] = [starts.on_start]
+                ignore_saved = bool(opts.get("watch_ignore_saved_list"))
+                read_saved_mark = (lambda config=None: []) if ignore_saved else config_data.get_live_mark_read
+                read_saved_dl = (lambda config=None: []) if ignore_saved else config_data.get_live_download_new
                 # also without any creators yet: the lists in config.json can get some later
                 messages = asyncio.Queue()
                 takers = handlers.setdefault(mark_read.EVENT, [])
                 takers.append(messages.put_nowait)
                 chats = WatchList(
                     opts["mark_read"],
-                    config_data.get_live_mark_read,
+                    read_saved_mark,
                     mark_read.NOT_FOUND,
                     all_creators=_all_active_creators,
                 )
                 marking = asyncio.create_task(mark_read.run(c, chats, messages))
                 # should it end early, nothing takes its messages
                 marking.add_done_callback(lambda _: takers.remove(messages.put_nowait))
+                marking.add_done_callback(_log_task_crash("mark-read"))
                 tasks.append(marking)
                 if dl_areas:
                     dl_named = list(opts["download_new"])
@@ -970,24 +981,26 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                             dl_named = list(init_names)
                     posters = WatchList(
                         dl_named,
-                        config_data.get_live_download_new,
+                        read_saved_dl,
                         download_new.NOT_FOUND,
                         all_creators=_all_active_creators,
                     )
-                    tasks.append(
-                        asyncio.create_task(
-                            download_new.run(
-                                c,
-                                posters,
-                                handlers,
-                                areas=dl_areas,
-                                mediatypes=opts.get("mediatypes") or (),
-                            )
+                    dl_task = asyncio.create_task(
+                        download_new.run(
+                            c,
+                            posters,
+                            handlers,
+                            areas=dl_areas,
+                            mediatypes=opts.get("mediatypes") or (),
                         )
                     )
-                tasks.append(asyncio.create_task(
+                    dl_task.add_done_callback(_log_task_crash("download-new"))
+                    tasks.append(dl_task)
+                sock_task = asyncio.create_task(
                     site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
-                ))
+                )
+                sock_task.add_done_callback(_log_task_crash("socket"))
+                tasks.append(sock_task)
                 if watch_live:
                     events.subscribe("live_poll", starts.on_poll)
                     events.subscribe("live_poll", noted)

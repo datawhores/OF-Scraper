@@ -15,6 +15,30 @@ from ofscraper.tui.run_config import MEDIATYPE_CHOICES
 
 WATCH_AREA_CHOICES: tuple[str, ...] = ("posts", "messages", "live")
 WATCH_SCOPE_CHOICES: tuple[str, ...] = ("all", "selected")
+_MEDIATYPE_BY_LOWER: dict[str, str] = {mt.lower(): mt for mt in MEDIATYPE_CHOICES}
+
+
+def default_watch_mediatypes(saved_filter: Any = None) -> tuple[str, ...]:
+    """Return initial Watch media types seeded from ``download_options.filter``."""
+    if saved_filter is None:
+        import ofscraper.utils.config.data as config_data
+
+        saved_filter = config_data.get_filter()
+    if isinstance(saved_filter, (list, tuple, set)):
+        picked = tuple(
+            _MEDIATYPE_BY_LOWER[str(item).strip().lower()]
+            for item in saved_filter
+            if str(item).strip().lower() in _MEDIATYPE_BY_LOWER
+        )
+        # Deduplicate while preserving canonical order
+        if picked:
+            return tuple(mt for mt in MEDIATYPE_CHOICES if mt in picked)
+    return MEDIATYPE_CHOICES
+
+
+def default_watch_config() -> WatchConfig:
+    """Build a :class:`WatchConfig` initialized from saved config defaults."""
+    return WatchConfig(mediatypes=default_watch_mediatypes())
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,10 +136,12 @@ def apply_watch_config_to_args(base_args: Any, config: WatchConfig) -> Any:
     if config.creator_scope == "all":
         args.usernames = ["ALL"]
         dl_targets = ["all"]
+        args.watch_ignore_saved_list = False
     else:
         names = list(config.usernames)
         args.usernames = names
         dl_targets = names
+        args.watch_ignore_saved_list = True
 
     args.download_new = dl_targets if config.watches_content else []
     args.mediatypes = list(config.mediatypes) if config.watches_content else []

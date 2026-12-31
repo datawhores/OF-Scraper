@@ -193,11 +193,11 @@ def _watch(options_argv):
         else:
             dl_targets = ["--download-new", ",".join(explicit_users)]
     user_flags = []
-    if not given.get("usernames"):
-        if want_all:
+    if want_all:
+        if not given.get("usernames"):
             user_flags = ["-u", "ALL"]
-        else:
-            user_flags = _users(creators)
+    elif creators:
+        user_flags = _users(creators)
     if use_tui:
         return ["live_tui", *user_flags, *dl_targets, *options]
     mode = [] if "--live-watch" in options else ["--live-watch"]

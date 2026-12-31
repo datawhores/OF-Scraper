@@ -116,7 +116,22 @@ def _strip_subcommand_token(argv, known, subcommands=("live_tui",)):
     return out
 
 
-def scan_command(name, areas, post_ids=(), everything=False, raw_argv=None, mediatypes=(), *, site=None, profile=None):
+_VALID_CLI_MEDIATYPES = {"images": "Images", "videos": "Videos", "audios": "Audios"}
+
+
+def scan_command(
+    name,
+    areas,
+    post_ids=(),
+    everything=False,
+    raw_argv=None,
+    mediatypes=(),
+    *,
+    site=None,
+    profile=None,
+    after=None,
+    keep_creator_filters=False,
+):
     """The command line of one short scan, or with ``everything`` of one from the first post on."""
     import ofscraper.commands.scraper.multi_profile as multi_profile
     from ofscraper.utils.args.parse.commands.live_tui import live_tui
@@ -132,7 +147,11 @@ def scan_command(name, areas, post_ids=(), everything=False, raw_argv=None, medi
             profile = profile_data.get_active_profile()
 
     own_names = set(_OWN)
-    mt_list = [str(m).strip() for m in (mediatypes or ()) if str(m).strip()]
+    mt_list = []
+    for m in mediatypes or ():
+        canonical = _VALID_CLI_MEDIATYPES.get(str(m).strip().lower())
+        if canonical and canonical not in mt_list:
+            mt_list.append(canonical)
     if mt_list:
         own_names.add("mediatypes")
     if site:
@@ -142,12 +161,14 @@ def scan_command(name, areas, post_ids=(), everything=False, raw_argv=None, medi
     all_params = (*program.params, *live_tui.params)
     known = {}
     own = set()
+    kept_filter_names = {"userlist", "blacklist", "excluded_username", "restricted"} if keep_creator_filters else set()
     for option in all_params:
         nargs = 0 if (getattr(option, "is_flag", False) or getattr(option, "count", False)) else (getattr(option, "nargs", 1) or 1)
+        in_creator_group = getattr(getattr(option, "group", None), "title", None) in _CREATOR_GROUPS
         is_own = (
             option.name in own_names
             or own_names.intersection(getattr(option, "fills", ()))
-            or getattr(getattr(option, "group", None), "title", None) in _CREATOR_GROUPS
+            or (in_creator_group and option.name not in kept_filter_names)
         )
         for flag in (*option.opts, *option.secondary_opts):
             known[flag] = nargs
@@ -167,6 +188,8 @@ def scan_command(name, areas, post_ids=(), everything=False, raw_argv=None, medi
         command += ["--post-id", ",".join(sorted(post_ids))]
     if everything:
         command += ["--after", "2000"]
+    elif after:
+        command += ["--after", str(after)]
     parent_argv = _strip_subcommand_token(sys.argv[1:] if raw_argv is None else raw_argv, known)
     return command + multi_profile._strip_parent_flags(parent_argv, known=known, strip=own)
 

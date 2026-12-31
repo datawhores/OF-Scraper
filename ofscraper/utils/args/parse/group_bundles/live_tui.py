@@ -75,6 +75,12 @@ def live_tui_args(func):
     @advanced_options
     @click.pass_context
     def wrapper(ctx, *args, **kwargs):
+        if ctx.params.get("live"):
+            for name in ("mark_read", "download_new", "watch_areas", "watch_interval"):
+                if ctx.params.get(name):
+                    raise click.UsageError(
+                        f"--{name.replace('_', '-')} cannot be used with --once / --live"
+                    )
         return func(ctx, *args, **kwargs)
 
     return wrapper

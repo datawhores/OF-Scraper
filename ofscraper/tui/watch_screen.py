@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any, ClassVar
 
+from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -32,6 +33,7 @@ from ofscraper.tui.theme import COMPACT_WIDTH, SHARED_TUI_CSS
 from ofscraper.tui.watch_config import (
     WatchConfig,
     build_watch_cli_command,
+    default_watch_config,
     validate_watch_config,
 )
 from ofscraper.tui.widgets import ResponsiveFooter, StatusBar
@@ -483,7 +485,11 @@ class WatchScreen(Screen[WatchConfig | None]):
             filtered = [r for r in filtered if not r.active]
         self._visible_rows = filtered
         for row in self._visible_rows:
-            mark = "[x]" if row.username in self._selected else "[ ]"
+            mark = (
+                Text("[x]", style="bold green")
+                if row.username in self._selected
+                else Text("[ ]", style="dim")
+            )
             table.add_row(
                 mark,
                 row.username,
@@ -628,7 +634,7 @@ def launch_watch_screen(
     require_tui()
     app = WatchApp(
         creators,
-        initial_config=initial_config,
+        initial_config=initial_config or default_watch_config(),
         snapshot=snapshot or collect_status_snapshot(),
         is_fansly=is_fansly,
     )

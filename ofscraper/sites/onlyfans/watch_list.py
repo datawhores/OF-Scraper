@@ -69,6 +69,9 @@ class WatchList:
 
             if want_all and self._all_creators is not None:
                 if not was_all or now >= all_refresh_at:
+                    import aiohttp
+                    import httpx
+
                     try:
                         fetched = await self._all_creators(c)
                         if isinstance(fetched, dict):
@@ -77,7 +80,16 @@ class WatchList:
                                 changed = True
                             all_map = new_all
                             all_refresh_at = now + ALL_REFRESH_EVERY
-                    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
+                    except (
+                        aiohttp.ClientError,
+                        httpx.HTTPError,
+                        TimeoutError,
+                        OSError,
+                        RuntimeError,
+                        ValueError,
+                        KeyError,
+                        TypeError,
+                    ) as e:
                         log.warning(f"Couldn't refresh active creators for watch list: {e}")
                         all_refresh_at = now + RETRY_EVERY
             elif was_all:

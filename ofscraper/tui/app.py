@@ -32,7 +32,7 @@ from ofscraper.tui.settings_model import AuthSummary, auth_ready, collect_auth_s
 from ofscraper.tui.state import StatusSnapshot, collect_status_snapshot
 from ofscraper.tui.theme import COMPACT_WIDTH
 from ofscraper.tui.tools_screen import TOOLS_SCREEN_CSS, ToolsDiagnosticsScreen
-from ofscraper.tui.watch_config import WatchConfig
+from ofscraper.tui.watch_config import WatchConfig, default_watch_config
 from ofscraper.tui.watch_screen import WATCH_SCREEN_CSS, WatchScreen
 from ofscraper.tui.widgets import (
     ChoiceModal,
@@ -600,6 +600,7 @@ class HomeScreen(Screen[ShellAction]):
         )
         screen = WatchScreen(
             initial,
+            initial_config=default_watch_config(),
             snapshot=self._snapshot_loader(),
             is_fansly=is_fansly,
             loading=not initial and self._cached_creators is None,

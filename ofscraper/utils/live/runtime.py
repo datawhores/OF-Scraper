@@ -866,6 +866,21 @@ def _resolve_live_jitter(s) -> float:
     return _float_env("LIVE_JITTER", float(DEFAULT_JITTER), minimum=0.0)
 
 
+_VALID_CLI_MEDIATYPES = {"images": "Images", "videos": "Videos", "audios": "Audios"}
+
+
+def _clean_cli_mediatypes(raw) -> list[str]:
+    if not raw:
+        return []
+    out: list[str] = []
+    for item in raw:
+        key = str(item).strip().lower()
+        canonical = _VALID_CLI_MEDIATYPES.get(key)
+        if canonical and canonical not in out:
+            out.append(canonical)
+    return out
+
+
 def options(s=None) -> dict:
     """Livestream options from the merged settings (all default to off/brief values)."""
     import ofscraper.utils.args.globals as global_args
@@ -879,6 +894,17 @@ def options(s=None) -> dict:
         or (getattr(global_args_obj, "live_tui", False) if global_args_obj is not None else False)
     )
     watch = bool(getattr(s, "live_watch", False)) or (tui and not once)
+    # Only forward explicit CLI/TUI --mediatype choices (never config.json's filter,
+    # which may include "Text" and which child scans already read from config.json).
+    raw_mt = (
+        getattr(global_args_obj, "mediatypes", None)
+        if global_args_obj is not None
+        else getattr(s, "mediatypes", None)
+    )
+    ignore_saved = bool(
+        getattr(s, "watch_ignore_saved_list", False)
+        or (getattr(global_args_obj, "watch_ignore_saved_list", False) if global_args_obj is not None else False)
+    )
     return {
         "once": once,
         "watch": watch,
@@ -893,8 +919,9 @@ def options(s=None) -> dict:
         "mark_read": getattr(s, "mark_read", None) or [],
         "download_new": getattr(s, "download_new", None) or [],
         "watch_areas": getattr(s, "watch_areas", None),
-        "mediatypes": list(getattr(s, "mediatypes", None) or []),
+        "mediatypes": _clean_cli_mediatypes(raw_mt),
         "watch_interval": getattr(s, "watch_interval", None) or 30,
+        "watch_ignore_saved_list": ignore_saved,
         "usernames": getattr(s, "usernames", None),
         "excluded": getattr(s, "excluded_username", None),
         "username_search": getattr(s, "username_search", None),

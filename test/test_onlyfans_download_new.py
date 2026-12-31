@@ -442,8 +442,49 @@ def test_watch_verb_command_line():
     dl_idx = argv4.index("--download-new")
     assert argv4[dl_idx + 1] == "a_creator"
 
+    # Mixing positional and -u includes BOTH creators for livestreams and download-new
+    argv5 = verbs.command_line("watch", ["a_creator", "-u", "b_creator"])
+    assert "-u" in argv5
+    u_vals = [argv5[i + 1] for i, tok in enumerate(argv5[:-1]) if tok == "-u"]
+    assert "a_creator" in u_vals and "b_creator" in u_vals
+    dl_idx5 = argv5.index("--download-new")
+    assert argv5[dl_idx5 + 1] == "a_creator,b_creator"
+
     # Conflicting flags raise VerbError
     for bad in (["--once"], ["--live"], ["--action", "like"]):
         with pytest.raises(verbs.VerbError):
             verbs.command_line("watch", bad)
+
+
+def test_watch_list_survives_http_client_errors(tmp_path, monkeypatch, caplog):
+    import aiohttp
+
+    from ofscraper.sites.onlyfans.watch_list import WatchList
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("ofscraper.utils.paths.common.get_config_path", lambda: cfg)
+
+    calls = 0
+
+    async def flaky_all(_c):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise aiohttp.ClientConnectionError("dropped")
+        return {"10": "a_creator"}
+
+    async def run():
+        wl = WatchList(["all"], lambda config=None: [], "missing {}", all_creators=flaky_all)
+        task = asyncio.create_task(wl.follow(None))
+        try:
+            await asyncio.wait_for(wl.looked_up.wait(), timeout=2.0)
+            assert not task.done()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    with caplog.at_level("WARNING"):
+        asyncio.run(run())
+    assert "Couldn't refresh active creators for watch list" in caplog.text
 
