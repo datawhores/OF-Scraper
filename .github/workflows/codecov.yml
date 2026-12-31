@@ -102,7 +102,7 @@ jobs:
   # handling never run on ubuntu-latest
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
