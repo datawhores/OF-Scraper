@@ -458,6 +458,142 @@ def test_waiting_for_another_writer_is_busy_and_nothing_else_is():
     assert postgres.POSTGRES.busy(state("DiskFull")) is False
 
 
+class _FakePgConn:
+    def __init__(self, pool):
+        self.read_only = False
+        self._ofscraper_pool = pool
+        self.commits = 0
+        self.rollbacks = 0
+
+    def commit(self):
+        self.commits += 1
+
+    def rollback(self):
+        self.rollbacks += 1
+
+
+class _FakePgPool:
+    def __init__(self):
+        self.checked_out = []
+        self.returned = []
+
+    def getconn(self, timeout):
+        conn = _FakePgConn(self)
+        self.checked_out.append(conn)
+        return conn
+
+    def putconn(self, conn):
+        self.returned.append(conn)
+
+
+def _setup_fake_pg_wrapper(monkeypatch):
+    import tenacity
+
+    monkeypatch.setattr(wrapper, "_BACKENDS", list(wrapper._BACKENDS))
+    monkeypatch.setattr(wrapper, "DB_ERRORS", wrapper.DB_ERRORS)
+    monkeypatch.setattr(wrapper, "OPERATIONAL_ERRORS", wrapper.OPERATIONAL_ERRORS)
+    monkeypatch.setenv(postgres.URL_KEY, URL)
+    pool = _FakePgPool()
+    monkeypatch.setattr(postgres.POSTGRES, "_pool", lambda where, timeout: pool)
+    monkeypatch.setattr(
+        wrapper,
+        "_retry",
+        lambda work: tenacity.retry(
+            retry=tenacity.retry_if_exception(wrapper._retryable),
+            wait=tenacity.wait_none(),
+            stop=tenacity.stop_after_attempt(5),
+            reraise=True,
+        )(work),
+    )
+    return pool
+
+
+@pytest.mark.parametrize(
+    "error_name,expected_sqlstate,expected_busy",
+    [
+        ("SerializationFailure", "40001", False),
+        ("DeadlockDetected", "40P01", True),
+    ],
+)
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_wrapper_retries_postgres_transient_errors_until_success(
+    monkeypatch, caplog, error_name, expected_sqlstate, expected_busy, kind
+):
+    psycopg = pytest.importorskip("psycopg")
+    pool = _setup_fake_pg_wrapper(monkeypatch)
+    error_cls = getattr(psycopg.errors, error_name)
+    attempts = []
+
+    def op(conn=None, **kwargs):
+        attempts.append(conn)
+        if len(attempts) < 3:
+            err = error_cls(f"transient {error_name}")
+            assert err.sqlstate == expected_sqlstate
+            raise err
+        conn.commit()
+        return "ok"
+
+    with caplog.at_level(logging.DEBUG, logger="shared"):
+        if kind == "sync":
+            result = wrapper.operation_wrapper(op)(model_id=5, username="a_creator")
+        else:
+            result = asyncio.run(
+                wrapper.operation_wrapper_async(op)(model_id=5, username="a_creator")
+            )
+
+    assert result == "ok"
+    assert len(attempts) == 3
+    assert len(pool.checked_out) == 3
+    assert pool.returned == pool.checked_out
+    assert all(conn.rollbacks == 1 for conn in pool.checked_out)
+    assert [conn.commits for conn in pool.checked_out] == [0, 0, 1]
+
+    shared = [(r.levelno, r.getMessage()) for r in caplog.records if r.name == "shared"]
+    debug_failures = [m for lvl, m in shared if lvl == logging.DEBUG and "Database operation failed:" in m]
+    busy_infos = [m for lvl, m in shared if lvl == logging.INFO and "Database is busy." in m]
+    assert len(debug_failures) == 2
+    assert len(busy_infos) == (2 if expected_busy else 0)
+
+
+@pytest.mark.parametrize(
+    "error_name,expected_sqlstate,expected_tries,expected_busy",
+    [
+        ("SerializationFailure", "40001", 5, False),
+        ("DeadlockDetected", "40P01", 5, True),
+        ("UniqueViolation", "23505", 1, False),
+    ],
+)
+def test_wrapper_postgres_retry_exhaustion_and_non_retryable_stop(
+    monkeypatch, caplog, error_name, expected_sqlstate, expected_tries, expected_busy
+):
+    psycopg = pytest.importorskip("psycopg")
+    pool = _setup_fake_pg_wrapper(monkeypatch)
+    error_cls = getattr(psycopg.errors, error_name)
+    attempts = []
+
+    def op(conn=None, **kwargs):
+        attempts.append(conn)
+        raise error_cls(f"always {error_name}")
+
+    with caplog.at_level(logging.DEBUG, logger="shared"):
+        with pytest.raises(error_cls) as raised:
+            wrapper.operation_wrapper(op)(model_id=5, username="a_creator")
+
+    assert raised.value.sqlstate == expected_sqlstate
+    assert raised.value.database_path == "PostgreSQL (onlyfans)"
+    assert len(attempts) == expected_tries
+    assert len(pool.checked_out) == expected_tries
+    assert pool.returned == pool.checked_out
+    assert all(conn.rollbacks == 1 and conn.commits == 0 for conn in pool.checked_out)
+
+    busy_infos = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "shared" and r.levelno == logging.INFO and "Database is busy." in r.getMessage()
+    ]
+    assert len(busy_infos) == (expected_tries if expected_busy else 0)
+
+
 def test_a_server_that_has_gone_is_not_waited_on_for_minutes(monkeypatch):
     pytest.importorskip("psycopg")
     waits = []
@@ -1012,11 +1148,127 @@ def test_worker_postgres_url_isolates_xdist_workers(monkeypatch):
     assert any('CREATE DATABASE "ofscraper_test_gw2"' in sql for sql, _ in executed)
 
 
-@pytest.mark.parametrize("seed", [1, 2, 3])
-def test_stateful_differential_scenario_on_sqlite(sqlite_file, seed):
-    from test.db_scenario import stateful_differential_scenario
+@pytest.mark.parametrize(
+    "seed,expected_counts",
+    [
+        # (posts, messages, medias, profiles)
+        (1, (4, 2, 6, 6)),
+        (2, (2, 3, 5, 6)),
+        (3, (5, 3, 8, 6)),
+    ],
+)
+def test_stateful_differential_scenario_on_sqlite(sqlite_file, seed, expected_counts):
+    from test.db_scenario import NAMES, ONE, TWO, stateful_differential_scenario
 
     result = asyncio.run(stateful_differential_scenario(seed))
-    assert result["rows_medias"]
-    assert result["rows_posts"]
-    assert result["profile_1"].startswith("creator_one")
+
+    posts_rows = result["rows_posts"]
+    messages_rows = result["rows_messages"]
+    medias_rows = result["rows_medias"]
+    profiles_rows = result["rows_profiles"]
+    models_rows = result["rows_models"]
+
+    # Concrete row counts and cross-table totals
+    assert (
+        len(posts_rows),
+        len(messages_rows),
+        len(medias_rows),
+        len(profiles_rows),
+    ) == expected_counts
+    assert len(medias_rows) == len(posts_rows) + len(messages_rows)
+    assert models_rows == [{"model_id": ONE}, {"model_id": TWO}]
+
+    # Unique keys and deleted-flag invariants
+    post_keys = {(r["model_id"], r["post_id"]) for r in posts_rows}
+    message_keys = {(r["model_id"], r["post_id"]) for r in messages_rows}
+    media_keys = {(r["model_id"], r["media_id"], r["post_id"]) for r in medias_rows}
+    assert len(post_keys) == len(posts_rows)
+    assert len(message_keys) == len(messages_rows)
+    assert len(media_keys) == len(medias_rows)
+    assert all(r["is_deleted"] == 0 for r in posts_rows)
+    assert all(r["is_deleted"] == 0 for r in messages_rows)
+
+    # Every media row links back to an existing post or message of the same creator
+    for row in medias_rows:
+        parent_key = (row["model_id"], row["post_id"])
+        if row["api_type"] == "Messages":
+            assert parent_key in message_keys
+        else:
+            assert parent_key in post_keys
+        assert row["unlocked"] == 1
+
+    # Per-creator downloaded/skip/status/post_info and profile rename history invariants
+    for idx, creator_id in ((1, ONE), (2, TWO)):
+        base_name = NAMES[creator_id]
+        creator_medias = [r for r in medias_rows if r["model_id"] == creator_id]
+        creator_posts = [r for r in posts_rows if r["model_id"] == creator_id]
+        creator_messages = [r for r in messages_rows if r["model_id"] == creator_id]
+
+        dl_ids = sorted(r["media_id"] for r in creator_medias if r["downloaded"])
+        skip_ids = sorted(r["media_id"] for r in creator_medias if r["skip_permanent"])
+        assert result[f"downloaded_{idx}"] == dl_ids
+        assert result[f"skips_{idx}"] == skip_ids
+        assert set(skip_ids) <= set(dl_ids)
+
+        for row in creator_medias:
+            if row["skip_permanent"]:
+                assert row["downloaded"] == 1
+                assert row["filename"] is None
+                assert row["directory"] is None
+                assert row["size"] is None
+                assert row["hash"] is None
+            elif row["downloaded"]:
+                mid = row["media_id"]
+                assert row["filename"] == f"file_{mid}.bin"
+                assert row["directory"] == "/lib"
+                assert row["size"] == 100 + (mid % 500)
+                assert row["hash"] == f"xxh_{mid % 4}"
+            else:
+                assert row["skip_permanent"] in (None, 0)
+
+        expected_status = sorted(
+            (
+                {
+                    "downloaded": r["downloaded"],
+                    "media_id": r["media_id"],
+                    "media_type": r["media_type"],
+                    "post_id": r["post_id"],
+                    "unlocked": r["unlocked"],
+                }
+                for r in creator_medias
+            ),
+            key=repr,
+        )
+        assert result[f"status_{idx}"] == expected_status
+
+        expected_post_info = {}
+        for row in creator_posts + creator_messages:
+            expected_post_info.setdefault(
+                str(row["post_id"]), {"price": row["price"], "text": row["text"]}
+            )
+        assert result[f"post_info_{idx}"] == expected_post_info
+
+        # Profile rename history & latest-seen name consistency
+        creator_profiles = [r for r in profiles_rows if r["user_id"] == creator_id]
+        names = {r["username"] for r in creator_profiles}
+        valid_names = {base_name, *(f"{base_name}_v{n}" for n in range(3))}
+        assert base_name in names
+        assert names <= valid_names
+        assert len(names) >= 2
+        for row in creator_profiles:
+            assert row["first_seen_at"] is not None
+            assert row["last_seen_at"] is not None
+            assert row["first_seen_at"] <= row["last_seen_at"]
+        latest_profile = max(creator_profiles, key=lambda r: r["last_seen_at"])
+        assert result[f"profile_{idx}"] == latest_profile["username"]
+
+    # Round-trip consistency with SQLite file on disk
+    with contextlib.closing(sqlite3.connect(sqlite_file)) as conn:
+        for table, expected in (
+            ("posts", len(posts_rows)),
+            ("messages", len(messages_rows)),
+            ("medias", len(medias_rows)),
+            ("profiles", len(profiles_rows)),
+            ("models", len(models_rows)),
+        ):
+            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == expected
