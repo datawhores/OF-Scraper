@@ -208,6 +208,7 @@ class CreatorPickModal(ModalScreen[list[str] | None]):
         self._watched = {str(name).lower() for name in watched}
         self._creators: list[CreatorRow] = []
         self._picked: set[str] = set()
+        self._shown: list[str] = []
         self._note = "Loading your creators..."
         self._sort_in(creators)
 
@@ -258,8 +259,9 @@ class CreatorPickModal(ModalScreen[list[str] | None]):
     def _refresh_list(self) -> None:
         rows = self._matches()
         options = self.query_one("#pick_list", SelectionList)
-        before = options.highlighted_option
-        names = [row.username for row in rows]
+        at = options.highlighted
+        before = self._shown[at] if at is not None else None
+        self._shown = names = [row.username for row in rows]
         options.clear_options()
         options.add_options(
             Selection(self._label(row), row.username, row.username in self._picked) for row in rows
@@ -267,7 +269,7 @@ class CreatorPickModal(ModalScreen[list[str] | None]):
         options.display = bool(rows)
         if rows:
             # without a highlighted row the first Space ticks nothing
-            options.highlighted = names.index(before.value) if before and before.value in names else 0
+            options.highlighted = names.index(before) if before in names else 0
         self._refresh_note(rows)
 
     def _refresh_note(self, rows: Sequence[CreatorRow]) -> None:

@@ -297,7 +297,7 @@ def load_every_creator_row():
     """
     import ofscraper.utils.live.screens as progress_utils
 
-    named = settings.get_settings().usernames
+    named = settings.get_settings().usernames  # pyright: ignore[reportAttributeAccessIssue] - it's the settings object, not a dict
     if named and "ALL" not in named:
         with progress_utils.quiet_while_tui_runs():
             return [tui.creator_row_from_model(m) for m in _fetch_every_creator()]
