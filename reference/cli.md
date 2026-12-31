@@ -1034,9 +1034,9 @@ Runs beside the livestream checks (or standalone when `--watch-areas` omits `liv
 
 **Type:** text; repeatable · **Default:** none · **Commands:** main program, `live_tui`
 
-With --live-watch / ofscraper watch: which areas to watch (posts, messages, live). Omit to watch livestreams plus any configured download-new areas
+With --live-watch / ofscraper watch: which areas to watch (posts, messages, live). Only what's posted or sent after it starts is downloaded, and posts that open up. Omit to watch livestreams plus any configured download-new areas
 
-With `--live-watch` or `ofscraper watch`: comma- or space-separated subset of `posts`, `messages`, and `live` (`timeline` and `livestreams` are accepted aliases). Omitting `live` watches only for new posts and/or messages without polling or recording livestreams. Omit the option to keep the legacy default (livestreams plus any configured `--download-new` areas).
+With `--live-watch` or `ofscraper watch`: comma- or space-separated subset of `posts`, `messages`, and `live` (`timeline` and `livestreams` are accepted aliases). Omitting `live` watches only for new posts and/or messages without polling or recording livestreams. Only what's posted or sent after the watch starts is downloaded, plus posts that open up while it runs; older posts and messages aren't, also for a creator who was never downloaded. The next ordinary run of a creator it downloaded from checks all their posts, so nothing in between is left out. When creators are named, `live_options.download_new` doesn't add others. Omit the option to keep the legacy default (livestreams plus any configured `--download-new` areas).
 
 **Dest:** `watch_areas` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from ofscraper.tui.run_config import CreatorRow
 from ofscraper.tui.watch_config import (
     WatchConfig,
@@ -218,6 +220,12 @@ def test_watch_regressions_saved_filter_text_markup_lists_after_and_once():
     assert "--user-list" in cmd_fansly and "VIP" in cmd_fansly
     assert "--black-list" in cmd_fansly and "Blocked" in cmd_fansly
     assert "-eu" in cmd_fansly and "skip_me" in cmd_fansly
+    # the other choices of creators too, but not --username: ALL is given already
+    filtered = download_new.scan_command(
+        "ALL", [download_new.TIMELINE], raw_argv=["-u", "ALL", "--promo-price-max", "5"], keep_creator_filters=True,
+    )
+    assert filtered[-2:] == ["--promo-price-max", "5"]
+    assert "-u" not in filtered
     assert "--after" in cmd_fansly and "2026-12-30 22:00:00" in cmd_fansly
 
     # 4. Selected scope sets watch_ignore_saved_list=True; all scope leaves it False
@@ -253,3 +261,21 @@ def test_watch_regressions_saved_filter_text_markup_lists_after_and_once():
 
 
 
+
+
+@pytest.mark.parametrize("size", [(120, 30), (150, 45), (80, 24)])
+def test_the_arrow_keys_work_as_soon_as_the_watch_screen_opens(size):
+    async def _exercise():
+        app = WatchApp(_sample_creators())
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause(0.2)
+            assert app.focused.id == "watch_area_posts"
+            await pilot.press("down")
+            assert app.focused.id == "watch_area_messages"
+            await pilot.press("up", "up")
+            assert app.focused.id == "watch_scope_select"
+            pane = app.screen.query_one("#watch_left_pane").content_region
+            audios = app.screen.query_one("#watch_mt_audios").region
+            assert audios.right <= pane.right
+
+    asyncio.run(_exercise())

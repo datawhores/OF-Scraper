@@ -70,11 +70,11 @@ def quick(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(download_new.common_paths, "get_config_path", lambda: config)
     monkeypatch.setattr(download_new, "READY_WAITS", (0, 0, 0))
     monkeypatch.setattr(download_new, "LOOKUP_WAITS", (0, 0))
-    monkeypatch.setattr(download_new, "scan_command", lambda name, areas, ids=(), everything=False: (
-        name, sorted(areas), "all" if everything else sorted(ids)))
+    monkeypatch.setattr(download_new, "scan_command", lambda name, areas, ids=(), everything=False, after=None: (
+        name, sorted(areas), "all" if everything else after or sorted(ids)))
 
 
-def scans(site, *events, code=0):
+def scans(site, *events, code=0, since=None):
     """The scans made for these socket messages, ``(name, areas, post ids)`` each."""
     made = []
 
@@ -83,7 +83,7 @@ def scans(site, *events, code=0):
         return code
 
     async def go():
-        arrivals = download_new.Arrivals(site, {str(WANTED): "wanted"}, scan)
+        arrivals = download_new.Arrivals(site, {str(WANTED): "wanted"}, scan, since=since)
         handlers = {download_new.POST_EVENT: [arrivals.on_post], download_new.MESSAGE_EVENT: [arrivals.on_message]}
         worker = asyncio.create_task(arrivals.scans())
         for event in events:
@@ -127,6 +127,50 @@ def test_the_older_post_waits_when_the_ordinary_scan_wasnt_complete(caplog):
     site = OnlyFans(post=[post(True, age=86400)])
     assert scans(site, POSTED, code=4) == [("wanted", ["timeline"], [])]
     assert "status 4" in caplog.text
+
+
+def test_watch_scans_only_from_its_start():
+    """An ordinary scan of a creator who was never downloaded gets all they ever posted."""
+    assert scans(OnlyFans(post=[post(True)]), POSTED, since="start") == [("wanted", ["timeline"], "start")]
+    assert scans(OnlyFans(), event("api2_chat_message", message(True)), since="start") == [
+        ("wanted", ["messages"], "start")]
+
+
+@pytest.mark.parametrize("code", [0, 4])
+def test_watch_gets_an_older_post_that_opens_up_by_its_id_before_the_dated_scan(code):
+    """The dated scan makes the next ordinary run a full one, and a scan by id would undo that."""
+    site = OnlyFans(post=[post(True, age=86400)])
+    assert scans(site, POSTED, code=code, since="start") == [
+        ("wanted", ["timeline"], ["7"]), ("wanted", ["timeline"], "start")]
+
+
+def test_watch_doesnt_scan_everything_when_many_posts_open_up():
+    made = []
+
+    async def scan(command):
+        made.append(command)
+        return 0
+
+    async def go():
+        arrivals = download_new.Arrivals(None, {str(WANTED): "wanted"}, scan, since="start")
+        arrivals.opened.add("wanted")
+        await arrivals._scan_creator("wanted", {"timeline": {"1", "2", "3"}})
+        assert not arrivals.opened
+
+    asyncio.run(go())
+    assert made == [("wanted", ["timeline"], ["1", "2", "3"]), ("wanted", ["timeline"], "start")]
+
+
+def test_watch_with_creators_named_leaves_the_saved_list_out():
+    from ofscraper.utils.live import runtime
+
+    def only_named(**given):
+        return runtime.options(SimpleNamespace(live_watch=True, **given))["watch_only_named"]
+
+    assert only_named(watch_areas=("posts",), usernames=["alice"])
+    assert not only_named(watch_areas=("posts",), usernames=["ALL"])
+    # --live-watch without --watch-areas: the saved list adds to --download-new
+    assert not only_named(usernames=["alice"])
 
 
 @pytest.mark.parametrize("reply", [

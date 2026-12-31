@@ -11,6 +11,10 @@ missed before it. So ``--post-id`` is only used after that scan, for an older po
 When an account that sold its posts one by one starts charging for the subscription, all of them can open at once, and
 no event is known to say so. So at the start and every hour, each creator's newest posts are compared with what the
 database has as locked. A few that opened are downloaded by id; more lead to a scan of all the creator's posts.
+
+Watch (``--watch-areas``) is only for what's new: with ``since``, its start, every scan begins there, so a creator who
+was never downloaded doesn't get everything they ever posted. Such a scan makes the creator's next ordinary run a full
+one, so what was posted before Watch isn't left out then.
 """
 
 import asyncio
@@ -81,7 +85,7 @@ _OWN = {
     "scrape_paid", "list_paid_creators", "before", "after", "force_all", "redownload", "retry_permanent_skips",
     "migrate_sqlite_to_postgres",
 }
-# The creators are named by --download-new, so options that choose creators don't apply.
+# The creators are named by --download-new, so options that choose creators don't apply, unless it's all of them.
 _CREATOR_GROUPS = {
     "User Selection Options", "User List Filter Options", "Advanced User List Filter Options",
     "Model Sort & Processing Order Options", "Advanced Search & Processing Options",
@@ -161,14 +165,13 @@ def scan_command(
     all_params = (*program.params, *live_tui.params)
     known = {}
     own = set()
-    kept_filter_names = {"userlist", "blacklist", "excluded_username", "restricted"} if keep_creator_filters else set()
     for option in all_params:
         nargs = 0 if (getattr(option, "is_flag", False) or getattr(option, "count", False)) else (getattr(option, "nargs", 1) or 1)
         in_creator_group = getattr(getattr(option, "group", None), "title", None) in _CREATOR_GROUPS
         is_own = (
             option.name in own_names
             or own_names.intersection(getattr(option, "fills", ()))
-            or (in_creator_group and option.name not in kept_filter_names)
+            or (in_creator_group and (option.name == "usernames" or not keep_creator_filters))
         )
         for flag in (*option.opts, *option.secondary_opts):
             known[flag] = nargs
@@ -241,12 +244,13 @@ def _is_old(item) -> bool:
 class Arrivals:
     """Looks into each event, and scans the creators that have something new."""
 
-    def __init__(self, c, creators: dict, scan=_run, *, areas=None, mediatypes=()):
+    def __init__(self, c, creators: dict, scan=_run, *, areas=None, mediatypes=(), since=None):
         self.c = c
         self.creators = creators
         self.scan = scan
         self.areas = normalize_areas(areas)
         self.mediatypes = tuple(mediatypes or ())
+        self.since = since  # Watch: nothing posted before this date is scanned for
         self.jobs = {}  # name -> {area: ids of its older posts}
         self.opened = set()  # creators whose posts all have to be scanned
         self.work = asyncio.Event()
@@ -399,7 +403,12 @@ class Arrivals:
         older = set().union(*areas.values())
         mt_kw = {"mediatypes": self.mediatypes} if self.mediatypes else {}
         commands = [scan_command(name, areas, **mt_kw)]
-        if name in self.opened:
+        if self.since is not None:
+            self.opened.discard(name)
+            # the dated scan goes last: it's what makes the next ordinary run a full one, a scan by id undoes that
+            commands = [scan_command(name, [TIMELINE], older, **mt_kw)] if older else []
+            commands.append(scan_command(name, areas, after=self.since, **mt_kw))
+        elif name in self.opened:
             self.opened.discard(name)
             commands = [scan_command(name, {*areas, *EVERY_AREA}, everything=True, **mt_kw)]
         elif older:
@@ -413,7 +422,8 @@ class Arrivals:
                 except ValueError:
                     why = f"exit {code}"
                 log.warning(f"{name}: downloading what's new finished with status {code} ({why})")
-                return
+                if self.since is None:
+                    return
 
     async def scans(self):
         """Scan the creators that were added, one at a time, until cancelled."""
@@ -441,9 +451,14 @@ class Arrivals:
 NOT_FOUND = "{} wasn't found on OnlyFans, so nothing of theirs is downloaded as it arrives"
 
 
-async def run(c, wanted, handlers: dict, *, areas=None, mediatypes=()):
+def start_time() -> str:
+    """Now, as ``--after`` takes it (UTC)."""
+    return arrow.utcnow().format("YYYY-MM-DD HH:mm:ss")
+
+
+async def run(c, wanted, handlers: dict, *, areas=None, mediatypes=(), since=None):
     """Download what a ``WatchList``'s creators post and send until cancelled. Adds its handlers to the socket's."""
-    arrivals = Arrivals(c, wanted.creators, areas=areas, mediatypes=mediatypes)
+    arrivals = Arrivals(c, wanted.creators, areas=areas, mediatypes=mediatypes, since=since)
     if TIMELINE in arrivals.areas:
         handlers.setdefault(POST_EVENT, []).append(arrivals.on_post)
     if MESSAGES in arrivals.areas:

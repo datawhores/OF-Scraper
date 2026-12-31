@@ -1037,12 +1037,10 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
         import ofscraper.utils.config.data as config_data
 
         dl_targets = opts.get("download_new") or []
-        ignore_saved = bool(opts.get("watch_ignore_saved_list"))
+        ignore_saved = opts["watch_only_named"]
 
         async def _fansly_poll_new():
             """Periodically scan Fansly posts/messages posted after Watch started."""
-            import arrow
-
             import ofscraper.main.close.exit_status as exit_status
             import ofscraper.utils.config.file as config_file
             import ofscraper.utils.live.turns as turns
@@ -1054,7 +1052,7 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
             mt_list = opts.get("mediatypes") or ()
             if not scan_areas:
                 return
-            started_at = arrow.utcnow().format("YYYY-MM-DD HH:mm:ss")
+            started_at = dl_new.start_time()
             log.info(
                 f"Watching Fansly for new {' and '.join(dl_areas)} posted after {started_at} UTC "
                 f"(checking every {int(interval_secs // 60)}m)..."

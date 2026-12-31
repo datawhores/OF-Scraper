@@ -905,6 +905,8 @@ def options(s=None) -> dict:
         getattr(s, "watch_ignore_saved_list", False)
         or (getattr(global_args_obj, "watch_ignore_saved_list", False) if global_args_obj is not None else False)
     )
+    watch_areas = getattr(s, "watch_areas", None)
+    usernames = getattr(s, "usernames", None)
     return {
         "once": once,
         "watch": watch,
@@ -918,11 +920,13 @@ def options(s=None) -> dict:
         "view": bool(getattr(s, "live_view", False)),
         "mark_read": getattr(s, "mark_read", None) or [],
         "download_new": getattr(s, "download_new", None) or [],
-        "watch_areas": getattr(s, "watch_areas", None),
+        "watch_areas": watch_areas,
         "mediatypes": _clean_cli_mediatypes(raw_mt),
         "watch_interval": getattr(s, "watch_interval", None) or 30,
         "watch_ignore_saved_list": ignore_saved,
-        "usernames": getattr(s, "usernames", None),
+        # Watch with creators named: the saved download_new list doesn't add others
+        "watch_only_named": ignore_saved or bool(watch_areas and not wants_all_usernames(usernames)),
+        "usernames": usernames,
         "excluded": getattr(s, "excluded_username", None),
         "username_search": getattr(s, "username_search", None),
         "has_filters": has_custom_user_filters(s),

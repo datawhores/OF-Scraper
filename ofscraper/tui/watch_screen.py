@@ -103,6 +103,12 @@ WATCH_SCREEN_CSS = (
     margin-right: 1;
 }
 
+#watch_mediatypes_box Checkbox {
+    border: none;
+    padding: 0;
+    margin: 0 2 0 0;
+}
+
 .watch_row Button {
     margin-right: 1;
 }
@@ -192,6 +198,9 @@ WATCH_SCREEN_CSS = (
 class WatchScreen(Screen[WatchConfig | None]):
     """Interactive screen to configure and start a Watch session."""
 
+    # not the dropdown above it, which opens on Down
+    AUTO_FOCUS = "#watch_area_posts"
+
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("ctrl+r", "start_watch", "Start Watching"),
         Binding("/", "focus_search", "Search"),
@@ -228,7 +237,8 @@ class WatchScreen(Screen[WatchConfig | None]):
 
         with Vertical(id="watch_root"):
             with Horizontal(id="watch_body"):
-                with VerticalScroll(id="watch_left_pane"):
+                # not focusable: the arrows would scroll it instead of moving between the options
+                with VerticalScroll(id="watch_left_pane", can_focus=False):
                     yield Static("Who to watch", classes="watch_section_title")
                     yield Select(
                         [
@@ -241,6 +251,7 @@ class WatchScreen(Screen[WatchConfig | None]):
                     )
 
                     yield Static("What to watch for", classes="watch_section_title")
+                    yield Static("Only what's new after you start, not older posts.", id="watch_only_new")
                     yield Checkbox(
                         "New Posts (timeline & unlocked)",
                         value=self._config.watch_posts,

@@ -956,7 +956,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     handlers[live_start.EVENT] = [starts.on_start]
                 ignore_saved = bool(opts.get("watch_ignore_saved_list"))
                 read_saved_mark = (lambda config=None: []) if ignore_saved else config_data.get_live_mark_read
-                read_saved_dl = (lambda config=None: []) if ignore_saved else config_data.get_live_download_new
+                read_saved_dl = (lambda config=None: []) if opts["watch_only_named"] else config_data.get_live_download_new
                 # also without any creators yet: the lists in config.json can get some later
                 messages = asyncio.Queue()
                 takers = handlers.setdefault(mark_read.EVENT, [])
@@ -992,6 +992,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                             handlers,
                             areas=dl_areas,
                             mediatypes=opts.get("mediatypes") or (),
+                            since=download_new.start_time() if opts.get("watch_areas") else None,
                         )
                     )
                     dl_task.add_done_callback(_log_task_crash("download-new"))
