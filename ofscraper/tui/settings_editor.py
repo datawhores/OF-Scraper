@@ -64,6 +64,7 @@ from ofscraper.tui.widgets import (
     StatusBar,
     TextInputModal,
 )
+from ofscraper.utils.markup import escape_text
 
 SETTINGS_EDITOR_CSS = (
     SHARED_TUI_CSS
@@ -914,6 +915,8 @@ class SettingsEditorScreen(Screen[bool]):
         widget = self.query_one("#se_conn_results", Static)
         widget.update(out)
         widget.set_class(not bool(results), "-hidden")
+        # it's under the buttons, out of sight in most windows
+        self.call_after_refresh(widget.scroll_visible, top=True, animate=False)
 
     # --- Search filtering ---
 
@@ -1181,7 +1184,7 @@ class SettingsEditorScreen(Screen[bool]):
         failed = [r for r in results if r.get("status") == "FAIL"]
         warned = [r for r in results if r.get("status") == "WARN"]
         for r in failed + warned:
-            log.warning(f"Test Connection: {r.get('status')} {r.get('check')}: {r.get('detail')}")
+            log.warning(escape_text(f"Test Connection: {r.get('status')} {r.get('check')}: {r.get('detail')}"))
         if failed:
             self._set_status(f"Problems found: {_check_names(failed)}. Details are above.", level="error")
         elif warned:

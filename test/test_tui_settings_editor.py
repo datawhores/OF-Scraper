@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import pytest
+from rich.text import Text
 from textual.widgets import Checkbox, Input, OptionList, Select, Static, TabbedContent
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
@@ -488,7 +489,7 @@ def test_settings_editor_live_path_preview_overrides_and_search():
     asyncio.run(_exercise())
 
 
-def test_settings_editor_auth_and_profiles_tab(caplog):
+def test_settings_editor_auth_and_profiles_tab():
     state = {
         "site": "OnlyFans",
         "site_key": "onlyfans",
@@ -580,7 +581,6 @@ def test_settings_editor_auth_and_profiles_tab(caplog):
             assert conn_text.index("ffmpeg") < conn_text.index("OnlyFans login")
             status = str(screen.query_one("#se_status_msg", Static).render())
             assert status == "The login works. Warnings: ffmpeg. Details are above."
-            assert "WARN ffmpeg: not configured" in caplog.text
 
             # Create a new profile via TextInputModal
             await pilot.click("#se_btn_create_profile")
@@ -1104,3 +1104,35 @@ def test_esc_can_leave_a_login_opened_from_settings():
     with cancel_scope():
         _run_outside_event_loop(lambda: seen.append(_can_cancel.get()))
     assert seen == [True]
+
+
+@pytest.mark.parametrize("size", [(80, 24), (120, 30), (150, 45)])
+def test_the_warnings_of_test_connection_can_be_seen_and_are_logged(size, shared_log_records):
+    folder = "D:\\[red]\\[2026]"
+    results = [{"status": "PASS", "check": f"check {n}", "detail": "fine"} for n in range(20)]
+    results.append({"status": "WARN", "check": "save folder", "detail": f"{folder} isn't there"})
+
+    async def _exercise():
+        app = SettingsEditorApp(
+            initial_tab="tab_auth",
+            snapshot=_sample_snapshot(),
+            config_loader=_base_config,
+            config_saver=lambda _cfg: None,
+            auth_loader=_sample_auth_summary,
+            connection_tester=lambda _online: results,
+            env={},
+        )
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            app.screen._start_test_connection()
+            await app.workers.wait_for_complete()
+            await pilot.pause(0.2)
+            box = app.screen.query_one("#se_conn_results", Static)
+            # its first line, the warning, is on screen
+            assert app.screen.find_widget(box).visible_region.contains(*box.content_region.offset)
+            assert "save folder" in str(box.render()).splitlines()[0]
+
+    asyncio.run(_exercise())
+    # the log's handlers read markup: the folder has to come out as it is
+    logged = [Text.from_markup(r.getMessage()).plain for r in shared_log_records if "Test Connection" in r.getMessage()]
+    assert logged == [f"Test Connection: WARN save folder: {folder} isn't there"]
