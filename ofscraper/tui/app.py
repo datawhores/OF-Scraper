@@ -134,8 +134,19 @@ HOME_SHELL_CSS = (
     margin-top: 1;
 }
 
+.home_card:focus-within {
+    border: solid $primary;
+}
+
 .home_card Button {
     width: 100%;
+}
+
+/* the only blue button is the one the arrow keys are on */
+.home_card Button:focus, #home_footer_bar Button:focus {
+    background: $primary;
+    color: $button-color-foreground;
+    text-style: bold;
 }
 
 #home_footer_bar {
@@ -335,7 +346,8 @@ class HomeScreen(Screen[ShellAction]):
     def compose(self) -> ComposeResult:
         yield StatusBar(self._snapshot_loader())
 
-        with VerticalScroll(id="home_root"):
+        # not focusable: the arrows would scroll it instead of moving between buttons
+        with VerticalScroll(id="home_root", can_focus=False):
             yield Static(_WORKSPACE_ASCII_BANNER, id="home_ascii_banner", markup=False)
             yield Static("OF-Scraper Workspace", id="home_title")
             yield Static("Choose a workspace.", id="home_subtitle")
@@ -345,7 +357,7 @@ class HomeScreen(Screen[ShellAction]):
             yield Static(self._initial_banner, id="home_banner", classes=banner_cls)
             with Grid(id="home_nav_grid"):
                 with Vertical(classes="home_card"):
-                    yield Button("1. Scrape", id="nav_scrape", variant="primary", compact=True)
+                    yield Button("1. Scrape", id="nav_scrape", compact=True)
                     yield Static("Pick actions, areas, filters, and creators.", classes="home_card_desc")
                 with Vertical(classes="home_card"):
                     yield Button("2. Check Mode", id="nav_check", compact=True)
