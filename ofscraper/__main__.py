@@ -1,3 +1,4 @@
+import os
 import sys
 
 import ofscraper.commands.tools as tools
@@ -71,6 +72,10 @@ def _leading_options(args):
 
 
 def main(argv=None):
+    if os.environ.get("OFSC_BUNDLE_SMOKE") == "1":
+        import ofscraper.utils.bundle_smoke as bundle_smoke
+
+        return bundle_smoke.run()
     args = sys.argv[1:] if argv is None else list(argv)
     if args and args[0] in tools.TOOLS:
         return tools.run(args[0], args[1:])
