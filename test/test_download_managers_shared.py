@@ -20,6 +20,8 @@ import ofscraper.commands.scraper.actions.download.managers.main_download as md
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.settings as settings
+import ofscraper.utils.sticker_ads as sticker_ads
+from ofscraper.classes.of.posts import Post
 
 
 @pytest.fixture(autouse=True)
@@ -452,6 +454,49 @@ def test_only_avatars_and_headers_are_cached(tmp_path, monkeypatch, saved, respo
     asyncio.run(mgr._handle_result_main((4, part, holder), ele, "u", 1))
     _assert_saved(saved, ele, target, b"data")
     assert saved.cache == ({"avatar_u_2": True} if responsetype == "Profile" else {})
+
+
+@pytest.mark.parametrize(
+    "data, area, purchased, checked",
+    [
+        ({"price": 0}, "messages", False, True),
+        ({}, "Timeline", False, True),
+        ({"price": 12}, "messages", False, False),
+        # a purchase isn't free, even when the site gives no price
+        ({}, "Paid", False, False),
+        ({}, "messages", True, False),
+    ],
+)
+def test_only_free_pictures_are_checked_for_ads(
+    tmp_path, monkeypatch, saved, data, area, purchased, checked
+):
+    monkeypatch.setattr(
+        settings,
+        "get_settings",
+        lambda *a, **k: SimpleNamespace(
+            verify_all_integrity=False, block_sticker_ads=True, block_blurred_previews=True
+        ),
+    )
+    monkeypatch.setattr(sticker_ads, "is_sticker_ad", lambda *a: True)
+    monkeypatch.setattr(sticker_ads, "is_blurred_preview", lambda *a: True)
+    part = tmp_path / "f.part"
+    part.write_bytes(b"data")
+    target = tmp_path / "f.jpg"
+    post = Post({"id": 2, **data}, 1, "u", responsetype=area, purchased=purchased)
+    ele = _media(mediatype="Images", post=post, final_filename=_name())
+    mgr = md.MainDownloadManager()
+    mgr._size_checker = AsyncMock(spec_set=mgr._size_checker)
+    mgr._total_change_helper = AsyncMock(spec_set=mgr._total_change_helper)
+    holder = SimpleNamespace(trunicated_filepath=target)
+    result = asyncio.run(mgr._handle_result_main((4, part, holder), ele, "u", 1))
+    assert not part.exists()
+    if checked:
+        assert result == ("forced_skipped", 0)
+        assert not target.exists()
+        assert [row["skip_permanent"] for row in saved.rows] == [True]
+    else:
+        assert result == ("Images", 4)
+        _assert_saved(saved, ele, target, b"data")
 
 
 def test_drm_merge_is_always_checked_and_saved(tmp_path, monkeypatch, saved):

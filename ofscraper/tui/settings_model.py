@@ -289,9 +289,9 @@ SETTING_SPECS: tuple[SettingSpec, ...] = (
     SettingSpec(
         key="content_filter_options.block_sticker_ads",
         tab="tab_downloads",
-        label="Block Sticker Ads (Images)",
+        label="Block Ads in Images",
         kind="bool",
-        help="Scan free downloaded images for tilted white-pill @username promo stickers (uses optional tesseract OCR to keep self-watermarks).",
+        help="Skip free images that are ads: @username promo stickers and, with tesseract OCR installed, tip menus and other selling text.",
     ),
     SettingSpec(
         key="content_filter_options.block_blurred_previews",

@@ -33,6 +33,20 @@ _COMMON_SITE = re.compile(
     r"|telegram|threads|throne|tiktok|tinyurl|tumblr|twitch|twitter|wishtender|x|xhamster|xvideos|youtu|youtube)"
     r"\.[a-z]{2,6}(?:\.[a-z]{2})?$"
 )
+# Promo wording that a creator may also use when selling their own content
+# ("unlock it and get a bonus for free"), so not every post with it is an ad
+PROMO_WORDS = (
+    r"\bfree\s+vip\b"
+    r"|\bshe\s+(?:said|swore|promised)\s+she(?:'d|\u2019d|\s+would)\s+never\s+"
+    r"(?:make|start|join|create|open|get|do)\s+(?:an?\s+)?(?:of|onlyfans|fansly)\b"
+    r"|\b(?:never\s+thought\s+she(?:'d|\u2019d|\s+would)|she\s+finally)\s+"
+    r"(?:make|made|start|started|join|joined|create|created|open|opened|get|got)\s+"
+    r"(?:an?\s+)?(?:of|onlyfans|fansly)\b"
+    r"|\btip\s+\$\d+[^.\n]{0,80}\bwin\s+(?:a|an)\b|\bcock\s+rates?\b"
+    r"|\bunlock\b[^.\n]{0,60}\bfor\s+free\b|\b(?:customs?|menu|dick|cock)\s+reviews?\b"
+)
+# Telling you to go to another creator; pictures say it as well
+HER_WORDS = r"\b(?:dm|message|msg|text|follow|sub(?:scribe)?\s+to|check\s+out)\s+her\b"
 # Wording that sends you to another creator without naming one
 _AD_WORDS = re.compile(
     r"\b(?:her|their) (?:\w+ ){0,3}(?:vip|of|onlyfans)\b"
@@ -40,6 +54,7 @@ _AD_WORDS = re.compile(
     r"|\b(?:bestie|roommate|friend|girl|she)\b[^.\n]{0,40}\b(?:new|first|secret|start(?:ed)?|made|launched|joined)\b"
     r"[^.\n]{0,20}\b(?:of\b(?! \w)|onlyfans\b)"
     r"|\bgo say hi to\b|\bnext \d{1,4} subs\b|\bfree vip\b"
+    r"|" + HER_WORDS
 )
 # Any creator may write this about their own page. From an account in an ad
 # network it's about the others.
@@ -72,6 +87,11 @@ def _plain(text) -> str:
 def advertises_unnamed(text) -> bool:
     """Whether a caption sends you to another creator without naming one."""
     return _AD_WORDS.search(_plain(text)) is not None
+
+
+def promo_wording(text) -> bool:
+    """Whether a caption has wording that makes a free post with a few files an ad."""
+    return re.search(PROMO_WORDS, _plain(text)) is not None
 
 
 def promoter_wording(text) -> bool:
@@ -108,12 +128,5 @@ def get_ad_key_words():
     # makes it case-sensitive, letting "#Ad" or "Giveaway" through.
     return (
         r"(#(?:ads?\b|advert|sponsored|promotion)|giveaway|@[\w.]+\s+promo"
-        r"|(?:^|\n)[ \t]*user\s+promo|shoutout|endorsement|\bfree\s+vip\b"
-        r"|\bshe\s+(?:said|swore|promised)\s+she(?:'d|\u2019d|\s+would)\s+never\s+"
-        r"(?:make|start|join|create|open|get|do)\s+(?:an?\s+)?(?:of|onlyfans|fansly)\b"
-        r"|\b(?:never\s+thought\s+she(?:'d|\u2019d|\s+would)|she\s+finally)\s+"
-        r"(?:make|made|start|started|join|joined|create|created|open|opened|get|got)\s+"
-        r"(?:an?\s+)?(?:of|onlyfans|fansly)\b"
-        r"|\btip\s+\$\d+[^.\n]{0,80}\bwin\s+(?:a|an)\b|\bcock\s+rates?\b"
-        r"|\bunlock\b[^.\n]{0,60}\bfor\s+free\b|\b(?:customs?|menu|dick|cock)\s+reviews?\b)"
+        r"|(?:^|\n)[ \t]*user\s+promo|shoutout|endorsement)"
     )

@@ -308,11 +308,11 @@ class MainDownloadManager(DownloadManager):
                 raise Exception("Standard video failed duration integrity check")
 
         # 2b. Opt-in visual checks for free images (promo stickers / blurred previews)
-        if ele.mediatype.lower() == "images" and not getattr(ele, "price", None):
+        if ele.mediatype.lower() == "images":
             cur_settings = settings.get_settings()
             check_sticker = getattr(cur_settings, "block_sticker_ads", False)
             check_blur = getattr(cur_settings, "block_blurred_previews", False)
-            if check_sticker or check_blur:
+            if (check_sticker or check_blur) and ele.post.free:
                 import asyncio
 
                 import ofscraper.utils.sticker_ads as sticker_ads
