@@ -156,7 +156,10 @@ BY_HAND = "Paste the token and user agent"
 def _manual_auth(auth: dict, console) -> dict:
     """Prompt for the token and user agent by hand, validate, and save."""
     import ofscraper.prompts.prompts as prompts
+    import ofscraper.utils.interactive as interactive
 
+    if interactive.tui_active():
+        interactive.require_console("Fansly login")
     console.print(
         "Fansly needs your authorization token and the browser's user agent.\n"
         "Token: in the browser's devtools on fansly.com, Application (Firefox: Storage) > Local Storage >\n"

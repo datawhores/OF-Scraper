@@ -29,6 +29,11 @@ def tui_owns_terminal():
             _tui_blocks -= 1
 
 
+def tui_active() -> bool:
+    """Whether a TUI screen currently owns the terminal."""
+    return bool(_tui_blocks)
+
+
 def is_interactive():
     """
     Whether someone can answer a prompt: stdin is a terminal, and on Windows

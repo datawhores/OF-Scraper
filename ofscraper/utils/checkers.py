@@ -98,10 +98,13 @@ def _need_login():
 
         status_file.set_auth("failed")
         alerts.failing(alerts.LOGIN, "There's no complete OnlyFans login saved; run ofscraper in a terminal to log in")
-        log.error(
-            "There's no complete OnlyFans login saved, and no interactive console to ask for"
-            " it. Run ofscraper in a terminal to log in."
-        )
+        if interactive.tui_active():
+            log.error("There's no complete OnlyFans login saved. Log in to continue.")
+        else:
+            log.error(
+                "There's no complete OnlyFans login saved, and no interactive console to ask for"
+                " it. Run ofscraper in a terminal to log in."
+            )
         raise SystemExit(exit_status.AUTH) from e
 
 
@@ -132,6 +135,13 @@ def check_auth(include_main_menu=False):
             # before any prompt: in a daemon under Docker's tty: true a
             # prompt waits forever, so at least the wait is announced
             alerts.failing(alerts.LOGIN, f"{_site_label()} rejected the login; update the auth")
+            if interactive.tui_active():
+                import ofscraper.main.close.exit_status as exit_status
+
+                log.error(
+                    f"{_site_label()} rejected the login. Update the auth file, or log in again."
+                )
+                raise SystemExit(exit_status.AUTH)
             try:
                 if sites.is_fansly():
                     fansly_auth.make_auth(browser=True)
