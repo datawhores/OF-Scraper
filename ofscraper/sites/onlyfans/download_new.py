@@ -451,9 +451,13 @@ class Arrivals:
 NOT_FOUND = "{} wasn't found on OnlyFans, so nothing of theirs is downloaded as it arrives"
 
 
-def start_time() -> str:
-    """Now, as ``--after`` takes it (UTC)."""
-    return arrow.utcnow().format("YYYY-MM-DD HH:mm:ss")
+# minutes before Watch starts to use for initial ``--after``, absorbing small local/server clock skew
+START_CLOCK_SKEW = 5
+
+
+def start_time(minutes_ago: int = 0) -> str:
+    """Now, or a little earlier, as ``--after`` takes it (UTC)."""
+    return arrow.utcnow().shift(minutes=-minutes_ago).format("YYYY-MM-DD HH:mm:ss")
 
 
 async def run(c, wanted, handlers: dict, *, areas=None, mediatypes=(), since=None):

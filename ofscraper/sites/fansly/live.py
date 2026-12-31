@@ -1050,7 +1050,7 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
             mt_list = opts.get("mediatypes") or ()
             if not scan_areas:
                 return
-            started_at = dl_new.start_time()
+            started_at = dl_new.start_time(dl_new.START_CLOCK_SKEW)
             log.info(
                 f"Watching Fansly for new {' and '.join(dl_areas)} posted after {started_at} UTC "
                 f"(checking every {int(interval_secs // 60)}m)..."

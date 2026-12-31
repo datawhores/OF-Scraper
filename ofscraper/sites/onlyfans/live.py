@@ -991,7 +991,11 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                             handlers,
                             areas=dl_areas,
                             mediatypes=opts.get("mediatypes") or (),
-                            since=download_new.start_time() if opts.get("watch_areas") else None,
+                            since=(
+                                download_new.start_time(download_new.START_CLOCK_SKEW)
+                                if opts.get("watch_areas")
+                                else None
+                            ),
                         )
                     )
                     dl_task.add_done_callback(_log_task_crash("download-new"))
