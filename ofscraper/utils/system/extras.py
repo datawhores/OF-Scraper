@@ -72,8 +72,16 @@ def _which_uv() -> str | None:
         if not folder or not os.path.isabs(folder):
             continue
         found = shutil.which("uv", path=folder)
-        if found:
-            return found
+        if not found:
+            continue
+        # On Windows, shutil.which always prepends os.curdir to path, so a hit
+        # can come from the working directory even when `folder` is empty.
+        resolved = os.path.abspath(found)
+        if os.path.normcase(os.path.dirname(resolved)) != os.path.normcase(
+            os.path.abspath(folder)
+        ):
+            continue
+        return resolved
     return None
 
 
