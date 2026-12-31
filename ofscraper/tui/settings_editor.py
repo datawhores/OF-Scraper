@@ -431,7 +431,7 @@ def _run_outside_event_loop(runner: Callable[[], None]) -> None:
 
 
 def _check_names(results: list[dict[str, str]]) -> str:
-    return ", ".join(dict.fromkeys(str(r.get("check", "")) for r in results))
+    return ", ".join(dict.fromkeys(str(r["check"]) for r in results if r.get("check")))
 
 
 class SettingsEditorScreen(Screen[bool]):

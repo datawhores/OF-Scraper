@@ -1136,3 +1136,36 @@ def test_the_warnings_of_test_connection_can_be_seen_and_are_logged(size, shared
     # the log's handlers read markup: the folder has to come out as it is
     logged = [Text.from_markup(r.getMessage()).plain for r in shared_log_records if "Test Connection" in r.getMessage()]
     assert logged == [f"Test Connection: WARN save folder: {folder} isn't there"]
+
+
+def test_test_connection_puts_failures_before_warnings_and_names_them():
+    results = [
+        {"status": "PASS", "check": "config file", "detail": "fine"},
+        {"status": "WARN", "check": "ffprobe", "detail": "not found"},
+        {"status": "FAIL", "check": "OnlyFans login", "detail": "rejected"},
+        {"status": "FAIL", "detail": "a check with no name"},
+        {"status": "FAIL", "check": "ffmpeg", "detail": "not found"},
+    ]
+
+    async def _exercise():
+        app = SettingsEditorApp(
+            initial_tab="tab_auth",
+            snapshot=_sample_snapshot(),
+            config_loader=_base_config,
+            config_saver=lambda _cfg: None,
+            auth_loader=_sample_auth_summary,
+            connection_tester=lambda _online: results,
+            env={},
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            app.screen._start_test_connection()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            lines = str(app.screen.query_one("#se_conn_results", Static).render()).splitlines()
+            assert [line[1:5] for line in lines] == ["FAIL", "FAIL", "FAIL", "WARN", "PASS"]
+            status = app.screen.query_one("#se_status_msg", Static)
+            assert status.has_class("-error")
+            assert str(status.render()) == "Problems found: OnlyFans login, ffmpeg. Details are above."
+
+    asyncio.run(_exercise())
