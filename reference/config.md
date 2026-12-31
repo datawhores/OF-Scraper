@@ -76,7 +76,7 @@ Every key `config.json` holds, in the order the file is written (`ofscraper/util
 | [`advanced_options.remove_hash_match`](#advanced_optionsremove_hash_match) | **Default:** `null` · **Env:** [`HASHED_DEFAULT`](env.md#hashed_default) |
 | [`advanced_options.infinite_loop_action_mode`](#advanced_optionsinfinite_loop_action_mode) | **Default:** `false` · **Env:** [`INFINITE_LOOP_DEFAULT`](env.md#infinite_loop_default) |
 | [`advanced_options.incremental_downloads`](#advanced_optionsincremental_downloads) | **Default:** `true` · **Env:** [`INCREMENTAL_DOWNLOADS_DEFAULT`](env.md#incremental_downloads_default) |
-| [`advanced_options.start_in_scrape`](#advanced_optionsstart_in_scrape) | **Default:** `true` |
+| [`advanced_options.start_in_scrape`](#advanced_optionsstart_in_scrape) | **Default:** `false` |
 | [`advanced_options.default_user_list`](#advanced_optionsdefault_user_list) | **Default:** `"main"` · **CLI:** `--user-list` · **Env:** [`DEFAULT_USER_LIST`](env.md#default_user_list) |
 | [`advanced_options.default_black_list`](#advanced_optionsdefault_black_list) | **Default:** `[]` · **CLI:** `--black-list` · **Env:** [`DEFAULT_BLACK_LIST`](env.md#default_black_list) |
 | [`advanced_options.logs_expire_time`](#advanced_optionslogs_expire_time) | **Default:** `0` |
@@ -460,7 +460,7 @@ On Fansly download runs, the timeline and messages are paged newest first, and e
 
 ### `advanced_options.start_in_scrape`
 
-**Default:** `true` · **Read by:** `get_start_in_scrape()` in `ofscraper/utils/config/data.py`
+**Default:** `false` · **Read by:** `get_start_in_scrape()` in `ofscraper/utils/config/data.py`
 
 When true, interactive TUI launches open directly in the Scrape Run Builder instead of the Home Workspace.
 

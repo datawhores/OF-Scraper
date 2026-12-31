@@ -256,13 +256,13 @@ def get_incremental_downloads(config=None):
 @wrapper.config_reader
 def get_start_in_scrape(config=None):
     if config is False:
-        return True
+        return False
     val = _first_set(
         config,
         "start_in_scrape",
         "advanced_options.start_in_scrape",
     )
-    return bool(val) if val is not None else True
+    return bool(val) if val is not None else False
 
 
 @wrapper.config_reader
