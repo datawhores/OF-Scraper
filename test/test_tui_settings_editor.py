@@ -1126,7 +1126,7 @@ def test_the_warnings_of_test_connection_can_be_seen_and_are_logged(size, shared
             await pilot.pause()
             app.screen._start_test_connection()
             await app.workers.wait_for_complete()
-            await pilot.pause(0.2)
+            await pilot.pause()
             box = app.screen.query_one("#se_conn_results", Static)
             # its first line, the warning, is on screen
             assert app.screen.find_widget(box).visible_region.contains(*box.content_region.offset)
@@ -1138,7 +1138,7 @@ def test_the_warnings_of_test_connection_can_be_seen_and_are_logged(size, shared
     assert logged == [f"Test Connection: WARN save folder: {folder} isn't there"]
 
 
-def test_test_connection_puts_failures_before_warnings_and_names_them():
+def test_test_connection_puts_failures_before_warnings_and_names_them(shared_log_records):
     results = [
         {"status": "PASS", "check": "config file", "detail": "fine"},
         {"status": "WARN", "check": "ffprobe", "detail": "not found"},
@@ -1169,3 +1169,5 @@ def test_test_connection_puts_failures_before_warnings_and_names_them():
             assert str(status.render()) == "Problems found: OnlyFans login, ffmpeg. Details are above."
 
     asyncio.run(_exercise())
+    levels = [r.levelname for r in shared_log_records if "Test Connection" in r.getMessage()]
+    assert levels == ["ERROR", "ERROR", "ERROR", "WARNING"]
