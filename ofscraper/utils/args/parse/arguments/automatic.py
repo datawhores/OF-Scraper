@@ -171,7 +171,7 @@ def _parse_watch_areas(ctx, param, value):
 
 watch_areas_option = click.option(
     "--watch-areas",
-    help="With --live-watch / ofscraper watch: which areas to watch (posts, messages, live). Only what's posted or sent after it starts is downloaded, and posts that open up. Omit to watch livestreams plus any configured download-new areas",
+    help="With --live-watch / ofscraper watch: which areas to watch (posts, messages, live). Only what's posted or sent from when it starts (with a 5-minute clock-skew margin) is downloaded, and posts that open up. Omit to watch livestreams plus any configured download-new areas",
     default=None,
     multiple=True,
     callback=_parse_watch_areas,
