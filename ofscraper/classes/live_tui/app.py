@@ -3,7 +3,6 @@ import datetime
 import logging
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import threading
@@ -12,6 +11,7 @@ from collections import deque
 from typing import ClassVar
 
 from rich.text import Text
+from textual import work
 from textual.app import App
 from textual.binding import Binding
 from textual.coordinate import Coordinate
@@ -42,6 +42,8 @@ from ofscraper.classes.live_tui.state import (
 from ofscraper.classes.table.sections.table import DataTableExtended
 from ofscraper.tui.arrow_keys import ArrowKeysApp
 from ofscraper.tui.errors import LogCrashesMixin
+from ofscraper.tui.theme import SHARED_TUI_CSS
+from ofscraper.tui.widgets import ConfirmModal, CreatorPickModal
 
 log = logging.getLogger("shared")
 
@@ -135,11 +137,11 @@ def _open_in_vscode(folder: pathlib.Path) -> bool:
 
 
 class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
-    CSS = LIVE_CSS
+    CSS = SHARED_TUI_CSS + LIVE_CSS
     BINDINGS: ClassVar[list] = [
         Binding("p", "poll_now", "Poll Now"),
         Binding("w", "toggle_following", "Toggle Following"),
-        Binding("u", "show_add_user", "Add User"),
+        Binding("u", "show_add_user", "Add Creators"),
         Binding("d", "remove_creator", "Remove User"),
         Binding("a", "start_all", "Start All"),
         Binding("S", "stop_all", "Stop All"),
@@ -154,7 +156,7 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
         Binding("o", "open_folder", "Open Folder"),
         Binding("f", "toggle_active_only", "Filter"),
         Binding("slash", "show_search", "Search"),
-        Binding("escape", "dismiss_bars", "Clear Search", show=False),
+        Binding("escape", "back", "Leave"),
         Binding("x", "clear_ended", "Clear Ended"),
         Binding("q", "quit_tui", "Quit"),
         Binding("ctrl+x", "abort_tui", "Stop & Quit", priority=True),
@@ -650,9 +652,7 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
             self._open_entry_folder(entry)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
-        if event.input.id == "add_user_input":
-            self._submit_add_user()
-        elif event.input.id == "search_input":
+        if event.input.id == "search_input":
             self._hide_search_bar()
 
     def on_input_changed(self, event: Input.Changed) -> None:
@@ -670,8 +670,6 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
             "btn_poll": self.action_poll_now,
             "btn_toggle_following": self.action_toggle_following,
             "btn_show_add_user": self.action_show_add_user,
-            "btn_submit_add_user": self._submit_add_user,
-            "btn_cancel_add_user": self._hide_add_user,
             "btn_search": self.action_show_search,
             "btn_done_search": self._hide_search_bar,
             "btn_clear_search": self._clear_search,
@@ -719,16 +717,31 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
         self._refresh_telemetry()
 
     def action_show_add_user(self) -> None:
-        self.query_one("#search_bar").add_class("-hidden")
-        bar = self.query_one("#add_user_bar")
-        bar.remove_class("-hidden")
-        inp = self.query_one("#add_user_input", Input)
-        inp.value = ""
-        self.set_focus(inp)
+        if isinstance(self.screen, CreatorPickModal):
+            return
+        site = self._site_label.lower()
+        watched = {name for key, name in self._store.explicit_names if key == site}
+        watched |= {entry.username.lower() for entry in self._streams.values()}
+        modal = CreatorPickModal("Add Creators", watched=watched)
+        self.push_screen(modal, self._add_creators)
+        self._load_creators(modal)
 
-    def _hide_add_user(self) -> None:
-        self.query_one("#add_user_bar").add_class("-hidden")
-        self.set_focus(self.query_one("#streams_table"))
+    @work(thread=True, exclusive=True, group="creators")
+    def _load_creators(self, modal: CreatorPickModal) -> None:
+        import ofscraper.utils.menu as menu
+
+        saved = menu._load_cached_creator_rows() or []
+        if saved:
+            self._ui_dispatch(modal.set_creators, saved)
+        try:
+            rows = menu.load_every_creator_row()
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 - names can still be typed; raising here would end the recordings
+            log.warning(f"Couldn't load the list of creators to add: {type(exc).__name__}: {exc}")
+            log.debug("Couldn't load the list of creators to add:", exc_info=True)
+            note = "" if saved else "Couldn't load your creators. Type a username instead."
+            self._ui_dispatch(modal.set_creators, saved, note)
+            return
+        self._ui_dispatch(modal.set_creators, rows)
 
     def _sync_search_button(self) -> None:
         btn = self.query_one("#btn_search", Button)
@@ -742,8 +755,6 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
             btn.variant = "default"
 
     def action_show_search(self) -> None:
-        if not self.query_one("#add_user_bar").has_class("-hidden"):
-            self.query_one("#add_user_bar").add_class("-hidden")
         bar = self.query_one("#search_bar")
         bar.remove_class("-hidden")
         inp = self.query_one("#search_input", Input)
@@ -769,26 +780,34 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
             self._rebuild_table()
         self.set_focus(self.query_one("#streams_table"))
 
-    def action_dismiss_bars(self) -> None:
-        if not self.query_one("#add_user_bar").has_class("-hidden"):
-            self._hide_add_user()
-        elif not self.query_one("#search_bar").has_class("-hidden") or self._search_query:
+    def action_back(self) -> None:
+        """Esc closes the search first, then asks whether to leave."""
+        if not self.query_one("#search_bar").has_class("-hidden") or self._search_query:
             self._clear_search()
+            return
+        if self._stopping:
+            # a second quit would cut off the recordings being saved
+            return
+        if self._live_thread is None or self._live_thread.finished.is_set():
+            self.action_quit_tui()
+            return
+        recording = sum(e.status in RECORDING_STATUSES for e in self._streams.values())
+        message = "Livestreams won't be watched or recorded after you leave."
+        if recording:
+            what = "1 recording" if recording == 1 else f"{recording} recordings"
+            message = f"{what} will stop. What's recorded so far is kept."
+        self.push_screen(
+            ConfirmModal("Leave livestreams?", message, confirm_label="Leave", cancel_label="Stay"),
+            self._leave_if,
+        )
 
-    def _submit_add_user(self) -> None:
-        inp = self.query_one("#add_user_input", Input)
-        raw = inp.value.strip()
-        self._hide_add_user()
-        if not raw:
-            return
-        names = [
-            part.lstrip("@").strip()
-            for part in re.split(r"[,\s]+", raw)
-            if part.lstrip("@").strip()
-        ]
-        if not names:
-            return
-        if not self._call_watcher("add_usernames", names):
+    def _leave_if(self, confirmed: bool | None) -> None:
+        # it can have started stopping while the question was open
+        if confirmed and not self._stopping:
+            self.action_quit_tui()
+
+    def _add_creators(self, names: list[str] | None) -> None:
+        if not names or not self._call_watcher("add_usernames", names):
             return
         self._store.restore_usernames(self._site_label.lower(), names)
         self._store.mark_explicit(self._site_label.lower(), names)

@@ -18,6 +18,7 @@ import ofscraper.utils.profiles.manage as profiles_manage
 import ofscraper.utils.profiles.tools as profile_tools
 import ofscraper.utils.settings as settings
 from ofscraper.prompts.cancel import back_to_menu, cancel_scope
+from ofscraper.utils.context.run_async import run
 from ofscraper.utils.markup import escape_text
 
 log = logging.getLogger("shared")
@@ -286,6 +287,35 @@ def _load_creator_rows_noninteractive():
         with progress_utils.quiet_while_tui_runs():
             model_manager.sync_models()
     return [tui.creator_row_from_model(m) for m in model_manager.all_subs]
+
+
+def load_every_creator_row():
+    """The rows of every creator, also when the command names some with -u.
+
+    Those runs load only the creators named, so the full list is fetched on
+    its own then: the loaded creators and the saved rows stay as they are.
+    """
+    import ofscraper.utils.live.screens as progress_utils
+
+    named = settings.get_settings().usernames
+    if named and "ALL" not in named:
+        with progress_utils.quiet_while_tui_runs():
+            return [tui.creator_row_from_model(m) for m in _fetch_every_creator()]
+    rows = _load_creator_rows_noninteractive()
+    if rows:
+        _save_cached_creator_rows(rows)
+    return rows
+
+
+@run
+async def _fetch_every_creator():
+    import ofscraper.data.models.utils.retriver as retriver
+    import ofscraper.sites.fansly.scrape as fansly_scrape
+    from ofscraper.classes.of.models import Model
+
+    if sites.is_fansly():
+        return [Model(row) for row in await fansly_scrape.get_models()]
+    return await retriver.get_models(all_main_models=True)
 
 
 def run_home_shell_loop(scraping_manager) -> bool:

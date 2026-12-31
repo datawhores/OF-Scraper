@@ -10,13 +10,14 @@ from unittest.mock import MagicMock
 import click
 import pytest
 from textual.dom import NoActiveAppError
-from textual.widgets import Input, RichLog, Static
+from textual.widgets import Input, RichLog, SelectionList, Static
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
 import ofscraper.classes.placeholder as placeholder
 import ofscraper.classes.table.utils.open_folder as open_folder
 import ofscraper.data.api.subscriptions.individual as individual
 import ofscraper.data.api.subscriptions.subscriptions as subscriptions
+import ofscraper.data.models.utils.retriver as retriver
 import ofscraper.managers.manager as manager
 import ofscraper.sites as sites
 import ofscraper.utils.args.parse.commands.live_tui as live_tui_cmd
@@ -24,12 +25,14 @@ import ofscraper.utils.args.parse.commands.main as main_cmd
 import ofscraper.utils.console as console_mod
 import ofscraper.utils.events as events
 import ofscraper.utils.logs.logger as logger_mod
+import ofscraper.utils.menu as menu
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.settings as settings
 from ofscraper.classes.live_tui.app import LiveStreamApp, StreamRowState
 from ofscraper.classes.live_tui.compose import LiveConsole
 from ofscraper.sites.fansly import live as fansly_live
 from ofscraper.sites.onlyfans import live as onlyfans_live
+from ofscraper.tui.run_config import CreatorRow
 
 
 async def _idle_runner(watch, stop):
@@ -299,9 +302,7 @@ def test_remove_and_readd_creator_in_watcher_and_app(tui_env):
             assert "12345" in watcher.excluded_usernames
             assert "12345" in watcher.suppressed
 
-            inp = app.query_one("#add_user_input", Input)
-            inp.value = "Creator_A"
-            app._submit_add_user()
+            app._add_creators(["Creator_A"])
             await asyncio.sleep(0)
 
             assert "fansly:12345" not in app._removed_keys
@@ -552,8 +553,7 @@ def test_app_readd_by_account_id_forgets_the_removed_username(tui_env):
             await asyncio.sleep(0)
             assert app._removed_user_ids == {("fansly", "creator_a"): "12345"}
 
-            app.query_one("#add_user_input", Input).value = "12345"
-            app._submit_add_user()
+            app._add_creators(["12345"])
             await asyncio.sleep(0)
 
             assert app._removed_keys == set()
@@ -1550,13 +1550,163 @@ def test_watch_shows_the_highlighted_stream_with_the_chat_if_its_on(tui_env, mon
     asyncio.run(run())
 
 
+def _creator(name, active=True):
+    return CreatorRow(username=name, active=active)
+
+
+async def _picker_app(monkeypatch, load, saved=()):
+    monkeypatch.setattr(menu, "_load_cached_creator_rows", lambda: list(saved))
+    monkeypatch.setattr(menu, "load_every_creator_row", load)
+    app = LiveStreamApp(watch=True, runner=_idle_runner)
+    app.added = []
+    app._call_watcher = lambda method, *args: app.added.append((method, *args)) or True
+    return app
+
+
+def _names(app):
+    options = app.screen.query_one("#pick_list", SelectionList)
+    return [options.get_option_at_index(i).value for i in range(options.option_count)]
+
+
+def test_add_creators_picks_from_the_list(tui_env, monkeypatch):
+    async def run():
+        rows = [_creator("dave", active=False), _creator("bob"), _creator("alice"), _creator("carol")]
+        app = await _picker_app(monkeypatch, lambda: rows)
+        async with app.run_test(size=(120, 40)) as pilot:
+            app._store.mark_explicit(app._site_label.lower(), ["alice"])
+            await pilot.press("u")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            # expired ones come after the active ones, the ones watched last
+            assert _names(app) == ["bob", "carol", "dave", "alice"]
+
+            await pilot.press("down", "space")
+            await pilot.pause()
+            search = app.screen.query_one("#pick_search", Input)
+            search.focus()
+            await pilot.press(*"car")
+            await pilot.pause()
+            assert _names(app) == ["carol"]
+            await pilot.press("down", "space")
+            search.value = ""
+            await pilot.pause()
+            await pilot.click("#pick_add")
+            await pilot.pause()
+
+            # the one ticked before searching is still added
+            assert app.added == [("add_usernames", ["bob", "carol"])]
+            assert app._store.is_explicit(app._site_label.lower(), "bob")
+            app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_add_creators_takes_a_typed_name_when_the_list_does_not_load(tui_env, monkeypatch):
+    async def run():
+        def load():
+            raise OSError("offline")
+
+        app = await _picker_app(monkeypatch, load)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.press("u")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            note = str(app.screen.query_one("#pick_note", Static).render())
+            assert note == "Couldn't load your creators. Type a username instead."
+            app.screen.query_one("#pick_search", Input).value = "@erin, frank"
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.added == [("add_usernames", ["erin", "frank"])]
+            app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_the_creator_list_fits_a_small_terminal(tui_env, monkeypatch):
+    async def run():
+        app = await _picker_app(monkeypatch, lambda: [_creator(f"creator_{i}") for i in range(50)])
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.press("u")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            box = app.screen.query_one(".ofsc_modal_box").content_region
+            for name in ("#pick_search", "#pick_list", "#pick_note", "#pick_add"):
+                assert box.contains_region(app.screen.query_one(name).region), name
+            app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_part_of_a_listed_name_is_not_added(tui_env, monkeypatch):
+    async def run():
+        app = await _picker_app(monkeypatch, lambda: [_creator("alice")])
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.press("u")
+            await app.workers.wait_for_complete()
+            await pilot.press(*"ali", "enter")
+            await pilot.pause()
+            assert app.added == []
+            assert app.focused.id == "pick_list"
+            # the dashboard's own shortcuts don't run behind the list
+            await pilot.press("S", "q")
+            assert app.added == [] and not app._stopping
+            await pilot.press("escape")
+            await pilot.pause()
+            assert app.screen.id == "_default" and app.added == []
+            app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_every_creator_is_listed_when_the_command_names_one(monkeypatch):
+    bob = SimpleNamespace(name="bob")
+    saved = []
+
+    async def get_models(all_main_models=False):
+        assert all_main_models
+        return [bob]
+
+    monkeypatch.setattr(settings, "get_settings", lambda *a, **k: SimpleNamespace(usernames=["alice"]))
+    monkeypatch.setattr(sites, "is_fansly", lambda: False)
+    monkeypatch.setattr(retriver, "get_models", get_models)
+    monkeypatch.setattr(menu.tui, "creator_row_from_model", lambda m: _creator(m.name))
+    monkeypatch.setattr(menu, "_save_cached_creator_rows", saved.append)
+    assert [row.username for row in menu.load_every_creator_row()] == ["bob"]
+    assert saved == []
+
+
+@pytest.mark.parametrize(("key", "leaves"), [("y", True), ("n", False), ("escape", False)])
+def test_esc_asks_before_leaving(tui_env, key, leaves):
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test(size=(120, 40)) as pilot:
+            app._streams["onlyfans:1"] = StreamRowState(
+                key="onlyfans:1", site="OnlyFans", account_id="1", username="ann", status="recording"
+            )
+            # Esc closes an open search first
+            await pilot.press("slash", "escape")
+            assert app.screen.id == "_default"
+            await pilot.press("escape")
+            await pilot.pause()
+            text = " ".join(str(s.render()) for s in app.screen.query(Static))
+            assert "Leave livestreams?" in text and "1 recording will stop" in text
+            assert not app._stopping
+
+            await pilot.press(key)
+            await pilot.pause()
+            assert app._stopping is leaves
+            app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
 def test_the_help_line_names_row_shortcuts(tui_env):
     async def run():
         app = LiveStreamApp(watch=True, runner=_idle_runner)
         async with app.run_test():
             line = str(app.query_one("#keybind_footer", Static).render())
             app._live_thread.stop(timeout=5)
-        assert line == "[s] Stop  [r] Resume  [v] Watch  [d] Remove  [o] Folder  [+/-] Slots"
+        assert line == "[s] Stop [r] Resume [v] Watch [d] Remove [o] Folder [+/-] Slots [Esc] Leave"
 
     asyncio.run(run())
 
