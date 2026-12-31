@@ -45,7 +45,7 @@ def _make_state(*, auth_present: bool = True):
             profile=state["profile"],
             db_backend="SQLite",
             version="3.20.0",
-            dist_name="ofscraper-community",
+            dist_name="ofscraper",
             auth_status="Configured" if state["auth_present"] else "Missing",
             auth_level=AUTH_OK if state["auth_present"] else AUTH_WARN,
         )
@@ -561,7 +561,7 @@ def test_home_shell_shows_update_banner_and_toast_when_newer_version_available()
             site_switcher=switch_site,
             profile_switcher=switch_profile,
             start_workspace=None,
-            update_checker=lambda: ("3.20.0", "https://pypi.org/project/ofscraper-community/"),
+            update_checker=lambda: ("3.20.0", "https://pypi.org/project/ofscraper/"),
         )
         async with app.run_test(size=(120, 36)) as pilot:
             await pilot.pause()
