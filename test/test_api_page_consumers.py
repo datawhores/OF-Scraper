@@ -315,10 +315,13 @@ def test_all_paid_stop_requested_skips_the_cache(rec, monkeypatch):
 
 
 def test_label_posts_are_kept_per_label(rec, monkeypatch):
+    real_getattr = labels.of_env.getattr
     monkeypatch.setattr(
         labels.of_env,
         "getattr",
-        lambda key, *a, **k: 1 if key == "LABELS_CONCURRENCY" else None,
+        lambda key, *a, **k: (
+            1 if key == "LABELS_CONCURRENCY" else real_getattr(key, *a, **k)
+        ),
     )
     first, second = {"id": "a"}, {"id": "b"}
 

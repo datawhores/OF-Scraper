@@ -8,7 +8,6 @@ still coming in.
 """
 
 import asyncio
-from types import SimpleNamespace
 
 import aiohttp
 import pytest
@@ -105,7 +104,7 @@ def no_waiting(monkeypatch):
     return waits
 
 
-def manager(monkeypatch, rate_limit_tries):
+def manager(monkeypatch, patch_settings, rate_limit_tries):
     real = sm.of_env.getattr
 
     def getattr_(key, *args, **kwargs):
@@ -114,9 +113,7 @@ def manager(monkeypatch, rate_limit_tries):
         return real(key, *args, **kwargs)
 
     monkeypatch.setattr(sm.of_env, "getattr", getattr_)
-    monkeypatch.setattr(
-        sm.settings, "get_settings", lambda: SimpleNamespace(ssl_verify="false")
-    )
+    patch_settings(ssl_verify="false")
     return sm.sessionManager(
         retries=3,
         wait_min=0,
@@ -137,7 +134,9 @@ async def serve(handler):
     return runner, f"http://127.0.0.1:{port}/"
 
 
-def test_a_429_gets_more_tries_and_a_longer_wait_each_time(monkeypatch, no_waiting):
+def test_a_429_gets_more_tries_and_a_longer_wait_each_time(
+    monkeypatch, patch_settings, no_waiting
+):
     hits = []
 
     async def handler(request):
@@ -148,7 +147,7 @@ def test_a_429_gets_more_tries_and_a_longer_wait_each_time(monkeypatch, no_waiti
     async def run():
         runner, url = await serve(handler)
         try:
-            m = manager(monkeypatch, rate_limit_tries=8)
+            m = manager(monkeypatch, patch_settings, rate_limit_tries=8)
             async with m:
                 async with m.requests_async(url, exceptions=[sm.TOO_MANY]) as r:
                     return r.status
@@ -162,7 +161,7 @@ def test_a_429_gets_more_tries_and_a_longer_wait_each_time(monkeypatch, no_waiti
 
 
 def test_a_429_that_never_ends_stops_after_the_rate_limit_tries(
-    monkeypatch, no_waiting
+    monkeypatch, patch_settings, no_waiting
 ):
     hits = []
 
@@ -173,7 +172,7 @@ def test_a_429_that_never_ends_stops_after_the_rate_limit_tries(
     async def run():
         runner, url = await serve(handler)
         try:
-            m = manager(monkeypatch, rate_limit_tries=5)
+            m = manager(monkeypatch, patch_settings, rate_limit_tries=5)
             async with m:
                 async with m.requests_async(url, exceptions=[sm.TOO_MANY]):
                     pass
@@ -185,7 +184,9 @@ def test_a_429_that_never_ends_stops_after_the_rate_limit_tries(
     assert len(hits) == 5
 
 
-def test_other_errors_keep_the_usual_number_of_tries(monkeypatch, no_waiting):
+def test_other_errors_keep_the_usual_number_of_tries(
+    monkeypatch, patch_settings, no_waiting
+):
     hits = []
 
     async def handler(request):
@@ -195,7 +196,7 @@ def test_other_errors_keep_the_usual_number_of_tries(monkeypatch, no_waiting):
     async def run():
         runner, url = await serve(handler)
         try:
-            m = manager(monkeypatch, rate_limit_tries=8)
+            m = manager(monkeypatch, patch_settings, rate_limit_tries=8)
             async with m:
                 async with m.requests_async(url, exceptions=[sm.TOO_MANY]):
                     pass
@@ -207,7 +208,9 @@ def test_other_errors_keep_the_usual_number_of_tries(monkeypatch, no_waiting):
     assert len(hits) == 3
 
 
-def test_fansly_paging_gets_through_a_rate_limit(monkeypatch, no_waiting):
+def test_fansly_paging_gets_through_a_rate_limit(
+    monkeypatch, patch_settings, no_waiting
+):
     """Fansly pages one request at a time through the API session, so every
     429 comes from a request sent at the current wait."""
     from ofscraper.managers.sessionmanager.ofsession import OFSessionManager
@@ -235,9 +238,7 @@ def test_fansly_paging_gets_through_a_rate_limit(monkeypatch, no_waiting):
         await site.start()
         port = site._server.sockets[0].getsockname()[1]
         monkeypatch.setattr(constants, "API_BASE", f"http://127.0.0.1:{port}/")
-        monkeypatch.setattr(
-            sm.settings, "get_settings", lambda: SimpleNamespace(ssl_verify="false")
-        )
+        patch_settings(ssl_verify="false")
         monkeypatch.setattr(api.normalize, "messages", lambda response, extra: response["messages"])
         monkeypatch.setattr(api.normalize, "missing_account_media_ids", lambda response: [])
         try:

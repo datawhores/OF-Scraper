@@ -159,15 +159,13 @@ def test_a_retried_failure_reported_again_as_skipped_isnt_counted_as_failed(
     assert batch.totals["failed"] == 0
 
 
-def test_text_only_is_not_a_failed_media_batch(monkeypatch, batch):
+def test_text_only_is_not_a_failed_media_batch(monkeypatch, batch, patch_settings):
     from unittest.mock import AsyncMock
 
     # Real batch, retry and process_dicts. Replace text I/O and network.
     for media in batch.media:
         media.post = SimpleNamespace(id=media.id, text_status="saved")
-    monkeypatch.setattr(
-        download.settings, "get_settings", lambda: SimpleNamespace(text=True, text_only=True)
-    )
+    patch_settings(text=True, text_only=True)
     write_text = AsyncMock()
     monkeypatch.setattr(download, "textDownloader", write_text)
     with asyncio.Runner() as runner:
@@ -178,9 +176,14 @@ def test_text_only_is_not_a_failed_media_batch(monkeypatch, batch):
         batch.refill.call_count,
         batch.totals["failed"],
     ) == (1, 0, 0)
+    assert [call.args[1] for call in batch.updates.call_args_list] == [
+        "[skipped]"
+    ] * len(batch.media)
 
 
-def test_text_only_reports_failed_writes_for_every_row_of_the_post(monkeypatch, batch):
+def test_text_only_reports_failed_writes_for_every_row_of_the_post(
+    monkeypatch, batch, patch_settings
+):
     import ofscraper.utils.text as text
     from ofscraper.classes.of.posts import Post
 
@@ -189,10 +192,7 @@ def test_text_only_reports_failed_writes_for_every_row_of_the_post(monkeypatch, 
             {"id": pid, "text": "caption" if pid != 30 else ""}, 1, "a_creator", "timeline"
         )
     monkeypatch.setattr(check.manager.Manager, "stats_manager", Mock(), raising=False)
-    monkeypatch.setattr(
-        download.settings, "get_settings",
-        lambda: SimpleNamespace(text=True, text_only=True, force_all=False, force_model_unique=False),
-    )
+    patch_settings(text=True, text_only=True, force_all=False, force_model_unique=False)
     monkeypatch.setattr(text, "logging", Mock())
     monkeypatch.setattr(text, "file_text", lambda value: value)
     original_write = text._write_text
@@ -290,7 +290,9 @@ def test_old_batch_name_still_works_for_the_gui_patch():
 
 
 @pytest.mark.parametrize("callback", [False, True], ids=["normal-scrape", "callback"])
-def test_downloader_results_totals_concurrency_and_log(monkeypatch, caplog, callback):
+def test_downloader_results_totals_concurrency_and_log(
+    monkeypatch, caplog, callback, patch_settings
+):
     media = [_media(i) for i in range(5)]
     # Exercise successful media types, intentional skip, and a raised failure.
     outcomes = {0: "images", 1: "videos", 2: "audios", 3: "forced_skipped"}
@@ -316,7 +318,7 @@ def test_downloader_results_totals_concurrency_and_log(monkeypatch, caplog, call
     async def session():
         yield object()
 
-    monkeypatch.setattr(download.settings, "get_settings", lambda: SimpleNamespace(text=False, text_only=False))
+    patch_settings(text=False, text_only=False)
     monkeypatch.setattr(download, "get_max_workers", lambda: 2)
     monkeypatch.setattr(download.manager, "Manager", SimpleNamespace(session=SimpleNamespace(get_download_session=session)))
     monkeypatch.setattr(download.progress_utils, "setup_live", lambda _: nullcontext())
@@ -384,7 +386,7 @@ def test_missing_queue_row_leaves_downloading_state(monkeypatch):
     monkeypatch.setattr(check, "final_action", Mock())
     monkeypatch.setattr(check.manager, "Manager", Mock())
     check._process_queued_rows()
-    assert row["download_cart"] in ("[failed]", "[added]")
+    assert row["download_cart"] == "[failed]"
 
 
 def test_failed_refill_does_not_release_a_new_send_of_a_finished_row(monkeypatch, batch):
@@ -568,7 +570,7 @@ IDS = {"creator_a": "111", "creator_b": "222"}
 NAMES = {v: k for k, v in IDS.items()}
 
 
-def _refill(monkeypatch, command, model_id):
+def _refill(monkeypatch, patch_settings, command, model_id):
     fetched = []
     processed = []
 
@@ -592,7 +594,7 @@ def _refill(monkeypatch, command, model_id):
     async def fake_session(**kwargs):
         yield object()
 
-    current = SimpleNamespace(
+    patch_settings(
         command=command,
         force=False,
         file=None,
@@ -602,7 +604,6 @@ def _refill(monkeypatch, command, model_id):
         check_area=["Timeline"],
         timeline_strict=False,
     )
-    monkeypatch.setattr(check.settings, "get_settings", lambda: current)
     monkeypatch.setattr(check.manager, "Manager", SimpleNamespace(session=SimpleNamespace(aget_ofsession=fake_session)))
     monkeypatch.setattr(check.auth_requests, "make_headers", lambda: None)
     monkeypatch.setattr(check.profile, "get_id", lambda name, **kw: IDS[name])
@@ -629,8 +630,10 @@ def _refill(monkeypatch, command, model_id):
 
 
 @pytest.mark.parametrize("command", ["post_check", "msg_check", "paid_check", "story_check"])
-def test_refill_fetches_and_processes_only_the_failing_creator(monkeypatch, command):
-    fetched, processed = _refill(monkeypatch, command, 222)
+def test_refill_fetches_and_processes_only_the_failing_creator(
+    monkeypatch, patch_settings, command
+):
+    fetched, processed = _refill(monkeypatch, patch_settings, command, 222)
     assert fetched and set(fetched) == {"222"}
     assert processed == ["222"]
 
@@ -822,9 +825,10 @@ def test_stop_exception_during_paid_refresh_restores_pending_rows(monkeypatch, r
     ]
 
 
-def test_text_only_turned_on_mid_batch_keeps_downloaded_rows(monkeypatch, batch):
-    options = SimpleNamespace(text_only=False)
-    monkeypatch.setattr(check.settings, "get_settings", lambda: options)
+def test_text_only_turned_on_mid_batch_keeps_downloaded_rows(
+    monkeypatch, batch, patch_settings
+):
+    options = patch_settings(text_only=False)
     for media in batch.media:
         media.post = SimpleNamespace(id=media.id, text_status="saved")
 
