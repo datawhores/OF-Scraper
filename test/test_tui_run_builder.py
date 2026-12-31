@@ -534,6 +534,55 @@ def test_download_with_scrape_paid_still_needs_creators():
     assert validate_run_config(only_paid) == []
 
 
+def test_a_filter_that_is_on_stays_marked():
+    async def _exercise():
+        app = RunBuilderApp(_sample_creators(), snapshot=_sample_snapshot())
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            button = app.screen.query_one("#rb_flt_renew", Button)
+            plain = button.styles.background
+            for mark, colour_changed in (("✓ ", True), ("", False)):
+                button.press()
+                await pilot.pause()
+                # Textual takes "-active" off 0.2s after a press; conftest
+                # turns that off, so it's done here
+                button.remove_class("-active")
+                await pilot.pause()
+                assert (button.styles.background != plain) is colour_changed
+                assert str(button.label) == f"{mark}Auto-Renew"
+
+    asyncio.run(_exercise())
+
+
+def test_clear_puts_the_creator_list_back_to_its_defaults():
+    async def _exercise():
+        app = RunBuilderApp(_sample_creators(), snapshot=_sample_snapshot())
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            await pilot.click("#rb_sel_all")
+            for name in ("active", "paid", "renew"):
+                await pilot.click(f"#rb_flt_{name}")
+            screen.query_one("#rb_search", Input).value = "b_"
+            await pilot.pause()
+            assert [r.username for r in screen._visible_creators] == ["b_paid"]
+
+            await pilot.click("#rb_sel_clear")
+            await pilot.pause()
+            assert screen.query_one("#rb_search", Input).value == ""
+            assert [r.username for r in screen._visible_creators] == [
+                "a_creator",
+                "b_paid",
+                "c_expired",
+            ]
+            # also the creators the filters were hiding
+            assert screen.current_config().usernames == ()
+            for name in ("active", "free", "paid", "renew"):
+                assert not str(screen.query_one(f"#rb_flt_{name}", Button).label).startswith("✓")
+
+    asyncio.run(_exercise())
+
+
 def test_run_builder_save_and_load_presets_via_modals():
     stored: dict[str, dict] = {}
 
