@@ -159,16 +159,25 @@ def test_fansly_manual_auth_refuses_to_print_when_tui_owns_terminal(monkeypatch)
     assert printed == []
 
 
-@pytest.mark.parametrize("bad_auth", [None, "{not json"], ids=["missing", "corrupt"])
+@pytest.mark.parametrize(
+    "bad_auth",
+    [None, "{not json", "{}", "blank"],
+    ids=["missing", "corrupt", "empty-dict", "blank-fields"],
+)
 def test_missing_or_corrupt_onlyfans_auth_never_prints_under_tui(
     headless, monkeypatch, tmp_path, caplog, bad_auth
 ):
+    import json
+
     from ofscraper.classes.live_tui import run_live_tui
+    import ofscraper.utils.auth.utils.dict as auth_dict
     import ofscraper.utils.console as console_mod
     import ofscraper.utils.paths.common as common_paths
 
     auth_file = tmp_path / "auth.json"
-    if bad_auth is not None:
+    if bad_auth == "blank":
+        auth_file.write_text(json.dumps(auth_dict.get_empty()), encoding="utf-8")
+    elif bad_auth is not None:
         auth_file.write_text(bad_auth, encoding="utf-8")
     printed = []
     other = SimpleNamespace(print=lambda *a, **k: printed.append(a))
