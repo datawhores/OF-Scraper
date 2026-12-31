@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import copy
+import logging
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, ClassVar
@@ -252,7 +253,6 @@ SETTINGS_EDITOR_CSS = (
     width: 100%;
     padding: 1;
     border: solid $panel;
-    layout: vertical;
 }
 
 #se_conn_results.-hidden {
@@ -296,6 +296,8 @@ SETTINGS_EDITOR_CSS = (
 }
 """
 )
+
+log = logging.getLogger("shared")
 
 _PATH_WATCHED_KEYS = frozenset(
     {
@@ -425,6 +427,10 @@ def _run_outside_event_loop(runner: Callable[[], None]) -> None:
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ofscraper-auth") as pool:
         # with the context, so that Esc leaves the prompts (see cancel_scope)
         pool.submit(contextvars.copy_context().run, runner).result()
+
+
+def _check_names(results: list[dict[str, str]]) -> str:
+    return ", ".join(dict.fromkeys(str(r.get("check", "")) for r in results))
 
 
 class SettingsEditorScreen(Screen[bool]):
@@ -1169,13 +1175,19 @@ class SettingsEditorScreen(Screen[bool]):
         if error is not None or results is None:
             self._set_status(f"Connection test failed: {error}", level="error")
             return
-        self._render_connection_results(results)
-        has_fail = any(r.get("status") == "FAIL" for r in results)
-        has_warn = any(r.get("status") == "WARN" for r in results)
-        if has_fail:
-            self._set_status("Connection test reported failures.", level="error")
-        elif has_warn:
-            self._set_status("Connection test finished with warnings.")
+        # what needs a look first: the list is longer than most windows
+        first = {"FAIL": 0, "WARN": 1}
+        self._render_connection_results(sorted(results, key=lambda r: first.get(r.get("status", ""), 2)))
+        failed = [r for r in results if r.get("status") == "FAIL"]
+        warned = [r for r in results if r.get("status") == "WARN"]
+        for r in failed + warned:
+            log.warning(f"Test Connection: {r.get('status')} {r.get('check')}: {r.get('detail')}")
+        if failed:
+            self._set_status(f"Problems found: {_check_names(failed)}. Details are above.", level="error")
+        elif warned:
+            login = next((r for r in results if str(r.get("check", "")).endswith(" login")), {})
+            works = "The login works. " if login.get("status") == "PASS" else ""
+            self._set_status(f"{works}Warnings: {_check_names(warned)}. Details are above.")
         else:
             self._set_status("Connection test passed.", level="ok")
 

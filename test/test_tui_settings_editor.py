@@ -488,7 +488,7 @@ def test_settings_editor_live_path_preview_overrides_and_search():
     asyncio.run(_exercise())
 
 
-def test_settings_editor_auth_and_profiles_tab():
+def test_settings_editor_auth_and_profiles_tab(caplog):
     state = {
         "site": "OnlyFans",
         "site_key": "onlyfans",
@@ -575,6 +575,12 @@ def test_settings_editor_auth_and_profiles_tab():
             conn_text = str(screen.query_one("#se_conn_results", Static).render())
             assert "PASS" in conn_text and "OnlyFans login" in conn_text
             assert "WARN" in conn_text and "ffmpeg" in conn_text
+            # the box is tall enough to show it, with the warning first
+            assert screen.query_one("#se_conn_results", Static).content_size.height == 2
+            assert conn_text.index("ffmpeg") < conn_text.index("OnlyFans login")
+            status = str(screen.query_one("#se_status_msg", Static).render())
+            assert status == "The login works. Warnings: ffmpeg. Details are above."
+            assert "WARN ffmpeg: not configured" in caplog.text
 
             # Create a new profile via TextInputModal
             await pilot.click("#se_btn_create_profile")
