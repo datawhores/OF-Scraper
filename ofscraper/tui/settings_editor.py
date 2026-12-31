@@ -7,6 +7,7 @@ during cold CLI imports.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import copy
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -422,7 +423,8 @@ def _run_outside_event_loop(runner: Callable[[], None]) -> None:
     Anything the runner raises is raised again here.
     """
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ofscraper-auth") as pool:
-        pool.submit(runner).result()
+        # with the context, so that Esc leaves the prompts (see cancel_scope)
+        pool.submit(contextvars.copy_context().run, runner).result()
 
 
 class SettingsEditorScreen(Screen[bool]):
