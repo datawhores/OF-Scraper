@@ -32,6 +32,8 @@ from ofscraper.tui.settings_model import AuthSummary, auth_ready, collect_auth_s
 from ofscraper.tui.state import StatusSnapshot, collect_status_snapshot
 from ofscraper.tui.theme import COMPACT_WIDTH
 from ofscraper.tui.tools_screen import TOOLS_SCREEN_CSS, ToolsDiagnosticsScreen
+from ofscraper.tui.watch_config import WatchConfig, default_watch_config
+from ofscraper.tui.watch_screen import WATCH_SCREEN_CSS, WatchScreen
 from ofscraper.tui.widgets import (
     ChoiceModal,
     ResponsiveFooter,
@@ -45,6 +47,8 @@ HOME_SHELL_CSS = (
     + SETTINGS_EDITOR_CSS
     + "\n"
     + TOOLS_SCREEN_CSS
+    + "\n"
+    + WATCH_SCREEN_CSS
     + """
 #home_root {
     height: 1fr;
@@ -196,8 +200,9 @@ _WORKSPACE_ASCII_BANNER = "\n".join(
 class ShellAction:
     """Action handed back to ``menu.main_menu_action`` when leaving the TUI shell."""
 
-    kind: str  # "run" | "check" | "live" | "quit"
+    kind: str  # "run" | "check" | "live" | "watch" | "quit"
     run_result: RunBuilderResult | None = None
+    watch_config: WatchConfig | None = None
 
 
 class HelpModal(ModalScreen[None]):
@@ -214,7 +219,7 @@ class HelpModal(ModalScreen[None]):
             yield Static("OF-Scraper Keyboard Shortcuts", classes="ofsc_modal_title")
             yield Static(
                 "Global:\n"
-                "  1-6     Open Scrape, Check Mode, Livestreams, Manual, Tools, Settings\n"
+                "  1-6     Open Scrape, Check Mode, Watch, Manual, Tools, Settings\n"
                 "  s       Switch active site (session or profile default)\n"
                 "  p       Switch active profile\n"
                 "  r       Refresh creators list\n"
@@ -291,7 +296,7 @@ class HomeScreen(Screen[ShellAction]):
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("1", "open_scrape", "Scrape"),
         Binding("2", "open_check", "Check"),
-        Binding("3", "open_live", "Livestreams"),
+        Binding("3", "open_live", "Watch"),
         Binding("4", "open_manual", "Manual"),
         Binding("5", "open_tools", "Tools"),
         Binding("6", "open_settings", "Settings"),
@@ -342,6 +347,7 @@ class HomeScreen(Screen[ShellAction]):
 
         self._cached_creators: list[CreatorRow] | None = None
         self._active_run_builder: RunBuilderScreen | None = None
+        self._active_watch_screen: WatchScreen | None = None
 
     def compose(self) -> ComposeResult:
         yield StatusBar(self._snapshot_loader())
@@ -363,8 +369,8 @@ class HomeScreen(Screen[ShellAction]):
                     yield Button("2. Check Mode", id="nav_check", compact=True)
                     yield Static("Check posts, messages, stories, or purchased items.", classes="home_card_desc")
                 with Vertical(classes="home_card"):
-                    yield Button("3. Livestreams", id="nav_live", compact=True)
-                    yield Static("Monitor and record live broadcasts.", classes="home_card_desc")
+                    yield Button("3. Watch", id="nav_live", compact=True)
+                    yield Static("Watch creators for new posts, messages, and livestreams.", classes="home_card_desc")
                 with Vertical(classes="home_card"):
                     yield Button("4. Manual URLs", id="nav_manual", compact=True)
                     yield Static("Paste OnlyFans or Fansly URLs and download directly.", classes="home_card_desc")
@@ -540,9 +546,9 @@ class HomeScreen(Screen[ShellAction]):
     def _update_creators_progress(self, loaded: int, total: int) -> None:
         if not self.is_attached:
             return
-        rb = self._active_run_builder
-        if rb is not None and rb.is_attached and hasattr(rb, "set_load_progress"):
-            rb.set_load_progress(loaded, total)
+        for active in (self._active_run_builder, self._active_watch_screen):
+            if active is not None and active.is_attached and hasattr(active, "set_load_progress"):
+                active.set_load_progress(loaded, total)
 
     def _finish_creators_load(
         self,
@@ -553,8 +559,9 @@ class HomeScreen(Screen[ShellAction]):
             return
         if error is not None or rows is None:
             self._set_banner("")
-            if self._active_run_builder is not None and self._active_run_builder.is_attached:
-                self._active_run_builder.set_loading(False)
+            for active in (self._active_run_builder, self._active_watch_screen):
+                if active is not None and active.is_attached:
+                    active.set_loading(False)
             self.notify(f"Could not load creators: {error}", severity="error")
             return
         self._cached_creators = rows
@@ -565,8 +572,9 @@ class HomeScreen(Screen[ShellAction]):
                 pass
         noun = "creator" if len(rows) == 1 else "creators"
         self._set_banner(f"Loaded {len(rows)} {noun}.")
-        if self._active_run_builder is not None and self._active_run_builder.is_attached:
-            self._active_run_builder.set_creators(rows)
+        for active in (self._active_run_builder, self._active_watch_screen):
+            if active is not None and active.is_attached:
+                active.set_creators(rows)
 
     def action_refresh_creators(self) -> None:
         self._cached_creators = None
@@ -593,11 +601,34 @@ class HomeScreen(Screen[ShellAction]):
         self._open_run_builder(initial_config=RunConfig(mode="check", check_area="posts"))
 
     def action_open_live(self) -> None:
-        # the livestream dashboard runs outside the TUI and would ask for auth
-        # on the console
-        ready, _summary = self._send_to_auth_unless_ready()
-        if ready:
-            self.dismiss(ShellAction(kind="live"))
+        ready, summary = self._send_to_auth_unless_ready()
+        if not ready:
+            return
+        is_fansly = summary.site_key == "fansly"
+        initial = (
+            list(self._cached_creators)
+            if self._cached_creators is not None
+            else self._load_stale_creators()
+        )
+        screen = WatchScreen(
+            initial,
+            initial_config=default_watch_config(),
+            snapshot=self._snapshot_loader(),
+            is_fansly=is_fansly,
+            loading=not initial and self._cached_creators is None,
+        )
+        self._active_watch_screen = screen
+
+        def _on_done(cfg: WatchConfig | None) -> None:
+            self._active_watch_screen = None
+            if cfg is not None:
+                self.dismiss(ShellAction(kind="watch", watch_config=cfg))
+
+        self.app.push_screen(screen, _on_done)
+        if self._cached_creators is None:
+            self._fetch_creators_worker()
+
+    action_open_watch = action_open_live
 
     def action_open_manual(self) -> None:
         self.app.push_screen(
@@ -641,14 +672,19 @@ class HomeScreen(Screen[ShellAction]):
         )
 
     def _sync_active_run_builder_after_switch(self) -> None:
-        rb = self._active_run_builder
-        if rb is None or not rb.is_attached:
-            return
         ready, summary = self._auth_is_ready()
-        rb.update_context(self._snapshot_loader(), is_fansly=(summary.site_key == "fansly"))
-        rb.set_creators([])
-        if ready:
-            rb.set_loading(True)
+        snapshot = self._snapshot_loader()
+        is_fansly = summary.site_key == "fansly"
+        needs_fetch = False
+        for active in (self._active_run_builder, self._active_watch_screen):
+            if active is None or not active.is_attached:
+                continue
+            active.update_context(snapshot, is_fansly=is_fansly)
+            active.set_creators([])
+            if ready:
+                active.set_loading(True)
+                needs_fetch = True
+        if needs_fetch:
             self._fetch_creators_worker()
 
     def action_switch_site(self) -> None:

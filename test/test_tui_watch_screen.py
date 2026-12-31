@@ -1,0 +1,281 @@
+"""Tests for the first-class Watch TUI config model and WatchScreen."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from ofscraper.tui.run_config import CreatorRow
+from ofscraper.tui.watch_config import (
+    WatchConfig,
+    apply_watch_config_to_args,
+    build_watch_cli_argv,
+    build_watch_cli_command,
+    validate_watch_config,
+)
+from ofscraper.tui.watch_screen import WatchApp
+from ofscraper.utils.args.main import AutoDotDict
+from ofscraper.utils.args.parse.commands.main import program
+
+
+def _sample_creators() -> list[CreatorRow]:
+    return [
+        CreatorRow(username="a_creator", active=True, price=0.0, lists=("VIP",)),
+        CreatorRow(username="b_creator", active=True, price=9.99, lists=()),
+        CreatorRow(username="c_creator", active=False, price=4.99, lists=()),
+    ]
+
+
+def test_watch_config_validation_and_cli_preview():
+    default_cfg = WatchConfig()
+    assert validate_watch_config(default_cfg) == []
+    assert build_watch_cli_argv(default_cfg) == ["ofscraper", "watch", "--tui"]
+
+    # Nothing selected to watch
+    empty_areas = WatchConfig(watch_posts=False, watch_messages=False, watch_live=False)
+    assert any("at least one thing" in e for e in validate_watch_config(empty_areas))
+
+    # Selected scope with no creators
+    no_creators = WatchConfig(creator_scope="selected", usernames=())
+    assert any("at least one creator" in e for e in validate_watch_config(no_creators))
+
+    # Posts/messages enabled with no media types
+    no_media = WatchConfig(watch_posts=True, watch_messages=False, watch_live=False, mediatypes=())
+    assert any("at least one media type" in e for e in validate_watch_config(no_media))
+
+    # Livestreams only does NOT require media types
+    live_only = WatchConfig(watch_posts=False, watch_messages=False, watch_live=True, mediatypes=())
+    assert validate_watch_config(live_only) == []
+
+    # Specific creators, messages only, videos only
+    custom = WatchConfig(
+        creator_scope="selected",
+        usernames=("a_creator", "b_creator"),
+        watch_posts=False,
+        watch_messages=True,
+        watch_live=False,
+        mediatypes=("Videos",),
+        mark_read=True,
+    )
+    cmd = build_watch_cli_command(custom)
+    assert "ofscraper watch a_creator b_creator" in cmd
+    assert "--areas messages" in cmd
+    assert "--mediatype videos" in cmd
+    assert "--mark-read a_creator,b_creator" in cmd
+
+
+def test_apply_watch_config_to_args():
+    parsed, command = program.main([], standalone_mode=False, prog_name="OF-Scraper")
+    base = AutoDotDict(parsed, command=command)
+
+    cfg = WatchConfig(
+        creator_scope="selected",
+        usernames=("a_creator",),
+        watch_posts=True,
+        watch_messages=False,
+        watch_live=False,
+        mediatypes=("Videos", "Images"),
+        live_chat=True,  # ignored when watch_live is False
+        mark_read=True,
+    )
+    applied = apply_watch_config_to_args(base, cfg)
+    assert applied.live_tui is True
+    assert applied.live_watch is True
+    assert applied.live is False
+    assert applied.watch_areas == ("posts",)
+    assert applied.usernames == ["a_creator"]
+    assert applied.download_new == ["a_creator"]
+    assert applied.mediatypes == ["Videos", "Images"]
+    assert applied.live_chat is False
+    assert applied.mark_read == ["a_creator"]
+
+
+def test_watch_screen_toggle_areas_mediatypes_and_creators():
+    async def _run() -> WatchConfig | None:
+        app = WatchApp(_sample_creators())
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            # Uncheck Livestreams and New Posts -> Messages only
+            await pilot.click("#watch_area_live")
+            await pilot.click("#watch_area_posts")
+            await pilot.pause()
+            # Uncheck Images and Audios -> Videos only
+            await pilot.click("#watch_mt_images")
+            await pilot.click("#watch_mt_audios")
+            await pilot.pause()
+            # Picking a creator in the table automatically switches to Selected creators
+            app.screen._toggle_username("b_creator")
+            await pilot.pause()
+            await pilot.click("#watch_btn_start")
+            await pilot.pause()
+        return app.return_value
+
+    result = asyncio.run(_run())
+    assert result is not None
+    assert result.creator_scope == "selected"
+    assert result.usernames == ("b_creator",)
+    assert result.watch_posts is False
+    assert result.watch_messages is True
+    assert result.watch_live is False
+    assert result.mediatypes == ("Videos",)
+
+
+def test_scan_command_forwards_explicit_mediatypes():
+    from ofscraper.commands import verbs
+    from ofscraper.sites.onlyfans import download_new
+
+    cmd = download_new.scan_command(
+        "a_creator",
+        [download_new.MESSAGES],
+        raw_argv=["--live-watch", "--mediatype", "Images", "--watch-areas", "messages"],
+        mediatypes=("Videos", "Audios"),
+    )
+    assert "--mediatype" in cmd
+    mt_idx = cmd.index("--mediatype")
+    assert cmd[mt_idx + 1] == "Videos,Audios"
+    assert cmd.count("--mediatype") == 1
+    assert "--watch-areas" not in cmd
+
+    # Under `ofscraper watch a_creator --tui`, `live_tui` subcommand must be stripped
+    # so Click parses the child as a normal download run (no recursive live_tui).
+    tui_parent = verbs.command_line("watch", ["a_creator", "--areas", "posts", "--tui"])
+    child_cmd = download_new.scan_command(
+        "a_creator",
+        [download_new.TIMELINE],
+        raw_argv=tui_parent,
+        mediatypes=("Videos",),
+        site="fansly",
+        profile="alt_profile",
+    )
+    assert "live_tui" not in child_cmd
+    # Strip leading `[python, "-m", "ofscraper"]` (or `[exe]`) to parse with Click
+    cli_args = child_cmd[3:] if child_cmd[1:3] == ["-m", "ofscraper"] else child_cmd[1:]
+    parsed, invoked = program.main(cli_args, standalone_mode=False, prog_name="OF-Scraper")
+    assert invoked != "live_tui"
+    assert "download" in (parsed.get("actions") or ())
+    assert parsed.get("site") == "fansly"
+    assert parsed.get("profile") == "alt_profile"
+    assert not parsed.get("live_watch")
+    assert not parsed.get("watch_areas")
+
+
+def test_watch_screen_space_ignored_when_table_unfocused_and_fansly_interval():
+    async def _run() -> WatchConfig | None:
+        app = WatchApp(_sample_creators(), is_fansly=True)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            # Table is not focused initially; Space must not toggle row 0 or flip scope
+            await pilot.press("space")
+            await pilot.pause()
+            assert app.screen._config.creator_scope == "all"
+            assert app.screen._selected == set()
+            # Update Fansly check interval
+            interval_input = app.screen.query_one("#watch_fansly_interval")
+            interval_input.value = "15"
+            await pilot.pause()
+            preview = build_watch_cli_command(app.screen._config, is_fansly=True)
+            assert "--watch-interval 15" in preview
+            await pilot.click("#watch_btn_start")
+            await pilot.pause()
+        return app.return_value
+
+    result = asyncio.run(_run())
+    assert result is not None
+    assert result.creator_scope == "all"
+    assert result.fansly_interval_minutes == 15
+
+
+def test_watch_regressions_saved_filter_text_markup_lists_after_and_once():
+    from click.testing import CliRunner
+    from rich.text import Text
+
+    from ofscraper.sites.onlyfans import download_new
+    from ofscraper.tui.watch_config import default_watch_mediatypes
+    from ofscraper.utils.args.parse.commands.live_tui import live_tui
+    from ofscraper.utils.live import runtime
+
+    # 2. Saved media filter seeds WatchScreen (ignoring Text)
+    assert default_watch_mediatypes(["Images", "Text"]) == ("Images",)
+    assert default_watch_mediatypes(["Text"]) == ("Images", "Videos", "Audios")
+
+    # 6. Text in mediatypes is stripped before Click parsing so child scans never crash
+    assert runtime._clean_cli_mediatypes(["Images", "Text", "Videos"]) == ["Images", "Videos"]
+    cmd_mt = download_new.scan_command(
+        "a_creator",
+        [download_new.TIMELINE],
+        raw_argv=[],
+        mediatypes=("Images", "Text"),
+    )
+    assert cmd_mt[cmd_mt.index("--mediatype") + 1] == "Images"
+
+    # 1 & 3. keep_creator_filters preserves --user-list / --black-list, and after= sets --after
+    cmd_fansly = download_new.scan_command(
+        "ALL",
+        [download_new.TIMELINE],
+        raw_argv=["--live-watch", "--user-list", "VIP", "--black-list", "Blocked", "-eu", "skip_me"],
+        after="2026-12-30 22:00:00",
+        keep_creator_filters=True,
+    )
+    assert "--user-list" in cmd_fansly and "VIP" in cmd_fansly
+    assert "--black-list" in cmd_fansly and "Blocked" in cmd_fansly
+    assert "-eu" in cmd_fansly and "skip_me" in cmd_fansly
+    # the other choices of creators too, but not --username: ALL is given already
+    filtered = download_new.scan_command(
+        "ALL", [download_new.TIMELINE], raw_argv=["-u", "ALL", "--promo-price-max", "5"], keep_creator_filters=True,
+    )
+    assert filtered[-2:] == ["--promo-price-max", "5"]
+    assert "-u" not in filtered
+    assert "--after" in cmd_fansly and "2026-12-30 22:00:00" in cmd_fansly
+
+    # 4. Selected scope sets watch_ignore_saved_list=True; all scope leaves it False
+    parsed, command = program.main([], standalone_mode=False, prog_name="OF-Scraper")
+    base = AutoDotDict(parsed, command=command)
+    assert apply_watch_config_to_args(base, WatchConfig(creator_scope="selected", usernames=("a_creator",))).watch_ignore_saved_list is True
+    assert apply_watch_config_to_args(base, WatchConfig(creator_scope="all")).watch_ignore_saved_list is False
+
+    # 9. Selected creator cell uses Rich Text("[x]") so markup doesn't strip it to blank
+    async def _check_cell():
+        app = WatchApp(_sample_creators())
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            app.screen._toggle_username("a_creator")
+            await pilot.pause()
+            table = app.screen.query_one("#watch_creator_table")
+            cell = table.get_cell("a_creator", "sel")
+            assert isinstance(cell, Text)
+            assert cell.plain == "[x]"
+
+    asyncio.run(_check_cell())
+
+    # 10. live_tui --once rejects --watch-areas / --download-new / --watch-interval
+    runner = CliRunner()
+    for bad_args in (
+        ["--once", "--watch-areas", "posts"],
+        ["--once", "--download-new", "a_creator"],
+        ["--once", "--watch-interval", "15"],
+    ):
+        res = runner.invoke(live_tui, bad_args)
+        assert res.exit_code == 2
+        assert "cannot be used with --once / --live" in res.output
+
+
+
+
+
+@pytest.mark.parametrize("size", [(120, 30), (150, 45), (80, 24)])
+def test_the_arrow_keys_work_as_soon_as_the_watch_screen_opens(size):
+    async def _exercise():
+        app = WatchApp(_sample_creators())
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause(0.2)
+            assert app.focused.id == "watch_area_posts"
+            await pilot.press("down")
+            assert app.focused.id == "watch_area_messages"
+            await pilot.press("up", "up")
+            assert app.focused.id == "watch_scope_select"
+            pane = app.screen.query_one("#watch_left_pane").content_region
+            audios = app.screen.query_one("#watch_mt_audios").region
+            assert audios.right <= pane.right
+
+    asyncio.run(_exercise())

@@ -161,6 +161,20 @@ def run_livestreams():
         settings.update_args(saved)
 
 
+def run_watch(watch_config):
+    """Run a configured Watch session from the Watch TUI screen until closed."""
+    import ofscraper.sites.fansly.live as live
+
+    checkers.check_auth(include_main_menu=True)
+    saved = settings.get_args(copy=True)
+    args = tui.apply_watch_config_to_args(saved, watch_config)
+    settings.update_args(args)
+    try:
+        live.run_blocking(watch=True, menu=True)
+    finally:
+        settings.update_args(saved)
+
+
 def _execute_run_builder_result(scraping_manager, result, *, monitored: bool = False):
     """Apply a confirmed ``RunBuilderResult`` onto Click-parsed args and execute it.
 
@@ -351,6 +365,8 @@ def run_home_shell_loop(scraping_manager) -> bool:
                 run_check_table()
             elif action.kind == "live":
                 run_livestreams()
+            elif action.kind == "watch" and action.watch_config is not None:
+                run_watch(action.watch_config)
         except interactive.NoConsoleError:
             raise
         except checkers.AuthCheckLeft:

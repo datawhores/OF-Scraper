@@ -40,7 +40,7 @@ def check_dry_run(params, subcommand=None):
 
 
 def check_live_watch_options(params):
-    for name in ("mark_read", "download_new"):
+    for name in ("mark_read", "download_new", "watch_areas", "watch_interval"):
         if params.get(name) and not params.get("live_watch"):
             raise UsageError(f"--{name.replace('_', '-')} needs --live-watch")
 

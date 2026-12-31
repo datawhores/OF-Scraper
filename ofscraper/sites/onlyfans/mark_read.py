@@ -100,10 +100,22 @@ async def run(c, wanted, messages: asyncio.Queue):
         before = []
         while True:
             now = list(creators.values())
+            is_all = bool(getattr(wanted, "is_all", False))
             if now != before:
-                log.info(f"Marking messages from {', '.join(now)} as read" if now else "No longer marking messages as read")
+                if is_all and now:
+                    log.info(f"Marking messages from all active creators ({len(now)}) as read")
+                elif now:
+                    log.info(f"Marking messages from {', '.join(now)} as read")
+                else:
+                    log.info("No longer marking messages as read")
                 before = now
-            await sweep(c, creators)
+            if is_all and len(now) > 25:
+                log.debug(
+                    f"Skipping bulk unread sweep for {len(now)} active creators; "
+                    "marking incoming messages as they arrive"
+                )
+            else:
+                await sweep(c, creators)
             await wanted.wait_for_change(SWEEP_EVERY)
 
     await asyncio.gather(wanted.follow(c), arrivals(), sweeps())

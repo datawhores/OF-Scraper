@@ -70,11 +70,11 @@ def quick(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(download_new.common_paths, "get_config_path", lambda: config)
     monkeypatch.setattr(download_new, "READY_WAITS", (0, 0, 0))
     monkeypatch.setattr(download_new, "LOOKUP_WAITS", (0, 0))
-    monkeypatch.setattr(download_new, "scan_command", lambda name, areas, ids=(), everything=False: (
-        name, sorted(areas), "all" if everything else sorted(ids)))
+    monkeypatch.setattr(download_new, "scan_command", lambda name, areas, ids=(), everything=False, after=None: (
+        name, sorted(areas), "all" if everything else after or sorted(ids)))
 
 
-def scans(site, *events, code=0):
+def scans(site, *events, code=0, since=None):
     """The scans made for these socket messages, ``(name, areas, post ids)`` each."""
     made = []
 
@@ -83,7 +83,7 @@ def scans(site, *events, code=0):
         return code
 
     async def go():
-        arrivals = download_new.Arrivals(site, {str(WANTED): "wanted"}, scan)
+        arrivals = download_new.Arrivals(site, {str(WANTED): "wanted"}, scan, since=since)
         handlers = {download_new.POST_EVENT: [arrivals.on_post], download_new.MESSAGE_EVENT: [arrivals.on_message]}
         worker = asyncio.create_task(arrivals.scans())
         for event in events:
@@ -127,6 +127,50 @@ def test_the_older_post_waits_when_the_ordinary_scan_wasnt_complete(caplog):
     site = OnlyFans(post=[post(True, age=86400)])
     assert scans(site, POSTED, code=4) == [("wanted", ["timeline"], [])]
     assert "status 4" in caplog.text
+
+
+def test_watch_scans_only_from_its_start():
+    """An ordinary scan of a creator who was never downloaded gets all they ever posted."""
+    assert scans(OnlyFans(post=[post(True)]), POSTED, since="start") == [("wanted", ["timeline"], "start")]
+    assert scans(OnlyFans(), event("api2_chat_message", message(True)), since="start") == [
+        ("wanted", ["messages"], "start")]
+
+
+@pytest.mark.parametrize("code", [0, 4])
+def test_watch_gets_an_older_post_that_opens_up_by_its_id_before_the_dated_scan(code):
+    """The dated scan makes the next ordinary run a full one, and a scan by id would undo that."""
+    site = OnlyFans(post=[post(True, age=86400)])
+    assert scans(site, POSTED, code=code, since="start") == [
+        ("wanted", ["timeline"], ["7"]), ("wanted", ["timeline"], "start")]
+
+
+def test_watch_doesnt_scan_everything_when_many_posts_open_up():
+    made = []
+
+    async def scan(command):
+        made.append(command)
+        return 0
+
+    async def go():
+        arrivals = download_new.Arrivals(None, {str(WANTED): "wanted"}, scan, since="start")
+        arrivals.opened.add("wanted")
+        await arrivals._scan_creator("wanted", {"timeline": {"1", "2", "3"}})
+        assert not arrivals.opened
+
+    asyncio.run(go())
+    assert made == [("wanted", ["timeline"], ["1", "2", "3"]), ("wanted", ["timeline"], "start")]
+
+
+def test_watch_with_creators_named_leaves_the_saved_list_out():
+    from ofscraper.utils.live import runtime
+
+    def only_named(**given):
+        return runtime.options(SimpleNamespace(live_watch=True, **given))["watch_only_named"]
+
+    assert only_named(watch_areas=("posts",), usernames=["alice"])
+    assert not only_named(watch_areas=("posts",), usernames=["ALL"])
+    # --live-watch without --watch-areas: the saved list adds to --download-new
+    assert not only_named(usernames=["alice"])
 
 
 @pytest.mark.parametrize("reply", [
@@ -348,3 +392,143 @@ def test_the_option_takes_several_names_and_needs_live_watch():
     with pytest.raises(cloup.UsageError, match="--download-new needs --live-watch"):
         check_live_watch_options({"download_new": ["a"]})
     check_live_watch_options({"download_new": ["a"], "live_watch": True})
+    check_live_watch_options({"watch_areas": ("posts",), "live_watch": True})
+    with pytest.raises(cloup.UsageError, match="--watch-areas needs --live-watch"):
+        check_live_watch_options({"watch_areas": ("posts",), "live_watch": False})
+
+
+def test_arrivals_differentiates_posts_and_messages():
+    async def run():
+        scans = []
+
+        async def fake_scan(cmd):
+            scans.append(cmd)
+            return 0
+
+        # Posts only: ignores message events
+        posts_only = download_new.Arrivals(
+            None,
+            {"1": "a_creator"},
+            scan=fake_scan,
+            areas=("posts",),
+            mediatypes=("Videos",),
+        )
+        posts_only.on_message({"id": "m1", "fromUser": {"id": 1}, "media": [{"id": 10, "canView": True}]})
+        assert not posts_only.tasks
+        assert not posts_only.jobs
+
+        # Messages only: ignores post events and locked-post checks
+        msgs_only = download_new.Arrivals(
+            None,
+            {"1": "a_creator"},
+            scan=fake_scan,
+            areas=("messages",),
+            mediatypes=("Images",),
+        )
+        msgs_only.on_post("p1")
+        assert not msgs_only.tasks
+        await msgs_only.check_locked()
+        assert not msgs_only.jobs
+
+    asyncio.run(run())
+
+
+def test_watch_list_resolves_all_token(tmp_path, monkeypatch):
+    from ofscraper.sites.onlyfans.watch_list import WatchList
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("ofscraper.utils.paths.common.get_config_path", lambda: cfg)
+
+    async def fake_all(_c):
+        return {"10": "alice", "20": "bob"}
+
+    async def run():
+        wl = WatchList(["all"], lambda config=None: [], "missing {}", all_creators=fake_all)
+        task = asyncio.create_task(wl.follow(None))
+        try:
+            await asyncio.wait_for(wl.looked_up.wait(), timeout=2.0)
+            assert wl.is_all is True
+            assert wl.creators == {"10": "alice", "20": "bob"}
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(run())
+
+
+def test_watch_verb_command_line():
+    from ofscraper.commands import verbs
+
+    # Default: all creators, all areas
+    argv = verbs.command_line("watch", [])
+    assert "--live-watch" in argv
+    assert "-u" in argv and "ALL" in argv
+    assert "--download-new" in argv and "all" in argv
+    assert "--watch-areas" in argv and "posts,messages,live" in argv
+
+    # Specific creators, messages only, videos only
+    argv2 = verbs.command_line("watch", ["a_creator", "b_creator", "--areas", "messages", "-mt", "videos"])
+    assert "--live-watch" in argv2
+    assert "--watch-areas" in argv2 and "messages" in argv2
+    assert "--download-new" in argv2 and "a_creator,b_creator" in argv2
+    assert "-mt" in argv2 and "videos" in argv2
+
+    # TUI mode
+    argv3 = verbs.command_line("watch", ["a_creator", "--areas", "posts", "--tui"])
+    assert argv3[0] == "live_tui"
+    assert "--download-new" in argv3 and "a_creator" in argv3
+    assert "--watch-areas" in argv3 and "posts" in argv3
+
+    # Explicit -u flag must NOT inject --download-new all
+    argv4 = verbs.command_line("watch", ["-u", "a_creator"])
+    assert "--download-new" in argv4
+    dl_idx = argv4.index("--download-new")
+    assert argv4[dl_idx + 1] == "a_creator"
+
+    # Mixing positional and -u includes BOTH creators for livestreams and download-new
+    argv5 = verbs.command_line("watch", ["a_creator", "-u", "b_creator"])
+    assert "-u" in argv5
+    u_vals = [argv5[i + 1] for i, tok in enumerate(argv5[:-1]) if tok == "-u"]
+    assert "a_creator" in u_vals and "b_creator" in u_vals
+    dl_idx5 = argv5.index("--download-new")
+    assert argv5[dl_idx5 + 1] == "a_creator,b_creator"
+
+    # Conflicting flags raise VerbError
+    for bad in (["--once"], ["--live"], ["--action", "like"]):
+        with pytest.raises(verbs.VerbError):
+            verbs.command_line("watch", bad)
+
+
+def test_watch_list_survives_http_client_errors(tmp_path, monkeypatch, caplog):
+    import aiohttp
+
+    from ofscraper.sites.onlyfans.watch_list import WatchList
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("ofscraper.utils.paths.common.get_config_path", lambda: cfg)
+
+    calls = 0
+
+    async def flaky_all(_c):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise aiohttp.ClientConnectionError("dropped")
+        return {"10": "a_creator"}
+
+    async def run():
+        wl = WatchList(["all"], lambda config=None: [], "missing {}", all_creators=flaky_all)
+        task = asyncio.create_task(wl.follow(None))
+        try:
+            await asyncio.wait_for(wl.looked_up.wait(), timeout=2.0)
+            assert not task.done()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    with caplog.at_level("WARNING"):
+        asyncio.run(run())
+    assert "Couldn't refresh active creators for watch list" in caplog.text
+

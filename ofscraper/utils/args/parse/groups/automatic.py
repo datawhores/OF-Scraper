@@ -17,6 +17,8 @@ from ofscraper.utils.args.parse.arguments.automatic import (
     mark_read_option,
     profiles_option,
     refresh_users_option,
+    watch_areas_option,
+    watch_interval_option,
 )
 
 # Create the option group
@@ -40,6 +42,8 @@ automatic_options_tuple = (
     live_view_option,
     mark_read_option,
     download_new_option,
+    watch_areas_option,
+    watch_interval_option,
     refresh_users_option,
 )
 automatic_options = click.option_group(

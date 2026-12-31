@@ -1,6 +1,7 @@
 import cloup as click
 
 from ofscraper.utils.args.parse.arguments.automatic import (
+    download_new_option,
     live_chat_option,
     live_interval_option,
     live_jitter_option,
@@ -8,7 +9,10 @@ from ofscraper.utils.args.parse.arguments.automatic import (
     live_view_option,
     mark_read_option,
     refresh_users_option,
+    watch_areas_option,
+    watch_interval_option,
 )
+from ofscraper.utils.args.parse.arguments.media_content import media_type_option
 from ofscraper.utils.args.parse.groups.advanced_processing import (
     advanced_processing_options,
 )
@@ -56,6 +60,10 @@ def live_tui_args(func):
         live_chat_option,
         live_view_option,
         mark_read_option,
+        download_new_option,
+        watch_areas_option,
+        watch_interval_option,
+        media_type_option,
         refresh_users_option,
         help="Control livestream polling, concurrency, and Fansly live chat capture",
     )
@@ -67,6 +75,12 @@ def live_tui_args(func):
     @advanced_options
     @click.pass_context
     def wrapper(ctx, *args, **kwargs):
+        if ctx.params.get("live"):
+            for name in ("mark_read", "download_new", "watch_areas", "watch_interval"):
+                if ctx.params.get(name):
+                    raise click.UsageError(
+                        f"--{name.replace('_', '-')} cannot be used with --once / --live"
+                    )
         return func(ctx, *args, **kwargs)
 
     return wrapper

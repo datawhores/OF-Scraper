@@ -137,10 +137,51 @@ mark_read_option = click.option(
 
 download_new_option = click.option(
     "--download-new",
-    help="OnlyFans only, with --live-watch: download these creators' new posts and messages as they arrive, with your usual filters. Comma- or space-separated usernames",
+    help="With --live-watch / ofscraper watch: download these creators' new posts and messages as they arrive (OnlyFans real-time socket; Fansly periodic scan). Comma- or space-separated usernames, or 'all' for all active creators",
     default=None,
     multiple=True,
     callback=UsernameParse,
+)
+
+
+def _parse_watch_areas(ctx, param, value):
+    if not value:
+        return None
+    valid = {"posts", "messages", "live"}
+    out = []
+    for raw in value:
+        for part in str(raw).replace(",", " ").split():
+            item = part.strip().lower()
+            if not item:
+                continue
+            if item == "timeline":
+                item = "posts"
+            elif item == "livestreams":
+                item = "live"
+            if item not in valid:
+                raise click.BadParameter(
+                    f"Unknown watch area '{part}'. Choose from: posts, messages, live.",
+                    ctx=ctx,
+                    param=param,
+                )
+            if item not in out:
+                out.append(item)
+    return tuple(out) if out else None
+
+
+watch_areas_option = click.option(
+    "--watch-areas",
+    help="With --live-watch / ofscraper watch: which areas to watch (posts, messages, live). Only what's posted or sent after it starts is downloaded, and posts that open up. Omit to watch livestreams plus any configured download-new areas",
+    default=None,
+    multiple=True,
+    callback=_parse_watch_areas,
+)
+
+watch_interval_option = click.option(
+    "--watch-interval",
+    help="With --live-watch / ofscraper watch on Fansly: minutes between periodic new-post/message scans (default 30)",
+    type=click.IntRange(min=1),
+    default=None,
 )
 
 refresh_users_option = click.option(

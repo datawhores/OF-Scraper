@@ -15,20 +15,28 @@ log = logging.getLogger("shared")
 
 LOOK_EVERY = 5
 RETRY_EVERY = 60
+ALL_REFRESH_EVERY = 300
+ALL_TOKENS = frozenset({"all", "*"})
+
+
+def is_all_token(name: str) -> bool:
+    return isinstance(name, str) and name.strip().lower() in ALL_TOKENS
 
 
 class WatchList:
     """``creators`` holds them as ``{account id: username}`` and is kept up to date by ``follow``."""
 
-    def __init__(self, named, saved, not_found):
+    def __init__(self, named, saved, not_found, *, all_creators=None):
         self.creators = {}
         self.looked_up = asyncio.Event()  # the first time is done
         self.changed = asyncio.Event()
         self._named = list(named or ())
         self._read_saved = saved  # gives the names in a config
         self._not_found = not_found
+        self._all_creators = all_creators  # async (c) -> {uid: username} for "all"
         self._saved = []
         self._stamp = None
+        self.is_all = any(is_all_token(n) for n in self._named)
 
     def names(self) -> list:
         """Who's wanted now. While the file can't be read, as halfway through an edit, its last list stays."""
@@ -48,15 +56,63 @@ class WatchList:
         """Keep ``creators`` up to date until cancelled."""
         known = set()  # the names that don't have to be looked up
         failed, retry_at = [], 0
+        all_map: dict[str, str] = {}
+        all_refresh_at = 0.0
+        was_all = False
         while True:
-            names = self.names()
+            raw_names = self.names()
+            want_all = any(is_all_token(n) for n in raw_names)
+            self.is_all = want_all
+            names = [n for n in raw_names if not is_all_token(n)]
+            now = asyncio.get_running_loop().time()
+            changed = False
+
+            if want_all and self._all_creators is not None:
+                if not was_all or now >= all_refresh_at:
+                    import aiohttp
+                    import httpx
+
+                    try:
+                        fetched = await self._all_creators(c)
+                        if isinstance(fetched, dict):
+                            new_all = {str(uid): str(uname) for uid, uname in fetched.items() if uname}
+                            if new_all != all_map:
+                                changed = True
+                            all_map = new_all
+                            all_refresh_at = now + ALL_REFRESH_EVERY
+                    except (
+                        aiohttp.ClientError,
+                        httpx.HTTPError,
+                        TimeoutError,
+                        OSError,
+                        RuntimeError,
+                        ValueError,
+                        KeyError,
+                        TypeError,
+                    ) as e:
+                        log.warning(f"Couldn't refresh active creators for watch list: {e}")
+                        all_refresh_at = now + RETRY_EVERY
+            elif was_all:
+                if all_map:
+                    all_map = {}
+                    changed = True
+            was_all = want_all
+
             known &= set(names)
-            removed = [uid for uid, name in self.creators.items() if name not in names]
+            keep_ids = set(all_map)
+            removed = [
+                uid for uid, name in self.creators.items()
+                if uid not in keep_ids and name not in names
+            ]
             for uid in removed:
                 del self.creators[uid]
+            if all_map:
+                for uid, uname in all_map.items():
+                    if self.creators.get(uid) != uname:
+                        self.creators[uid] = uname
+                        changed = True
             # one that's taken out and put back is looked up at once
             failed = [name for name in failed if name in names]
-            now = asyncio.get_running_loop().time()
             wanted = [name for name in names if name not in known and (name not in failed or now >= retry_at)]
             found = {}
             if wanted:
@@ -69,7 +125,7 @@ class WatchList:
                 if again:
                     retry_at = asyncio.get_running_loop().time() + RETRY_EVERY
                 failed = [name for name in names if name in again or (name in failed and name not in known)]
-            if found or removed:
+            if found or removed or changed:
                 self.changed.set()
             self.looked_up.set()
             await asyncio.sleep(LOOK_EVERY)

@@ -24,6 +24,13 @@ Records the named creators' livestreams (all followed creators when none
 are named). It keeps watching, as --live-watch does; --once checks once,
 as --live does; --tui opens the live_tui dashboard.
 OPTIONS are any of ofscraper's own, or live_tui's with --tui.""",
+    "watch": """usage: ofscraper watch [CREATORS...] [--areas posts,messages,live] [--tui] [OPTIONS]
+
+Watches the named creators (or all active creators when none or 'all' are
+given) for new posts, new messages, and/or livestreams. Only what's posted or
+sent after it starts is downloaded, not older posts and messages.
+Use --areas (e.g. posts,messages or live) and -mt/--mediatype (e.g. videos,images)
+to control what is watched and downloaded. Pass --tui for the live dashboard.""",
 }
 
 VERBS = tuple(USAGE)
@@ -140,10 +147,68 @@ def _live(options_argv):
     return [*mode, *_users(creators), *options]
 
 
+def _watch(options_argv):
+    extra_flags = {"--tui", "--once"}
+    # Accept --areas as a short alias for --watch-areas
+    normalized = []
+    for word in options_argv:
+        if word == "--areas":
+            normalized.append("--watch-areas")
+        elif word.startswith("--areas="):
+            normalized.append("--watch-areas=" + word.split("=", 1)[1])
+        else:
+            normalized.append(word)
+    pre_options = split(_program(), normalized, extra_flags)[1]
+    if "--once" in pre_options or "--live" in pre_options:
+        raise VerbError("--once / --live doesn't go with watch; use ofscraper live --once instead")
+    use_tui = "--tui" in pre_options
+    cmd = _live_tui() if use_tui else _program()
+    creators, options, given = split(cmd, normalized, extra_flags)
+    options = [o for o in options if o not in extra_flags]
+    actions = {a.lower() for v in given.get("actions", []) for a in re.split(r"[,\s]+", v) if a}
+    other_actions = sorted(actions - {"download"})
+    if other_actions:
+        raise VerbError(f"--action {','.join(other_actions)} doesn't go with watch")
+    raw_areas = given.get("watch_areas") or []
+    areas = {
+        part.strip().lower()
+        for val in raw_areas
+        for part in re.split(r"[,\s]+", val)
+        if part.strip()
+    }
+    if not areas:
+        areas = {"posts", "messages", "live"}
+        options = ["--watch-areas", "posts,messages,live", *options]
+    given_users = [
+        part.strip()
+        for val in given.get("usernames", [])
+        for part in re.split(r"[,\s]+", val)
+        if part.strip()
+    ]
+    explicit_users = [*creators, *given_users]
+    want_all = (not explicit_users) or any(c.strip().lower() in {"all", "*"} for c in explicit_users)
+    dl_targets = []
+    if not given.get("download_new") and ({"posts", "messages", "timeline"} & areas):
+        if want_all:
+            dl_targets = ["--download-new", "all"]
+        else:
+            dl_targets = ["--download-new", ",".join(explicit_users)]
+    user_flags = []
+    if want_all:
+        if not given.get("usernames"):
+            user_flags = ["-u", "ALL"]
+    elif creators:
+        user_flags = _users(creators)
+    if use_tui:
+        return ["live_tui", *user_flags, *dl_targets, *options]
+    mode = [] if "--live-watch" in options else ["--live-watch"]
+    return [*mode, *user_flags, *dl_targets, *options]
+
+
 def command_line(verb, argv):
     """the usual command line for ``ofscraper VERB ARGV``. Raises VerbError
     for options that contradict the verb."""
-    return {"download": _download, "live": _live}[verb](list(argv))
+    return {"download": _download, "live": _live, "watch": _watch}[verb](list(argv))
 
 
 def main(verb, argv, start, lead=()):
