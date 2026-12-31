@@ -225,6 +225,12 @@ class download_session(sessionManager):
         t.iter_chunked = self.chunk_with_limit(t.iter_chunked)
         return t
 
+    async def _curl_funct(self, *args, **kwargs):
+        """Wraps the parent method to add download speed limiting to chunk iteration."""
+        t = await super()._curl_funct(*args, **kwargs)
+        t.iter_chunked = self.chunk_with_limit(t.iter_chunked)
+        return t
+
     def chunk_with_limit(self, funct):
         """Decorator to apply the leaky bucket to an async chunk generator."""
 

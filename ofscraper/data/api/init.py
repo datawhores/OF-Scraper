@@ -15,10 +15,12 @@ import json
 import logging
 import ssl
 import traceback
+from urllib.parse import urlsplit
 
 import aiohttp
 import httpx
 
+import ofscraper.managers.sessionmanager.curl_transport as curl_transport
 import ofscraper.sites as sites
 import ofscraper.utils.auth.request as auth_requests
 import ofscraper.utils.console as console
@@ -43,13 +45,33 @@ def print_sign_status():
         console.get_shared_console().print("Status - [bold red]🔴 DOWN[/bold red]")
 
 
+def _url_host(url) -> str | None:
+    if not url:
+        return None
+    host = getattr(url, "host", None)
+    if host:
+        return host
+    try:
+        return urlsplit(str(url)).hostname
+    except ValueError:
+        return None
+
+
 def _host(e: Exception) -> str:
     try:
         if isinstance(e, aiohttp.ClientResponseError):
-            return e.request_info.url.host
+            return e.request_info.url.host or "the server"
         if isinstance(e, aiohttp.ClientConnectorError):
-            return e.host
-        return e.request.url.host
+            return e.host or "the server"
+        req = getattr(e, "request", None)
+        host = _url_host(getattr(req, "url", None))
+        if host:
+            return host
+        resp = getattr(e, "response", None)
+        host = _url_host(getattr(resp, "url", None))
+        if host:
+            return host
+        return "the server"
     except (AttributeError, RuntimeError):
         return "the server"
 
@@ -89,7 +111,8 @@ def unavailable_message(e: Exception) -> str | None:
     """
     Returns a message for a failure that says nothing about the auth
     (network errors, server errors, a reply that isn't JSON), else None.
-    Covers httpx (the auth check) and aiohttp (the async session) errors.
+    Covers httpx (the auth check), aiohttp (the async session), and
+    curl_cffi (OFSC_BROWSER_TRANSPORT) errors.
     """
     if isinstance(e, aiohttp.ClientHttpProxyError):
         # the proxy refused the tunnel (407 = it wants a login): the status is
@@ -99,10 +122,32 @@ def unavailable_message(e: Exception) -> str | None:
             f"Check your proxy settings. Error: the proxy answered {e.status} "
             f"{e.message}".rstrip()
         )
-    if isinstance(
-        e,
-        (httpx.TransportError, aiohttp.ClientConnectionError, aiohttp.ClientPayloadError),
-    ) or _aiohttp_total_timeout(e):
+    if isinstance(e, curl_transport.CurlProxyError):
+        detail = " ".join(str(e).split())[:200]
+        message = (
+            f"Couldn't reach {_host(e)} through the proxy (connection failed). "
+            "Check your proxy settings."
+        )
+        if detail:
+            message += f" Error: {detail}"
+        return message
+    if isinstance(e, curl_transport.CurlCertificateVerifyError):
+        detail = " ".join(str(e).split())[:200]
+        reason = f" ({detail})" if detail else ""
+        return (
+            f"Couldn't verify the certificate of {_host(e)}{reason}. "
+            "A proxy, VPN or antivirus may be intercepting HTTPS, "
+            "or this Python has no CA certificates."
+        )
+    curl_status = curl_transport.http_status(e)
+    if (
+        isinstance(
+            e,
+            (httpx.TransportError, aiohttp.ClientConnectionError, aiohttp.ClientPayloadError),
+        )
+        or (isinstance(e, curl_transport.CurlError) and curl_status is None)
+        or _aiohttp_total_timeout(e)
+    ):
         cert_error = _cert_error(e)
         if cert_error:
             # the server was reached: the connection isn't the problem
@@ -111,9 +156,11 @@ def unavailable_message(e: Exception) -> str | None:
                 f"({cert_error.verify_message}). A proxy, VPN or antivirus may be "
                 "intercepting HTTPS, or this Python has no CA certificates."
             )
-        timed_out = isinstance(
-            e, (httpx.TimeoutException, aiohttp.ServerTimeoutError)
-        ) or _aiohttp_total_timeout(e)
+        timed_out = (
+            isinstance(e, (httpx.TimeoutException, aiohttp.ServerTimeoutError))
+            or curl_transport.is_timeout_error(e)
+            or _aiohttp_total_timeout(e)
+        )
         reason = "timed out" if timed_out else "connection failed"
         message = f"Couldn't reach {_host(e)} ({reason}). Check your connection or VPN."
         # the cause (DNS, refused, reset, proxy, TLS) is otherwise only in the
@@ -126,6 +173,8 @@ def unavailable_message(e: Exception) -> str | None:
         status = e.response.status_code
     elif isinstance(e, aiohttp.ClientResponseError):
         status = e.status
+    elif curl_status is not None:
+        status = curl_status
     else:
         status = None
     if status == 429:

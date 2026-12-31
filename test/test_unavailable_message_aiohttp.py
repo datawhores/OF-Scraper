@@ -16,6 +16,7 @@ from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
 import ofscraper.__main__  # noqa: F401  resolves the settings/console import cycle
+import ofscraper.managers.sessionmanager.curl_transport as curl_transport
 from ofscraper.data.api.init import unavailable_message
 
 HOST = "onlyfans.com"
@@ -263,3 +264,70 @@ def test_httpx_messages_unchanged():
     )
     assert unavailable_message(_httpx_status_error(401)) is None
     assert unavailable_message(ValueError("x")) is None
+
+
+def _curl_status_error(status, url=URL_):
+    from types import SimpleNamespace
+
+    err = curl_transport.CurlHTTPError(f"HTTP Error {status}")
+    err.response = SimpleNamespace(status_code=status, url=url)
+    err.request = SimpleNamespace(url=url, headers={})
+    return err
+
+
+def test_curl_http_status_errors():
+    assert unavailable_message(_curl_status_error(429)) == (
+        f"{HOST} is rate limiting requests. Try again later."
+    )
+    assert unavailable_message(_curl_status_error(500)) == (
+        f"{HOST} returned 500: the server had an error. Try again later."
+    )
+    assert unavailable_message(_curl_status_error(503)) == (
+        f"{HOST} returned 503: the server had an error. Try again later."
+    )
+    for status in (400, 401, 403, 404):
+        assert unavailable_message(_curl_status_error(status)) is None
+
+
+def test_curl_transport_network_timeout_cert_and_proxy_errors():
+    from types import SimpleNamespace
+
+    from curl_cffi.requests import exceptions as cex
+
+    timeout_err = cex.Timeout("Operation timed out", 28)
+    timeout_err.request = SimpleNamespace(url=URL_, headers={})
+    assert unavailable_message(timeout_err) == (
+        f"Couldn't reach {HOST} (timed out). Check your connection or VPN."
+    )
+
+    conn_err = cex.ConnectionError("Failed to connect to host", 7)
+    conn_err.request = SimpleNamespace(url=URL_, headers={})
+    msg = unavailable_message(conn_err)
+    assert msg.startswith(
+        f"Couldn't reach {HOST} (connection failed). Check your connection or VPN. Error: "
+    )
+    assert "Failed to connect" in msg
+
+    cert_err = cex.CertificateVerifyError("SSL certificate problem: self-signed", 60)
+    cert_err.request = SimpleNamespace(url=URL_, headers={})
+    cert_msg = unavailable_message(cert_err)
+    assert cert_msg.startswith(f"Couldn't verify the certificate of {HOST}")
+    assert "self-signed" in cert_msg
+
+    proxy_err = cex.ProxyError("CONNECT tunnel failed, response 407", 56)
+    proxy_err.request = SimpleNamespace(url=URL_, headers={})
+    proxy_msg = unavailable_message(proxy_err)
+    assert proxy_msg.startswith(
+        f"Couldn't reach {HOST} through the proxy (connection failed). Check your proxy settings."
+    )
+    assert "407" in proxy_msg
+
+    # IncompleteRead subclasses CurlHTTPError with response=None (partial body):
+    # must still be treated as a connection failure, not None.
+    partial_err = cex.IncompleteRead("transfer closed with bytes remaining", 18)
+    partial_err.request = SimpleNamespace(url=URL_, headers={})
+    partial_msg = unavailable_message(partial_err)
+    assert partial_msg.startswith(
+        f"Couldn't reach {HOST} (connection failed). Check your connection or VPN."
+    )
+

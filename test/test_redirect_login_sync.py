@@ -170,11 +170,16 @@ def test_redirect_to_an_unlisted_host_gets_no_login(caplog):
 
 
 def test_caller_headers_still_go_to_the_unlisted_host():
-    result, seen = _run(_redirect_to("unlisted"), headers={"Range": "bytes=10-"})
+    result, seen = _run(
+        _redirect_to("unlisted"),
+        headers={"Range": "bytes=10-", "Cookie": f"auth_id=1;sess={SESSION};"},
+    )
     assert result == (200, BODY)
     hop = seen[1][2]
     assert hop.get("Range") == "bytes=10-"
     assert not set(LOGIN) & _names(hop)
+    assert SESSION not in hop.get("Cookie", "")
+    assert "cookie" not in _names(hop)
 
 
 def test_redirect_to_another_allowed_host_keeps_the_login():
