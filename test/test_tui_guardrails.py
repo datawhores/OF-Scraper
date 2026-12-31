@@ -25,6 +25,7 @@ from ofscraper.tui.settings_editor import SettingsEditorApp, SettingsEditorScree
 from ofscraper.tui.settings_model import AuthSummary, builtin_default_config
 from ofscraper.tui.state import AUTH_OK, StatusSnapshot
 from ofscraper.tui.tools_screen import ToolsDiagnosticsApp, ToolsDiagnosticsScreen
+from ofscraper.tui.watch_screen import WatchApp, WatchScreen
 
 
 def _snapshot() -> StatusSnapshot:
@@ -126,6 +127,17 @@ def test_primary_screens_mount_with_valid_focus_and_non_empty_geometry(size):
             assert isinstance(td_app.screen, ToolsDiagnosticsScreen)
             assert td_app.screen.region.area > 0
             assert not isinstance(td_app.focused, VerticalScroll)
+
+        # WatchScreen: mounts with valid focus and non-empty table/preview geometry
+        watch_app = WatchApp(_creators(), snapshot=_snapshot())
+        async with watch_app.run_test(size=size) as pilot:
+            await pilot.pause()
+            assert isinstance(watch_app.screen, WatchScreen)
+            assert watch_app.focused is not None
+            assert not isinstance(watch_app.focused, VerticalScroll)
+            assert watch_app.screen.region.area > 0
+            assert watch_app.screen.query_one("#watch_creator_table").region.area > 0
+            assert watch_app.screen.query_one("#watch_cli_preview", Static).content_size.height > 0
 
     asyncio.run(_exercise())
 

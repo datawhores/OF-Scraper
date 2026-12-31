@@ -25,7 +25,7 @@ from collections.abc import Callable
 from typing import Any
 
 NATIVE_MODULES: tuple[str, ...] = (
-    "cryptography.hazmat.primitives.ciphers.aead",
+    "cryptography.hazmat.primitives.asymmetric.ec",
     "curl_cffi.requests",
     "ofscraper.sites.onlyfans.live_agora",
 )
