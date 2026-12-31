@@ -117,9 +117,10 @@ SECTION_KEYS = {
     "advanced_options": ["cache-mode", "database_url", "default_black_list", "default_user_list",
                          "downloadbars",
                          "dynamic-mode-default", "env_files", "incremental_downloads",
-                         "infinite_loop_action_mode", "logs_expire_time", "remove_hash_match",
+                         "infinite_loop_action_mode", "logs_expire_time", "open_in_scrape",
+                         "remove_hash_match",
                          "rotate_logs", "sanitize_text", "skip_unavailable_content", "ssl_verify",
-                         "start_in_scrape", "temp_dir"],
+                         "temp_dir"],
     # alert_script was added on purpose (plan 15): runs when something needs a person
     "script_options": ["after_action_script", "after_download_script", "alert_script",
                        "naming_script", "post_script", "skip_download_script"],

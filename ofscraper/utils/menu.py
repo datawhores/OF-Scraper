@@ -327,7 +327,7 @@ def run_home_shell_loop(scraping_manager) -> bool:
     banner_error = False
     while True:
         try:
-            start_ws = "scrape" if config_data.get_start_in_scrape() else None
+            start_ws = "scrape" if config_data.get_open_in_scrape() else None
             action = launch_home_shell(
                 creators_loader=_load_creator_rows_noninteractive,
                 cached_creators_loader=_load_cached_creator_rows,
