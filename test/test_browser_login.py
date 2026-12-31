@@ -504,16 +504,6 @@ def test_safari_prompt_notes_and_full_disk_access_hint(monkeypatch):
     assert prompt.browser_window_login("Chrome") == LOGIN
     assert "upload a file or use your camera" not in said[-1]
 
-    said.clear()
-    monkeypatch.setattr(
-        prompt.browser_cookie3,
-        "safari",
-        lambda **kw: (_ for _ in ()).throw(PermissionError("Operation not permitted")),
-    )
-    assert prompt.browser_cookie_helper({}, "Safari") is None
-    assert "Full Disk Access" in said[-1]
-    assert "Log In With Safari" in said[-1]
-
 
 # ------------------------------------------------------------------ the menu
 
@@ -526,6 +516,8 @@ def test_the_menu_offers_only_the_browsers_that_are_installed(monkeypatch):
     auth_prompts.prompt_for_browser_auth()
     offered = [c for c in shown["choices"] if isinstance(c, str) and c.startswith(browser_login.CHOICE)]
     assert offered == ["Log In With Firefox"]
+    # reading the cookies of the user's own browser is gone: it got half a login
+    assert not any("ookies" in str(getattr(c, "name", c)) for c in shown["choices"])
 
 
 def test_a_login_is_saved_and_a_failed_one_goes_back_to_the_menu(monkeypatch, tmp_path):
