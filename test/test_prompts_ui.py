@@ -341,27 +341,6 @@ def test_other_value_types_are_shown(monkeypatch, value):
     assert str(cells[0].style) == "bold white"
 
 
-def test_browser_auth_submenu_supports_back_and_selection(monkeypatch):
-    import ofscraper.prompts.prompt_groups.auth as auth_prompts
-
-    monkeypatch.setattr(auth_prompts.browser_login, "installed", lambda: [])
-    replies = iter([
-        {"browser": "__cookie_browser__"},
-        {"browser": "__back__"},
-        {"browser": "__cookie_browser__"},
-        {"browser": "Firefox"},
-    ])
-    seen_choices = []
-
-    def fake_batch(*questions):
-        seen_choices.append(questions[0]["choices"])
-        return next(replies)
-
-    monkeypatch.setattr(auth_prompts.promptClasses, "batchConverter", fake_batch)
-    assert auth_prompts.prompt_for_browser_auth() == "Firefox"
-    assert len(seen_choices) == 4
-
-
 def test_price_info_and_filters_have_no_leading_indent_shift(monkeypatch):
     import io
 

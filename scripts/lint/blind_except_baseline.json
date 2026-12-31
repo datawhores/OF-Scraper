@@ -78,7 +78,6 @@
   "ofscraper/sites/onlyfans/site_socket.py:BLE001": 2,
   "ofscraper/utils/auth/request.py:BLE001": 1,
   "ofscraper/utils/auth/utils/error.py:BLE001": 1,
-  "ofscraper/utils/auth/utils/prompt.py:BLE001": 1,
   "ofscraper/utils/config/naming_check.py:BLE001": 1,
   "ofscraper/utils/config/utils/context.py:BLE001": 1,
   "ofscraper/utils/dry_run.py:BLE001": 4,

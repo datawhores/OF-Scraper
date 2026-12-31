@@ -124,74 +124,39 @@ def prompt_for_browser_auth(include_main_menu: bool = True) -> str:
     """
     msg = "How do you want to log in?"
 
-    supported_browsers = [
-        "Chrome", "Chromium", "Firefox", "Opera", "Opera GX",
-        "Edge", "Brave", "Vivaldi", "Safari",
-    ]
-
     main_menu_choice = Choice(name="Go to Main Menu", value="main")
     quit_choice = Choice(name="Quit", value="quit")
 
     # --- Function Logic ---
     name = "browser"
     windows = [f"{browser_login.CHOICE}{found}" for found in browser_login.installed()]
-    cookie_browser_choice = Choice(
-        name="Read cookies from a browser (default profile)",
-        value="__cookie_browser__",
-    )
     choices = [Separator("── Open a browser window (easiest) ──"), *windows] if windows else []
     others = ["Paste From M-rcus' OnlyFans-Cookie-Helper", "Enter Each Field Manually"]
     choices.extend([
         Separator("── Extension / Manual ──"),
         *others,
-        Separator("── Read cookies from browser ──"),
-        cookie_browser_choice,
     ])
 
     choices.append(Separator("──"))
     if include_main_menu:
         choices.append(main_menu_choice)
     choices.append(quit_choice)
-    while True:
-        answer = promptClasses.batchConverter(
-            *[
-                {
-                    "type": "list",
-                    "message": msg,
-                    "name": name,
-                    "choices": choices,
-                    "default": (windows or others)[0],
-                }
-            ]
-        )
+    answer = promptClasses.batchConverter(
+        *[
+            {
+                "type": "list",
+                "message": msg,
+                "name": name,
+                "choices": choices,
+                "default": (windows or others)[0],
+            }
+        ]
+    )
 
-        selected = answer.get(name) if answer else None
-        if not selected:
-            return "quit"
-
-        if selected == "__cookie_browser__":
-            sub = None
-            with promptClasses.cancel_scope():
-                sub = promptClasses.batchConverter(
-                    *[
-                        {
-                            "type": "list",
-                            "message": "Which browser's default profile should cookies be read from?",
-                            "name": name,
-                            "choices": [
-                                *supported_browsers,
-                                Separator("──"),
-                                Choice(name="Back", value="__back__"),
-                            ],
-                        }
-                    ]
-                )
-            chosen = sub.get(name) if sub else None
-            if not chosen or chosen == "__back__":
-                continue
-            return chosen
-
-        return selected
+    selected = answer.get(name) if answer else None
+    if not selected:
+        return "quit"
+    return selected
 
 
 def user_agent_prompt(current):
@@ -205,24 +170,6 @@ def user_agent_prompt(current):
                 "default": current or "",
                 "validate": EmptyInputValidator(),
                 "filter": lambda x: prompt_validators.cleanTextInput(x),
-            }
-        ]
-    )
-    return questions[name]
-
-
-def xbc_prompt(xbc):
-    name = "input"
-    questions = promptClasses.batchConverter(
-        *[
-            {
-                "type": "input",
-                "name": name,
-                "message": "Enter x-bc request header",
-                "instruction": "\nGo to browser network tools to view\nHow to find it: https://cloakedkeys.gitbook.io/ofsc/setup/getting-started/auth\n\n",
-                "validate": EmptyInputValidator(),
-                "filter": lambda x: prompt_validators.cleanTextInput(x),
-                "default": xbc or "",
             }
         ]
     )
