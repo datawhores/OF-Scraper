@@ -147,7 +147,7 @@ jobs:
           fi
 
           echo "Building one-file executable from specs/onefile.spec..."
-          pyinstaller specs/onefile.spec
+          pyinstaller specs/onefile.spec 2>&1 | tee pyinstaller.log
           mv dist/ofscraper_file${EXE_EXT} dist/${EXE_NAME}${EXE_EXT}
           echo "one_file_path=dist/${EXE_NAME}${EXE_EXT}" >> $GITHUB_OUTPUT
           echo "one_file_name=${EXE_NAME}${EXE_EXT}" >> $GITHUB_OUTPUT
@@ -209,7 +209,7 @@ jobs:
           fi
 
           echo "Building one-dir bundle from specs/onedir.spec..."
-          pyinstaller specs/onedir.spec
+          pyinstaller specs/onedir.spec 2>&1 | tee -a pyinstaller.log
           mv dist/ofscraper_dir dist/${DIR_NAME}
 
           echo "Zipping one-dir build..."
@@ -222,6 +222,13 @@ jobs:
           echo "zip_name=${ZIP_NAME}" >> $GITHUB_OUTPUT
           echo "dir_path=dist/${DIR_NAME}" >> $GITHUB_OUTPUT
           echo "dir_name=dist/${DIR_NAME}" >> $GITHUB_OUTPUT
+
+      # PyInstaller only warns when it leaves out a library the app needs. The
+      # builds may fail without stopping the release; this stops it.
+      - name: Check no library is missing
+        shell: bash
+        run: |
+          if grep "Library not found" pyinstaller.log; then exit 1; fi
 
       - name: Upload Zipped One-Dir Artifact
         if: success() && steps.build_onedir_zip.outcome == 'success'
