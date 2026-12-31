@@ -24,10 +24,17 @@ def _current():
 
     try:
         auth = fansly_auth.read_auth() if sites.is_fansly() else auth_dict.get_auth_dict()
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return None
-    # Fansly's reads as blank values when there's no file
-    if not auth or (sites.is_fansly() and not auth.get("authorization_token")):
+    # Fansly's reads as blank values when there's no file; OnlyFans' get_empty()
+    # has all-blank values too.
+    if not isinstance(auth, dict) or not auth:
+        return None
+    if sites.is_fansly():
+        token = auth.get("authorization_token")
+        if not isinstance(token, str) or not token.strip():
+            return None
+    elif not any(v.strip() if isinstance(v, str) else v for v in auth.values()):
         return None
     digest = hashlib.sha256(json.dumps(auth, sort_keys=True).encode()).hexdigest()
     return sites.current_site(), profile_data.get_active_profile(), digest

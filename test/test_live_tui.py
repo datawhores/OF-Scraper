@@ -129,16 +129,57 @@ def headless(tui_env, monkeypatch):
     monkeypatch.setattr(LiveStreamApp, "run", functools.partialmethod(LiveStreamApp.run, headless=True))
 
 
-def test_a_rejected_login_closes_the_screen_without_a_prompt(headless, monkeypatch):
+def test_a_rejected_login_closes_the_screen_without_a_prompt(headless, monkeypatch, caplog):
     from ofscraper.classes.live_tui import run_live_tui
+    import ofscraper.utils.console as console_mod
 
+    printed = []
+    other = SimpleNamespace(print=lambda *a, **k: printed.append(a))
     # OnlyFans, with a saved login the site refuses; everything after that is real
     monkeypatch.setattr(sites, "is_fansly", lambda: False)
     monkeypatch.setattr(checkers, "_need_login", lambda: None)
     monkeypatch.setattr(init, "auth_status", lambda: ("DOWN", None))
     monkeypatch.setattr(checkers.auth_file, "read_auth", lambda: {})
-    with pytest.raises(checkers.LoginNeeded, match="OnlyFans didn't accept the saved login"):
-        run_live_tui(watch=True, runner=_idle_runner, menu=True, login_check=checkers.check_auth)
+    monkeypatch.setattr(console_mod, "get_other_console", lambda: other)
+    with caplog.at_level("ERROR", logger="shared"):
+        with pytest.raises(checkers.LoginNeeded, match="OnlyFans didn't accept the saved login"):
+            run_live_tui(watch=True, runner=_idle_runner, menu=True, login_check=checkers.check_auth)
+    assert printed == []
+    assert "no interactive console" not in caplog.text
+
+
+def test_fansly_manual_auth_refuses_to_print_when_tui_owns_terminal(monkeypatch):
+    import ofscraper.sites.fansly.auth as fansly_auth
+    import ofscraper.utils.interactive as interactive
+
+    printed = []
+    con = SimpleNamespace(print=lambda *a, **k: printed.append(a))
+    with interactive.tui_owns_terminal(), pytest.raises(interactive.NoConsoleError):
+        fansly_auth._manual_auth({}, con)
+    assert printed == []
+
+
+@pytest.mark.parametrize("bad_auth", [None, "{not json"], ids=["missing", "corrupt"])
+def test_missing_or_corrupt_onlyfans_auth_never_prints_under_tui(
+    headless, monkeypatch, tmp_path, caplog, bad_auth
+):
+    from ofscraper.classes.live_tui import run_live_tui
+    import ofscraper.utils.console as console_mod
+    import ofscraper.utils.paths.common as common_paths
+
+    auth_file = tmp_path / "auth.json"
+    if bad_auth is not None:
+        auth_file.write_text(bad_auth, encoding="utf-8")
+    printed = []
+    other = SimpleNamespace(print=lambda *a, **k: printed.append(a))
+    monkeypatch.setattr(sites, "is_fansly", lambda: False)
+    monkeypatch.setattr(common_paths, "get_auth_file", lambda *a, **k: auth_file)
+    monkeypatch.setattr(console_mod, "get_other_console", lambda: other)
+    with caplog.at_level("ERROR", logger="shared"):
+        with pytest.raises(checkers.LoginNeeded, match="OnlyFans didn't accept the saved login"):
+            run_live_tui(watch=True, runner=_idle_runner, menu=True, login_check=checkers.check_auth)
+    assert printed == []
+    assert "no interactive console" not in caplog.text
 
 
 def test_a_login_that_cant_be_checked_says_why(headless, monkeypatch):

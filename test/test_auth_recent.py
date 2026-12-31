@@ -69,15 +69,21 @@ def test_a_missing_or_empty_fansly_login_is_checked(login, monkeypatch):
     monkeypatch.setattr(fansly_auth, "read_auth", lambda: auth)
     recent.worked()
     assert not recent.worked_recently()
+    auth["authorization_token"] = "   "
+    recent.worked()
+    assert not recent.worked_recently()
     auth["authorization_token"] = "token"
     recent.worked()
     assert recent.worked_recently()
 
 
 def test_an_onlyfans_file_with_no_login_in_it_is_checked(login):
-    login["file"].write_text(json.dumps({"auth": None}), encoding="utf-8")
-    recent.worked()
-    assert not recent.worked_recently()
+    import ofscraper.utils.auth.utils.dict as auth_dict
+
+    for payload in ({"auth": None}, auth_dict.get_empty(), {"auth": auth_dict.get_empty()}, 123, {"auth": 123}):
+        login["file"].write_text(json.dumps(payload), encoding="utf-8")
+        recent.worked()
+        assert not recent.worked_recently(), f"should reject {payload!r}"
 
 
 def test_the_login_check_remembers_and_forgets(login, monkeypatch):

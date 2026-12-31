@@ -38,6 +38,8 @@ def handle_auth_errors(e: Exception,include_main_menu:bool=False) -> str | None:
         str | None: "quit" or "main" if the user chooses to exit,
                     or None if the user fixes the issue and the operation should be retried.
     """
+    if interactive.tui_active():
+        interactive.require_console("OnlyFans login")
     # auth messages show even while a screen has quieted the shared console
     console = console_.get_other_console()
     if isinstance(e, FileNotFoundError):
