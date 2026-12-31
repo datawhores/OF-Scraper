@@ -11,6 +11,7 @@ from textual.widgets import Button, Input, OptionList, Select, Static
 from textual.widgets._select import SelectOverlay
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
+import ofscraper.tui.arrow_keys as arrow_keys
 import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.tui import (
     StatusSnapshot,
@@ -311,6 +312,31 @@ def test_text_input_modal_validation_and_submit():
             await pilot.press("escape")
             await pilot.pause()
             assert app.modal_result is None
+
+    asyncio.run(_run())
+
+
+def test_choosing_a_theme_applies_and_saves_it(monkeypatch):
+    saved = []
+    monkeypatch.setattr(arrow_keys, "_load_saved_theme", lambda: None)
+    monkeypatch.setattr(arrow_keys, "_save_theme", saved.append)
+
+    class _ThemeApp(ArrowKeysApp):
+        CSS = SHARED_TUI_CSS
+
+    async def _run():
+        app = _ThemeApp()
+        async with app.run_test(size=(100, 40)) as pilot:
+            await pilot.press("t")
+            await pilot.pause()
+            themes = app.screen.query_one("#modal_choices", OptionList)
+            # the list opens on the theme in use
+            assert themes.highlighted == sorted(app.available_themes).index(app.theme)
+            themes.highlighted = sorted(app.available_themes).index("dracula")
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.theme == "dracula"
+            assert saved == ["dracula"]
 
     asyncio.run(_run())
 

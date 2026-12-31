@@ -202,7 +202,7 @@ class ArrowKeysApp(App):
         if isinstance(self.screen, ChoiceModal):
             return
         choices = [
-            (name.replace("-", " ").title(), name)
+            (name, name.replace("-", " ").title())
             for name in sorted(self.available_themes)
         ]
 
