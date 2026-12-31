@@ -181,7 +181,7 @@ RUN_BUILDER_CSS = (
     margin-left: 1;
 }
 
-.rb_filter_btn.-active {
+.rb_filter_btn.-on {
     background: $primary;
     color: $text;
     text-style: bold;
@@ -326,10 +326,19 @@ _TABLE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("username", "Username"),
     ("status", "Status"),
     ("price", "Price"),
-    ("renewal", "Renewal"),
+    ("renewal", "Auto-Renew"),
     ("restricted", "Restricted"),
     ("lists", "Lists"),
 )
+
+
+# filter button id -> its label and the CreatorFilterState field it turns on
+_FILTER_BUTTONS: dict[str, tuple[str, str]] = {
+    "rb_flt_active": ("Active", "active_only"),
+    "rb_flt_free": ("Free", "free_only"),
+    "rb_flt_paid": ("Paid", "paid_only"),
+    "rb_flt_renew": ("Auto-Renew", "renew_only"),
+}
 
 
 def _format_cmd_preview(cfg: RunConfig) -> str:
@@ -596,10 +605,8 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
                             placeholder="Search creators...",
                             id="rb_search",
                         )
-                        yield Button("Active", id="rb_flt_active", classes="rb_filter_btn", compact=True)
-                        yield Button("Free", id="rb_flt_free", classes="rb_filter_btn", compact=True)
-                        yield Button("Paid", id="rb_flt_paid", classes="rb_filter_btn", compact=True)
-                        yield Button("Renew On", id="rb_flt_renew", classes="rb_filter_btn", compact=True)
+                        for button_id, (label, _field) in _FILTER_BUTTONS.items():
+                            yield Button(label, id=button_id, classes="rb_filter_btn", compact=True)
 
                     with Horizontal(id="rb_bulk_bar"):
                         yield Static("", id="rb_selection_count")
@@ -922,14 +929,14 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id or ""
-        if bid == "rb_flt_active":
-            self._toggle_filter_button(event.button, "active_only")
-        elif bid == "rb_flt_free":
-            self._toggle_filter_button(event.button, "free_only")
-        elif bid == "rb_flt_paid":
-            self._toggle_filter_button(event.button, "paid_only")
-        elif bid == "rb_flt_renew":
-            self._toggle_filter_button(event.button, "renew_only")
+        if bid in _FILTER_BUTTONS:
+            field_name = _FILTER_BUTTONS[bid][1]
+            self._filter_state = replace(
+                self._filter_state,
+                **{field_name: not getattr(self._filter_state, field_name)},
+            )
+            self._mark_filter_buttons()
+            self._refresh_table()
         elif bid == "rb_sel_all":
             self._selected_usernames.update(r.username for r in self._visible_creators)
             self._refresh_table()
@@ -943,10 +950,7 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
             self._refresh_table()
             self._refresh_preview()
         elif bid == "rb_sel_clear":
-            for row in self._visible_creators:
-                self._selected_usernames.discard(row.username)
-            self._refresh_table()
-            self._refresh_preview()
+            self._reset_creator_list()
         elif bid == "rb_btn_run":
             self._submit(force_dry_run=False)
         elif bid == "rb_btn_dry_run":
@@ -966,11 +970,25 @@ class RunBuilderScreen(Screen[RunBuilderResult | None]):
         elif bid == "rb_btn_profile" and self._profile_switch_callback is not None:
             self._profile_switch_callback()
 
-    def _toggle_filter_button(self, button: Button, field_name: str) -> None:
-        new_value = not getattr(self._filter_state, field_name)
-        self._filter_state = replace(self._filter_state, **{field_name: new_value})
-        button.set_class(new_value, "-active")
+    def _mark_filter_buttons(self) -> None:
+        for button_id, (label, field_name) in _FILTER_BUTTONS.items():
+            button = self.query_one(f"#{button_id}", Button)
+            on = getattr(self._filter_state, field_name)
+            # not "-active": Textual takes that class off after each press
+            button.set_class(on, "-on")
+            button.label = f"✓ {label}" if on else label
+
+    def _reset_creator_list(self) -> None:
+        """Nothing selected, searched, filtered or sorted. Restricted is a run
+        option with a dropdown of its own, so it stays."""
+        self._selected_usernames.clear()
+        self._filter_state = CreatorFilterState(
+            restricted_mode=self._filter_state.restricted_mode
+        )
+        self.query_one("#rb_search", Input).value = ""
+        self._mark_filter_buttons()
         self._refresh_table()
+        self._refresh_preview()
 
     # --- Actions & modals ---
 

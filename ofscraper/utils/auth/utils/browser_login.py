@@ -370,7 +370,9 @@ async def _chromium(path, profile, page, site):
 
 async def _devtools(http, base, profile) -> str:
     """The browser's DevTools address, once it has started."""
-    for _ in range(START_TIMEOUT * 4):
+    # by the clock: on Windows each refused connection takes 2 seconds
+    end = time.monotonic() + START_TIMEOUT
+    while time.monotonic() < end:
         if not await asyncio.to_thread(_in_use, profile):
             break
         with contextlib.suppress(aiohttp.ClientError, OSError):

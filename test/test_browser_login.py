@@ -212,6 +212,26 @@ def test_a_window_closed_early_says_so(chromium, quits):
     assert started[0].looks < 10, "it kept waiting after the window was closed"
 
 
+def test_a_browser_that_never_answers_is_given_up_on_time(monkeypatch):
+    """A refused connection is slow on Windows, so tries can't be counted."""
+    class Http:
+        @contextlib.asynccontextmanager
+        async def get(self, url):
+            await asyncio.sleep(0.2)
+            raise OSError("refused")
+            yield
+
+    monkeypatch.setattr(browser_login, "_in_use", lambda profile: True)
+    monkeypatch.setattr(browser_login, "START_TIMEOUT", 1)
+    monkeypatch.setattr(browser_login, "_async_sleep", lambda seconds: asyncio.sleep(0.2))
+    tries = []
+    monkeypatch.setattr(Http, "get", lambda self, url, get=Http.get: tries.append(url) or get(self, url))
+    began = time.monotonic()
+    with pytest.raises(browser_login.LoginError, match="didn't start"):
+        asyncio.run(browser_login._devtools(Http(), "http://127.0.0.1:1", "profile"))
+    assert tries and time.monotonic() - began < 1.5
+
+
 # ------------------------------------------------------------------ Firefox
 
 def write_firefox_profile(profile, cookies=COOKIES):
@@ -484,16 +504,6 @@ def test_safari_prompt_notes_and_full_disk_access_hint(monkeypatch):
     assert prompt.browser_window_login("Chrome") == LOGIN
     assert "upload a file or use your camera" not in said[-1]
 
-    said.clear()
-    monkeypatch.setattr(
-        prompt.browser_cookie3,
-        "safari",
-        lambda **kw: (_ for _ in ()).throw(PermissionError("Operation not permitted")),
-    )
-    assert prompt.browser_cookie_helper({}, "Safari") is None
-    assert "Full Disk Access" in said[-1]
-    assert "Log In With Safari" in said[-1]
-
 
 # ------------------------------------------------------------------ the menu
 
@@ -506,6 +516,8 @@ def test_the_menu_offers_only_the_browsers_that_are_installed(monkeypatch):
     auth_prompts.prompt_for_browser_auth()
     offered = [c for c in shown["choices"] if isinstance(c, str) and c.startswith(browser_login.CHOICE)]
     assert offered == ["Log In With Firefox"]
+    # reading the cookies of the user's own browser is gone: it got half a login
+    assert not any("ookies" in str(getattr(c, "name", c)) for c in shown["choices"])
 
 
 def test_a_login_is_saved_and_a_failed_one_goes_back_to_the_menu(monkeypatch, tmp_path):

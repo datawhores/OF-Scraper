@@ -105,6 +105,11 @@ SHARED_TUI_CSS = """
     border: solid $panel;
 }
 
+/* leaves room for the buttons in a 24-line terminal */
+#pick_list {
+    max-height: 30vh;
+}
+
 .ofsc_modal_actions {
     height: auto;
     width: 100%;

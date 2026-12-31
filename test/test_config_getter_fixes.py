@@ -323,3 +323,9 @@ def test_rewrite_of_a_config_with_wrong_types_writes_the_defaults(config_path):
     # every other key is the default, and the file has the schema's shape
     written["download_options"]["filter"] = defaults["download_options"]["filter"]
     assert written == defaults
+
+
+def test_the_app_starts_on_the_main_page_unless_told_otherwise():
+    assert data.get_start_in_scrape(config=False) is False
+    assert data.get_start_in_scrape(config={"advanced_options": {}}) is False
+    assert data.get_start_in_scrape(config={"advanced_options": {"start_in_scrape": True}}) is True

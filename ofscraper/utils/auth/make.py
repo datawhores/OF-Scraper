@@ -54,10 +54,6 @@ def _make_auth_attempt(auth, browserSelect):
         auth = auth_prompt.browser_window_login(browserSelect.removeprefix(browser_login.CHOICE))
         if not auth:
             return None
-    else:
-        auth = auth_prompt.browser_cookie_helper(auth, browserSelect)
-        if not auth:
-            return None
     for key, item in auth.items():
         # the extra browser cookies are a dict; auth_schema cleans those
         if not isinstance(item, str):

@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+import textual.widgets
+from textual.case import camel_to_snake
 
 ROOT = Path(__file__).resolve().parents[1]
 SPECS = ROOT / "specs"
@@ -41,7 +43,12 @@ def test_build_spec(layout, discovery, tmp_path, monkeypatch):
     assert [Path(script).resolve() for script in scripts] == [ROOT / "ofscraper" / "__main__.py"]
     options = analysis.call_args.kwargs
     assert [Path(path).resolve() for path in options["pathex"]] == [ROOT]
-    assert options["hiddenimports"] == ["diskcache"]
+    hidden = options["hiddenimports"]
+    assert "diskcache" in hidden
+    # textual.widgets imports each widget's module by a computed name, which
+    # PyInstaller can't see: 3.20.0 shipped without _tab_pane.
+    lazy = {f"textual.widgets._{camel_to_snake(name)}" for name in textual.widgets.__all__}
+    assert lazy <= set(hidden)
     assert options["binaries"] == ([(binary, ".")] if discovery == "found" else [])
 
     a = analysis.return_value

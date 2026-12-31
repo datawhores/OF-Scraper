@@ -1087,3 +1087,14 @@ def test_a_placeholder_fansly_login_is_not_ready_to_scrape(monkeypatch, patch_se
     summary = _real_auth_summary(monkeypatch, patch_settings, tmp_path, "fansly", "fansly_auth.json", auth)
     assert summary.status_label != "Configured"
     assert not auth_ready(summary)
+
+
+def test_esc_can_leave_a_login_opened_from_settings():
+    """The login asks on a thread of its own, which has to know that it can be left."""
+    from ofscraper.prompts.cancel import _can_cancel, cancel_scope
+    from ofscraper.tui.settings_editor import _run_outside_event_loop
+
+    seen = []
+    with cancel_scope():
+        _run_outside_event_loop(lambda: seen.append(_can_cancel.get()))
+    assert seen == [True]

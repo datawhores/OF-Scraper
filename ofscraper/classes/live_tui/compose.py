@@ -54,19 +54,12 @@ def compose_live_tui():
             yield Button("Slots +", id="btn_slots_up", compact=True)
         with Horizontal(id="action_row_2", classes="action_row"):
             yield Button("Following: ON (w)", id="btn_toggle_following", compact=True, variant="success")
-            yield Button("+ Add User (u)", id="btn_show_add_user", compact=True, variant="primary")
+            yield Button("+ Add (u)", id="btn_show_add_user", compact=True, variant="primary")
             yield Button("Chat: OFF (c)", id="btn_toggle_chat", compact=True)
             yield Button("Filter: Online (f)", id="btn_filter_active", compact=True, variant="success")
             yield Button("Search (/)", id="btn_search", compact=True)
             yield Button("Clear Ended (x)", id="btn_clear_ended", compact=True)
             yield Button("Stop & Quit (q)", id="btn_quit", compact=True, variant="error")
-        with Horizontal(id="add_user_bar", classes="-hidden"):
-            yield Input(
-                placeholder="Usernames (comma or space separated)",
-                id="add_user_input",
-            )
-            yield Button("Track", id="btn_submit_add_user", compact=True, variant="success")
-            yield Button("Cancel", id="btn_cancel_add_user", compact=True)
         with Horizontal(id="search_bar", classes="-hidden"):
             yield Input(
                 placeholder="Filter creators (Enter: table, Esc: clear)",
@@ -93,12 +86,13 @@ def compose_live_tui():
             )
 
     yield Static(
-        "[bold cyan]\\[s][/bold cyan] Stop  "
-        "[bold cyan]\\[r][/bold cyan] Resume  "
-        "[bold cyan]\\[v][/bold cyan] Watch  "
-        "[bold cyan]\\[d][/bold cyan] Remove  "
-        "[bold cyan]\\[o][/bold cyan] Folder  "
-        "[bold cyan]\\[+/-][/bold cyan] Slots",
+        "[bold cyan]\\[s][/bold cyan] Stop "
+        "[bold cyan]\\[r][/bold cyan] Resume "
+        "[bold cyan]\\[v][/bold cyan] Watch "
+        "[bold cyan]\\[d][/bold cyan] Remove "
+        "[bold cyan]\\[o][/bold cyan] Folder "
+        "[bold cyan]\\[+/-][/bold cyan] Slots "
+        "[bold cyan]\\[Esc][/bold cyan] Leave",
         id="keybind_footer",
         markup=True,
     )
