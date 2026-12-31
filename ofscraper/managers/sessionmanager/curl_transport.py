@@ -775,8 +775,15 @@ class CurlSyncClient:
         if self._proxy_sessions:
             sessions.extend(self._proxy_sessions.values())
             self._proxy_sessions.clear()
+        first_error = None
         for session in sessions:
-            session.close()
+            try:
+                session.close()
+            except Exception as exc:  # noqa: BLE001
+                if first_error is None:
+                    first_error = exc
+        if first_error is not None:
+            raise first_error
 
     def request(
         self,

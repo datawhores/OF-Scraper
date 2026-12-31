@@ -878,3 +878,33 @@ def test_redirect_post_method_and_body_semantics_under_curl_transport(
         server.shutdown()
         thread.join()
         server.server_close()
+
+
+def test_curl_sync_client_exit_closes_all_sessions_even_if_one_raises():
+    from ofscraper.managers.sessionmanager.curl_transport import CurlSyncClient
+
+    closed = []
+
+    class FakeSession:
+        def __init__(self, name, fail=False):
+            self.name = name
+            self.fail = fail
+
+        def close(self):
+            closed.append(self.name)
+            if self.fail:
+                raise RuntimeError(f"boom {self.name}")
+
+    client = CurlSyncClient.__new__(CurlSyncClient)
+    client._session = FakeSession("main", fail=True)
+    client._proxy_sessions = {
+        "http://p1": FakeSession("p1"),
+        "http://p2": FakeSession("p2"),
+    }
+
+    with pytest.raises(RuntimeError, match="boom main"):
+        client.__exit__(None, None, None)
+
+    assert closed == ["main", "p1", "p2"]
+    assert client._session is None
+    assert client._proxy_sessions == {}
