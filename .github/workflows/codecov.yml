@@ -98,6 +98,26 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
           fail_ci_if_error: false
+  # Windows-specific paths, file locking, UNC shares, shadowcopy, and process
+  # handling never run on ubuntu-latest
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # version-pioneer derives the package version from git tags
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Set up uv and Python 3.15.2
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.15.2"
+      - name: Install dependencies
+        run: uv sync --frozen --extra test
+      - name: Run Windows tests
+        run: uv run --frozen pytest -n auto --dist=worksteal -m "not slow" test
   # the optional PostgreSQL database, on every PostgreSQL release from the
   # oldest still supported to the newest, against a real server
   postgres:
