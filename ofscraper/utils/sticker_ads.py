@@ -1,8 +1,9 @@
-"""Opt-in visual detector (+ optional OCR) for tilted white-pill @username promo stickers.
+"""Opt-in visual detector (+ optional OCR) for ads that are in the picture itself.
 
 Used when ``content_filter_options.block_sticker_ads`` is enabled to catch
 shoutout-for-shoutout (S4S) promo images whose ``@handle`` is baked into the
-image pixels rather than the post caption.
+image pixels rather than the post caption and, with OCR, tip menus and other
+selling text.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ log = logging.getLogger("shared")
 
 TESSERACT_REPO_URL = "https://github.com/tesseract-ocr/tesseract"
 _MAX_SCAN_WIDTH = 480
+# small lettering is lost at the pixel checks' width
+_OCR_WIDTH = 960
 _MAX_BLUR_DIM = 240
 _DEFAULT_BLUR_THRESHOLD = 20.0
 _MIN_FG_ON_BG_PTS = 120
@@ -29,6 +32,14 @@ _MIN_BOX_WIDTH = 40
 _MIN_TEXT_SCREENSHOT_LIGHT_RATIO = 0.70
 _MIN_TEXT_SCREENSHOT_DARK_EDGES = 8
 _HANDLE_RE = re.compile(r"@([a-z0-9][a-z0-9._-]{2,})")
+# No end to the word: OCR takes an emoji after it for a letter ("MENUQ")
+_MENU_RE = re.compile(r"\bmenu", re.I)
+# Each may be on an ordinary picture; two different ones together sell something
+_SELLING_RES = (
+    re.compile(r"\bpre-?\s?made\b", re.I),
+    re.compile(r"\bcustoms?\b", re.I),
+    re.compile(r"\b(?:ask|dm|message|msg|text)\s+me\b|\bin\s+(?:my\s+)?dm'?s?\b", re.I),
+)
 
 
 def _is_of_blue(r: int, g: int, b: int) -> bool:
@@ -49,7 +60,7 @@ def _strip_padding(buf: bytes, row_bytes: int, height: int, line_size: int) -> b
     return b"".join(buf[y * line_size : y * line_size + row_bytes] for y in range(height))
 
 
-def _decode_rgb(path: pathlib.Path) -> tuple[bytes, int, int] | None:
+def _decode_rgb(path: pathlib.Path, max_width: int = _MAX_SCAN_WIDTH) -> tuple[bytes, int, int] | None:
     """Decode an image to downscaled packed RGB24 bytes via PyAV."""
     try:
         import av
@@ -61,9 +72,9 @@ def _decode_rgb(path: pathlib.Path) -> tuple[bytes, int, int] | None:
             w, h = frame.width, frame.height
             if w <= 0 or h <= 0:
                 return None
-            if w > _MAX_SCAN_WIDTH:
-                nh = max(1, int(h * _MAX_SCAN_WIDTH / w))
-                rgb = frame.reformat(width=_MAX_SCAN_WIDTH, height=nh, format="rgb24")
+            if w > max_width:
+                nh = max(1, int(h * max_width / w))
+                rgb = frame.reformat(width=max_width, height=nh, format="rgb24")
             else:
                 rgb = frame.to_rgb()
             plane = rgb.planes[0]
@@ -402,7 +413,8 @@ def _ocr_image_with_tesseract(raw: bytes, w: int, h: int) -> str | None:
             tmp_path = pathlib.Path(tmp.name)
         try:
             res = subprocess.run(
-                [tesseract, str(tmp_path), "stdout", "--psm", "3"],
+                # 11: text in any place, as it is over a photo
+                [tesseract, str(tmp_path), "stdout", "--psm", "11"],
                 capture_output=True,
                 text=True,
                 timeout=8,
@@ -415,13 +427,22 @@ def _ocr_image_with_tesseract(raw: bytes, w: int, h: int) -> str | None:
         return None
 
 
+def _read_text(path: pathlib.Path) -> str | None:
+    """The text in a picture, or ``None`` when it can't be read or tesseract isn't installed."""
+    decoded = _decode_rgb(path, _OCR_WIDTH) if find_tesseract() else None
+    return _ocr_image_with_tesseract(*decoded) if decoded else None
+
+
 def is_ocr_ad_text(text: str, creator_username: str | None = None) -> bool:
-    """Return True if OCR-extracted image text matches ad keywords or tags another creator."""
+    """Return True if OCR-extracted image text sells something, matches ad keywords or tags another creator."""
     if not text or not text.strip():
         return False
     import ofscraper.utils.ads as ads
 
-    if re.search(ads.get_ad_key_words(), text, re.IGNORECASE):
+    wordings = (_MENU_RE.pattern, ads.get_ad_key_words(), ads.PROMO_WORDS, ads.HER_WORDS)
+    if any(re.search(wording, text, re.IGNORECASE) for wording in wordings):
+        return True
+    if sum(1 for wording in _SELLING_RES if wording.search(text)) >= 2:
         return True
     if creator_username and ads.other_creators(text, creator_username):
         return True
@@ -429,9 +450,9 @@ def is_ocr_ad_text(text: str, creator_username: str | None = None) -> bool:
 
 
 def has_text_overlay_rgb(raw: bytes, w: int, h: int) -> bool:
-    """Fast visual pre-filter for overlaid promo text (white caption banner,
-    dark caption bar, or bright hot-pink price-menu text) so full-image OCR
-    is never spawned on ordinary photos."""
+    """Return True for overlaid promo text (white caption banner, dark caption
+    bar, or bright hot-pink price-menu text). Only then does an @username that
+    OCR read count: on ordinary photos it makes some up."""
     if w < 16 or h < 16 or len(raw) < w * h * 3:
         return False
     stride = w * 3
@@ -505,9 +526,10 @@ def is_sticker_ad(path: pathlib.Path | str, creator_username: str | None = None)
         return True
     if is_text_screenshot_rgb(raw, w, h):
         return True
-    if not has_text_overlay_rgb(raw, w, h):
+    # every picture is read: selling text comes in any colour and place
+    ocr_text = _read_text(pathlib.Path(path))
+    if not ocr_text:
         return False
-    ocr_text = _ocr_image_with_tesseract(raw, w, h)
-    if ocr_text and is_ocr_ad_text(ocr_text, creator_username):
-        return True
-    return False
+    return is_ocr_ad_text(ocr_text) or (
+        has_text_overlay_rgb(raw, w, h) and is_ocr_ad_text(ocr_text, creator_username)
+    )

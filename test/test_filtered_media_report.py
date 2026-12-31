@@ -136,6 +136,8 @@ def test_block_ads_leaves_out_free_messages_that_advertise_another_creator_witho
         message(3, "Go say hi to my roommate, link in my bio"),
         message(4, "first to sub to <b>her new page</b> gets a surprise"),
         message(5, "the next 20 subs get a custom"),
+        message(10, "DM her for a surprise"),
+        message(11, "check out<br />her, you won't regret it"),
         # ordinary messages, and an ad with a price or a big set
         message(6, "do you like my new dress?"),
         message(7, "she made me finish on the first page of my book"),
@@ -144,10 +146,38 @@ def test_block_ads_leaves_out_free_messages_that_advertise_another_creator_witho
     ]
     assert kept_messages(messages) == {6, 7, 8, 9}
     # judged as posts naming someone are
-    assert kept_messages(messages, "Timeline") == set(range(1, 10))
+    assert kept_messages(messages, "Timeline") == set(range(1, 12))
     assert kept_messages(lasting(messages, "2024-05-02T09:00:00+00:00"), "Timeline") == {6, 7, 8, 9}
     # the lasting posts asked once whether the creator is in an ad network
     assert len(asked) == 1
+
+
+@pytest.mark.parametrize("text", [
+    # free vip promos and third-person "never make an OF" promo bait
+    "free vip for the next 24h", "FREE VIP link below",
+    "she said she'd never make an OF but here she is😭👇",
+    "She said she’d never make an OnlyFans but here she is",
+    "She swore she would never start an OF",
+    "Never thought she'd make an OF!!",
+    "She finally made an OnlyFans 😭👇",
+    # tip-to-win bundle promo games
+    "Tip $10 and pick a part of my body you would cum on and win a super sexy bundle!",
+    "Or tip $20 if you could cum all over me and win an extra large special bundle with all!",
+    "Video cock rates available!",
+    "DM me for a cock rate",
+    "If you unlock any video above bundle, I will send you a naughty video for FREE",
+    "customs reviews ❤️",
+    "ANAL MESSY MENU REVIEWS 🤭🍩😳",
+])
+def test_block_ads_judges_promo_wording_only_on_free_posts_with_a_few_files(run_with, profile_page, text):
+    run_with("--block-ads")
+    profile_page(website=None)
+    # a creator selling their own content may say the same: "unlock it and get a bonus for free"
+    messages = [message(1, text), message(2, text, files=3), message(3, text, price=12), message(4, text, files=4)]
+    assert kept_messages(messages) == {3, 4}
+    assert kept_messages(messages, "Timeline") == {3, 4}
+    # a purchase may come without its price
+    assert kept_messages(messages, "Paid") == {1, 2, 3, 4}
 
 
 def promoter_posts():

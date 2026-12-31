@@ -359,6 +359,12 @@ class Post(base.base):
         return float(self._data.price or 0)
 
     @property
+    def free(self):
+        """Whether this has no price and isn't a purchase, which may come
+        without its price."""
+        return not self.price and not self._purchased and self.responsetype != "Paid"
+
+    @property
     def paid(self):
         return bool(
             self._data.is_open
@@ -434,16 +440,19 @@ class Post(base.base):
 
     @property
     def is_ad(self):
-        """Whether block_ads leaves this out: a free message with only a few
-        files that sends you to another creator, by name or by wording such as
-        "her new page". From an account in an ad network, wording such as
+        """Whether block_ads leaves this out: a free post or message with only
+        a few files that has promo wording such as "free vip", or a message
+        that sends you to another creator, by name or by wording such as "her
+        new page". From an account in an ad network, wording such as
         "when you sub" counts too. A post that does may be a collaboration, so
         it counts only when it disappears within a day or the creator is in an
         ad network. Stories and purchases never do."""
-        if self.price or len(self.post_media) > ads.AD_MESSAGE_FILES:
+        if not self.free or len(self.post_media) > ads.AD_MESSAGE_FILES:
             return False
         if self.responsetype not in (*POST_AREAS, "Messages"):
             return False
+        if ads.promo_wording(self.text):
+            return True
         elsewhere = bool(self.advertised) or ads.advertises_unnamed(self.text)
         if not elsewhere and not ads.promoter_wording(self.text):
             return False

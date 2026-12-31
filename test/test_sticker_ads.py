@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 import ofscraper.__main__  # noqa: F401
 from ofscraper.utils import sticker_ads
 
@@ -144,23 +146,39 @@ def _draw_white_caption_banner(buf: bytearray, w: int, h: int) -> None:
                 buf[i : i + 3] = bytes((25, 25, 25))
 
 
-def test_is_sticker_ad_skips_full_image_ocr_on_ordinary_photos(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("text", "ad"),
+    [
+        # as tesseract read a real promo picture: the emoji after "MENU" became a letter
+        ("ANAL MESSY\nSPECIAL MENUQ", True),
+        ("Tip menu", True),
+        ("premade video\nrequests availables\ncustoms", True),
+        ("Ask me on DMs for customs", True),
+        ("DM her for FREE", True),
+        ("FOLLOW\nHER", True),
+        # one selling phrase alone may be on an ordinary picture
+        ("Dm me", False),
+        ("ask me anything, text me", False),
+        ("my custom car", False),
+        # ordinary photos give made-up @names, so without a banner they don't count
+        ("@Dsent", False),
+    ],
+)
+def test_is_sticker_ad_reads_the_text_of_every_picture(monkeypatch, tmp_path, text, ad):
     w, h = 240, 160
     plain = bytes(_make_rgb(w, h, (60, 50, 45)))
-    dummy = tmp_path / "plain_selfie.jpg"
-    dummy.write_bytes(b"x")
-    monkeypatch.setattr(sticker_ads, "_decode_rgb", lambda _p: (plain, w, h))
+    assert sticker_ads.has_text_overlay_rgb(plain, w, h) is False
+    monkeypatch.setattr(sticker_ads, "_decode_rgb", lambda *_a: (plain, w, h))
+    monkeypatch.setattr(sticker_ads, "find_tesseract", lambda: "tesseract")
+    monkeypatch.setattr(sticker_ads, "_ocr_image_with_tesseract", lambda *_a: text)
+    assert sticker_ads.is_sticker_ad(tmp_path / "photo.jpg", creator_username="my_creator") is ad
 
-    ocr_calls = 0
 
-    def fail_if_called(*_a):
-        nonlocal ocr_calls
-        ocr_calls += 1
-        return "Cock Rates: $8"
-
-    monkeypatch.setattr(sticker_ads, "_ocr_image_with_tesseract", fail_if_called)
-    assert sticker_ads.is_sticker_ad(dummy, creator_username="my_creator") is False
-    assert ocr_calls == 0
+def test_is_sticker_ad_keeps_an_ordinary_photo_without_tesseract(monkeypatch, tmp_path):
+    w, h = 240, 160
+    monkeypatch.setattr(sticker_ads, "_decode_rgb", lambda *_a: (bytes(_make_rgb(w, h, (60, 50, 45))), w, h))
+    monkeypatch.setattr(sticker_ads, "find_tesseract", lambda: None)
+    assert sticker_ads.is_sticker_ad(tmp_path / "photo.jpg", creator_username="my_creator") is False
 
 
 def test_is_sticker_ad_uses_full_image_ocr_for_bare_text_ads(monkeypatch, tmp_path):
@@ -169,7 +187,8 @@ def test_is_sticker_ad_uses_full_image_ocr_for_bare_text_ads(monkeypatch, tmp_pa
     _draw_white_caption_banner(banner_buf, w, h)
     dummy = tmp_path / "selfie.jpg"
     dummy.write_bytes(b"x")
-    monkeypatch.setattr(sticker_ads, "_decode_rgb", lambda _p: (bytes(banner_buf), w, h))
+    monkeypatch.setattr(sticker_ads, "_decode_rgb", lambda *_a: (bytes(banner_buf), w, h))
+    monkeypatch.setattr(sticker_ads, "find_tesseract", lambda: "tesseract")
 
     # Bare pink text over selfie: "Cock Rates: Write $8 Audio $12"
     monkeypatch.setattr(
