@@ -894,9 +894,8 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
 
             if watch:
                 if watch_live:
-                    log.info(
-                        f"Watching for OnlyFans livestreams (interval={opts['interval']}s, max_concurrent={opts['max_concurrent']})..."
-                    )
+                    slots = "1 slot" if opts["max_concurrent"] == 1 else f"{opts['max_concurrent']} slots"
+                    log.info(f"Watching OnlyFans livestreams ({opts['interval']}s, {slots})")
                 else:
                     log.info(f"Watching OnlyFans for new {' and '.join(dl_areas) or 'content'}...")
             else:

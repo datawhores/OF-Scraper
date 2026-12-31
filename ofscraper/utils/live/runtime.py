@@ -757,9 +757,7 @@ class PollStateLogger:
             self.announced_idle = False
         elif not self.announced_idle:
             if self._watch:
-                log.info(
-                    f"No active {self._site_name} livestreams; waiting for selected creators to go live..."
-                )
+                log.info(f"No active {self._site_name} livestreams — waiting...")
             else:
                 log.info(
                     f"None of the selected creators is live on {self._site_name} right now."

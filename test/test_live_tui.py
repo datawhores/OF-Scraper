@@ -117,8 +117,43 @@ def test_compose_sets_max_lines_on_log_widgets(tui_env):
             chat_widget = app.query_one("#live_chat_log", RichLog)
             assert console_widget.max_lines == 1000
             assert chat_widget.max_lines == 1000
-            # it gets plain text: a "[creator]" isn't formatting
+            # it gets plain text: a "[creator]" isn't formatting, and ReprHighlighter stays off
             assert not console_widget.markup
+            assert not console_widget.highlight
+            if app._live_thread:
+                app._live_thread.stop(timeout=5)
+
+    asyncio.run(run())
+
+
+def test_live_console_formats_and_separates_records(tui_env):
+    from ofscraper.utils.logs.classes.handlers.text import TextHandler
+
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test(size=(120, 40)) as pilot:
+            console_widget = app.query_one("#live_console", LiveConsole)
+            handler = TextHandler()
+            handler.widget = console_widget
+
+            handler.emit(
+                logging.LogRecord("shared", logging.INFO, __file__, 1, "Watching [a_creator]", None, None)
+            )
+            handler.emit(
+                logging.LogRecord("shared", logging.WARNING, __file__, 1, "Live alerts muted for a_creator", None, None)
+            )
+            handler.emit(
+                logging.LogRecord("shared", logging.ERROR, __file__, 1, "Stream failed", None, None)
+            )
+            await pilot.pause()
+
+            rendered = [line.text for line in console_widget.lines]
+            assert len(rendered) == 5
+            assert rendered[0].endswith("Watching [a_creator]")
+            assert rendered[1] == ""
+            assert "WARN Live alerts muted for a_creator" in rendered[2]
+            assert rendered[3] == ""
+            assert "ERR Stream failed" in rendered[4]
             if app._live_thread:
                 app._live_thread.stop(timeout=5)
 

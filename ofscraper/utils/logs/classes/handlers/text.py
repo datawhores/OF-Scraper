@@ -20,6 +20,8 @@ class TextHandler(logging.Handler):
             return
         try:
             msg = self.format(record)
+            fmt = getattr(widget, "format_log_record", None)
+            payload = fmt(msg, record) if callable(fmt) else msg
             app = getattr(widget, "app", None)
             if (
                 app is not None
@@ -32,11 +34,11 @@ class TextHandler(logging.Handler):
                 # this handler's lock, so blocking via call_from_thread would
                 # deadlock if the UI thread logs or waits on this thread.
                 try:
-                    app.call_later(_write_if_attached, widget, msg)
+                    app.call_later(_write_if_attached, widget, payload)
                 except RuntimeError:
                     return
             else:
-                widget.write(msg)
+                widget.write(payload)
         except Exception:
             self.handleError(record)
 
