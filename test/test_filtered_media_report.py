@@ -66,7 +66,10 @@ def skip_lines(caplog):
     return [r.getMessage() for r in caplog.records if "media left out" in r.getMessage()]
 
 
-AGAIN = " (--force-all downloads them again, or manual --url for one post)"
+AGAIN = (
+    " (Force All / --force-all downloads them again,"
+    " Verify Library resets missing files, or manual --url for one post)"
+)
 
 
 OTHER = '<p>Say hi!<br /><a href="https://onlyfans.com/{0}/c88">https://onlyfans.com/{0}/c88</a></p>'
@@ -552,7 +555,7 @@ def test_metadata_run_hint_says_force_all_checks_them_again(run_with, monkeypatc
         assert [m.id for m in collection.get_media_for_processing()] == [20]
     assert skip_lines(caplog) == [
         "[a_creator] 1 media left out: 1 already downloaded"
-        " (--force-all updates their metadata too)"
+        " (Force All / --force-all updates their metadata too)"
     ]
 
 
