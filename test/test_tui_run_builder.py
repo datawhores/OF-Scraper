@@ -639,6 +639,58 @@ def test_run_builder_save_and_load_presets_via_modals():
     asyncio.run(_exercise())
 
 
+@pytest.mark.parametrize("mode", ["scrape", "metadata"])
+def test_full_rescan_scans_from_the_first_post(mode, monkeypatch):
+    from ofscraper.data.api.common.after import get_after_pre_checks
+
+    async def _exercise():
+        app = RunBuilderApp(
+            _sample_creators(),
+            initial_config=RunConfig(mode=mode, usernames=("a_creator",), before="2024-06-30"),
+            snapshot=_sample_snapshot(),
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            box = screen.query_one("#rb_opt_full_rescan", Checkbox)
+            after = screen.query_one("#rb_input_after", Input)
+            before = screen.query_one("#rb_input_before", Input)
+            assert box.value is False
+
+            box.toggle()
+            await pilot.pause()
+            config = screen.current_config()
+            assert (config.after, config.before) == ("2000-01-01", "")
+            assert "--after" in str(screen.query_one("#rb_cmd_preview", Static).render())
+
+            # another date range isn't a full rescan, and is kept
+            before.value = "2024-06-30"
+            await pilot.pause()
+            assert box.value is False
+            assert (after.value, before.value) == ("2000-01-01", "2024-06-30")
+
+            box.toggle()
+            await pilot.pause()
+            box.toggle()
+            await pilot.pause()
+            assert (after.value, before.value) == ("", "")
+
+            # a loaded preset with that date shows it
+            screen.apply_config(config)
+            await pilot.pause()
+            assert box.value is True
+            screen.apply_config(RunConfig(after="2025-01-01"))
+            await pilot.pause()
+            assert box.value is False
+            assert after.value == "2025-01-01"
+        return config
+
+    args = apply_run_config_to_args(AutoDotDict({}), asyncio.run(_exercise()))
+    monkeypatch.setattr(settings, "get_settings", lambda: args)
+    assert get_after_pre_checks(101, "timeline") == args.after.float_timestamp
+    assert args.after.year == 2000
+
+
 def test_run_builder_compact_layout_and_restricted_select():
     async def _exercise():
         app = RunBuilderApp(

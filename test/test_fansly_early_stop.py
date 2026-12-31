@@ -18,6 +18,7 @@ import arrow
 import pytest
 
 import ofscraper.data.api.common.cache.read as cache_read
+import ofscraper.data.api.common.cache.write as cache_write
 import ofscraper.sites.fansly.incremental as incremental
 import ofscraper.utils.logs.utils.level as level
 from ofscraper.commands.scraper.actions.download import stop
@@ -316,7 +317,7 @@ def test_changed_access_means_a_full_scan(repeat):
 def test_given_after_scans_fully_and_does_not_mark(repeat, settings_stub):
     before = dict(mark(repeat))
     repeat.after = 0
-    settings_stub.after = arrow.get(2000, 1, 1)
+    settings_stub.after = arrow.get(2023, 1, 1)
     repeat.run()
     assert len(asked(repeat, "Timeline")) == 3
     assert mark(repeat) == before
@@ -456,6 +457,34 @@ def test_a_scan_from_the_newest_post_is_a_full_scan_whatever_before_holds(decisi
     incremental.record(decision.ele, "Timeline", 12, True, now=later, oldest=1)
     second = decision.data[incremental.mark_key(MODEL_ID, "Timeline")]
     assert (second["newest"], second["full_at"]) == (12, later)
+
+
+@pytest.mark.parametrize(
+    ("after", "before", "post_id", "full"),
+    [
+        (arrow.get("2000"), None, None, True),  # --redownload
+        (arrow.get("2000-01-01T00:00:00-11:00"), None, None, True),  # the Full Rescan box
+        (0, None, None, True),
+        (arrow.get("2000"), arrow.get(2024, 3, 1), None, False),
+        (arrow.get("2000"), None, [100], False),
+        (arrow.get(2024, 3, 1), None, None, False),
+    ],
+)
+def test_after_a_full_rescan_the_next_run_only_looks_for_new_posts(
+    decision, monkeypatch, after, before, post_id, full
+):
+    decision.data.clear()
+    decision.settings.after = after
+    decision.settings.before = decision.settings.before_original = before
+    decision.settings.post_id = post_id
+    monkeypatch.setattr(cache_write, "cache", FakeCache(decision.data))
+    cache_write.set_full_after_scan_check(MODEL_ID, "Timeline")
+    incremental.record(decision.ele, "Timeline", 10, True, oldest=1)
+    assert decision.data[f"{MODEL_ID}_full_timeline_v2_scrape"] is not full
+
+    decision.settings.after = decision.settings.before = decision.settings.before_original = None
+    decision.settings.post_id = None
+    assert (decision.decide() is not None) is full
 
 
 def test_other_areas_never_stop_early(decision):

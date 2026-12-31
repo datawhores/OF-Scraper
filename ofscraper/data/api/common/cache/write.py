@@ -15,11 +15,24 @@ def set_after_checks(model_id, api):
     media_only_scan.commit_scan(model_id, api)
 
 
+def after_leaves_posts_out(s):
+    """Whether this run's --after means older posts weren't scanned, so a later
+    run has to go through them. An --after older than any post (--redownload,
+    the Full Rescan box) leaves nothing out, unless --before or --post-id does."""
+    after = getattr(s, "after", None)
+    if after is None:
+        return False
+    if getattr(s, "before_original", None) or getattr(s, "post_id", None):
+        return True
+    # the year, as a date typed in the user's time zone can be hours past 2000 in UTC
+    return after != 0 and after.year > 2000
+
+
 def set_full_after_scan_check(model_id, api):
     stop.check()
     api = api.lower()
     cache.set(
-        f"{model_id}_full_{api}_v2_scrape", settings.get_settings().after is not None
+        f"{model_id}_full_{api}_v2_scrape", after_leaves_posts_out(settings.get_settings())
     )
 
 
