@@ -620,9 +620,9 @@ class LiveRecorder:
 
 # ------------------------------------------------------------------ app glue
 
-def run_blocking(watch: bool, runner=None, menu=False):
+def run_blocking(watch: bool, runner=None, menu=False, login_check=None):
     """Record in the foreground; Ctrl+C stops the recordings cleanly first."""
-    return runtime.run_blocking(watch, runner=runner, menu=menu, thread_cls=LiveThread)
+    return runtime.run_blocking(watch, runner=runner, menu=menu, login_check=login_check, thread_cls=LiveThread)
 
 
 def start_watch_thread(runner=None) -> LiveThread:

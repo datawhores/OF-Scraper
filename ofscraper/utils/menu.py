@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import traceback
 
@@ -7,9 +8,11 @@ import ofscraper.sites as sites
 import ofscraper.tui as tui
 import ofscraper.utils.actions as actions
 import ofscraper.utils.auth.file as auth_file
+import ofscraper.utils.auth.recent as recent
 import ofscraper.utils.checkers as checkers
 import ofscraper.utils.config.menu as config_menu
 import ofscraper.utils.dry_run as dry_run
+import ofscraper.utils.events as events
 import ofscraper.utils.interactive as interactive
 import ofscraper.utils.merge as merge
 import ofscraper.utils.of_env.of_env as of_env
@@ -146,31 +149,44 @@ def switch_site_helper():
     log.info(f"Switched active site to {target_label}")
 
 
-def run_livestreams():
-    """The livestream dashboard, as ``ofscraper live_tui`` opens it, until it's closed."""
+def _watch_until_closed():
+    """The livestream dashboard with the current args.
+
+    From the main page it opens at once and checks the login itself, unless
+    the login has just worked. The classic menu always checks first, on the
+    console, where it can ask for a new one.
+    """
     import ofscraper.sites.fansly.live as live
 
-    checkers.check_auth(include_main_menu=True)
+    def login():
+        checkers.check_auth(include_main_menu=True)
+
+    if tui.can_run_tui():
+        live.run_blocking(watch=True, menu=True, login_check=login)
+    else:
+        login()
+        live.run_blocking(watch=True, menu=True)
+
+
+def run_livestreams():
+    """The livestream dashboard, as ``ofscraper live_tui`` opens it, until it's closed."""
     saved = settings.get_args(copy=True)
     args = settings.get_args()
     args.live_tui, args.live_watch, args.live, args.actions = True, True, False, []
     settings.update_args(args)
     try:
-        live.run_blocking(watch=True, menu=True)
+        _watch_until_closed()
     finally:
         settings.update_args(saved)
 
 
 def run_watch(watch_config):
     """Run a configured Watch session from the Watch TUI screen until closed."""
-    import ofscraper.sites.fansly.live as live
-
-    checkers.check_auth(include_main_menu=True)
     saved = settings.get_args(copy=True)
     args = tui.apply_watch_config_to_args(saved, watch_config)
     settings.update_args(args)
     try:
-        live.run_blocking(watch=True, menu=True)
+        _watch_until_closed()
     finally:
         settings.update_args(saved)
 
@@ -300,6 +316,8 @@ def _load_creator_rows_noninteractive():
         # afterwards, and quiet is put back as it was set
         with progress_utils.quiet_while_tui_runs():
             model_manager.sync_models()
+        if model_manager.all_subs:
+            recent.worked()
     return [tui.creator_row_from_model(m) for m in model_manager.all_subs]
 
 
@@ -332,6 +350,19 @@ async def _fetch_every_creator():
     return await retriver.get_models(all_main_models=True)
 
 
+@contextlib.contextmanager
+def _finished_creators_show_the_login_works():
+    def finished(status=None, **_):
+        if status == "done":
+            recent.worked()
+
+    events.subscribe("creator_finished", finished)
+    try:
+        yield
+    finally:
+        events.unsubscribe("creator_finished", finished)
+
+
 def run_home_shell_loop(scraping_manager) -> bool:
     """Run the unified Textual Home Shell until the user quits."""
     import ofscraper.utils.config.data as config_data
@@ -339,6 +370,7 @@ def run_home_shell_loop(scraping_manager) -> bool:
 
     banner = ""
     banner_error = False
+    login_needed = False
     while True:
         try:
             start_ws = "scrape" if config_data.get_open_in_scrape() else None
@@ -348,18 +380,20 @@ def run_home_shell_loop(scraping_manager) -> bool:
                 cached_creators_saver=_save_cached_creator_rows,
                 initial_banner=banner,
                 initial_banner_error=banner_error,
-                start_workspace=start_ws,
+                start_workspace="auth" if login_needed else start_ws,
             )
             banner = ""
             banner_error = False
+            login_needed = False
             if action is None or action.kind == "quit":
                 return True
             if action.kind == "run" and action.run_result is not None:
-                _execute_run_builder_result(
-                    scraping_manager,
-                    action.run_result,
-                    monitored=tui.can_run_tui(),
-                )
+                with _finished_creators_show_the_login_works():
+                    _execute_run_builder_result(
+                        scraping_manager,
+                        action.run_result,
+                        monitored=tui.can_run_tui(),
+                    )
                 banner = f"Finished {action.run_result.config.mode} run."
             elif action.kind == "check":
                 run_check_table()
@@ -372,6 +406,14 @@ def run_home_shell_loop(scraping_manager) -> bool:
         except checkers.AuthCheckLeft:
             banner = "Returned from auth check."
             banner_error = False
+        except checkers.LoginNeeded as E:
+            banner = str(E)
+            banner_error = True
+            login_needed = True
+        except checkers.AuthCheckUnavailable as E:
+            # init.auth_status has logged why
+            banner = str(E)
+            banner_error = True
         except (OSError, ValueError, RuntimeError) as E:
             msg = f"Workspace action failed: {type(E).__name__}: {E}"
             log.error(escape_text(msg))

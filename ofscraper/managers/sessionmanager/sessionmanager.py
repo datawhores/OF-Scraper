@@ -33,6 +33,7 @@ import ofscraper.sites as sites
 import ofscraper.sites.fansly.address as fansly_address
 import ofscraper.sites.fansly.headers as fansly_headers
 import ofscraper.utils.auth.request as auth_requests
+import ofscraper.utils.events as events
 import ofscraper.utils.host_allowlist as host_allowlist
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
@@ -633,6 +634,12 @@ class sessionManager:
             )
             self._last_auth_warn_date = arrow.now()
 
+    @staticmethod
+    def _tell_login_refused(exceptions: list):
+        # the API's requests pass FORBIDDEN too; a file's link has its own signature
+        if FORBIDDEN in exceptions:
+            events.emit_sync("login_refused")
+
     def _handle_error(self, E: Exception, exceptions: list, sent_at=None):
         if is_signed_cdn_forbidden(E):
             return
@@ -643,6 +650,7 @@ class sessionManager:
             self._forbidden_sleeper.toomany_req()
         elif AUTH in exceptions and is_provided_exception_number(E, 400, 401):
             self.print_auth_warning(E)
+            self._tell_login_refused(exceptions)
             _sleep(8)
 
     async def _async_handle_error(self, E: Exception, exceptions: list, sent_at=None):
@@ -655,6 +663,7 @@ class sessionManager:
             await self._forbidden_sleeper.async_toomany_req()
         elif AUTH in exceptions and is_provided_exception_number(E, 400, 401):
             self.print_auth_warning(E)
+            self._tell_login_refused(exceptions)
             await _async_sleep(8)
 
     def _get_ssl_context(self):

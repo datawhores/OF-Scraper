@@ -14,6 +14,7 @@ import ofscraper.commands.check as check_cmd
 import ofscraper.commands.check_menu as check_menu
 import ofscraper.prompts.prompts as prompts
 import ofscraper.utils.args.globals as global_args
+import ofscraper.utils.checkers as checkers
 import ofscraper.utils.menu as menu
 import ofscraper.utils.settings as settings
 from ofscraper.classes.table.sections.table import DataTableExtended
@@ -549,6 +550,67 @@ def test_menu_home_shell_loop_dispatches_actions_and_restores_args(monkeypatch):
     assert events == ["live", "watch:a_creator:posts", "run:a_creator:nfo=True:prebuilt=True"]
     assert settings.get_args().usernames == []
     assert settings.get_args().nfo is None
+
+
+def test_a_rejected_login_opens_the_login_page():
+    _state, snap_loader, auth_loader, switch_site, switch_profile, creators_loader = _make_state()
+
+    async def _exercise():
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            settings_kwargs={"config_loader": builtin_default_config, "config_saver": lambda _c: None, "env": {}},
+            initial_banner="OnlyFans didn't accept the saved login. Log in again.",
+            initial_banner_error=True,
+            start_workspace="auth",
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.pause()
+            assert isinstance(app.screen, SettingsEditorScreen)
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, HomeScreen)
+            assert app.screen.query_one("#home_banner").has_class("-hidden")
+
+    asyncio.run(_exercise())
+
+
+def test_the_main_page_comes_back_after_a_failed_login_check(monkeypatch):
+    opened = []
+    errors = [checkers.LoginNeeded("log in again"), checkers.AuthCheckUnavailable("timed out")]
+
+    def shell(**kwargs):
+        opened.append((kwargs["start_workspace"], kwargs["initial_banner"], kwargs["initial_banner_error"]))
+        return ShellAction(kind="live" if errors else "quit")
+
+    def fails():
+        raise errors.pop(0)
+
+    monkeypatch.setattr("ofscraper.tui.app.launch_home_shell", shell)
+    monkeypatch.setattr(menu, "run_livestreams", fails)
+    assert menu.run_home_shell_loop(object()) is True
+    usual = opened[0][0]  # the page the settings choose
+    assert usual != "auth"
+    assert opened == [(usual, "", False), ("auth", "log in again", True), (usual, "timed out", True)]
+
+
+def test_the_main_page_leaves_the_login_check_to_the_dashboard(monkeypatch):
+    checked, opened = [], []
+    monkeypatch.setattr(checkers, "check_auth", lambda **kw: checked.append(kw))
+    monkeypatch.setattr(menu.tui, "can_run_tui", lambda: True)
+
+    def dashboard(watch, menu=False, login_check=None):
+        opened.append(list(checked))
+        login_check()
+
+    monkeypatch.setattr("ofscraper.sites.fansly.live.run_blocking", dashboard)
+    menu.run_livestreams()
+    assert opened == [[]]
+    assert checked == [{"include_main_menu": True}]
 
 
 def test_run_watch_restores_args_on_success_and_error(monkeypatch):
