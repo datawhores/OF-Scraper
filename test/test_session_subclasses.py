@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import ofscraper.utils.settings as settings
+import ofscraper.utils.of_env.of_env as of_env
 from ofscraper.managers.sessionmanager.ofsession import (
     OFSessionManager,
     SubscriptionSessionManager,
@@ -12,28 +12,23 @@ from ofscraper.managers.sessionmanager.ofsession import (
     like_session,
     metadata_session,
 )
+from ofscraper.managers.sessionmanager.sessionmanager import SessionSleep, sessionManager
 from ofscraper.managers.sessionmanager.sleepers import sleepers
 
 
 @pytest.fixture(autouse=True)
-def plain_settings(monkeypatch):
-    import ofscraper.utils.of_env.of_env as of_env
-
+def plain_settings(monkeypatch, patch_settings):
     real_getattr = of_env.getattr
     monkeypatch.setattr(
         of_env,
         "getattr",
         lambda key, default=None: False if key == "API_FORCE_KEY" else real_getattr(key, default),
     )
-    monkeypatch.setattr(
-        settings,
-        "get_settings",
-        lambda: SimpleNamespace(
-            ssl_verify="false",
-            cached_disabled=True,
-            download_limit=0,
-            command="download",
-        ),
+    patch_settings(
+        ssl_verify="false",
+        cached_disabled=True,
+        download_limit=0,
+        command="download",
     )
 
 
@@ -85,7 +80,21 @@ def test_session_subclasses_resolve_default_and_override_sleepers(
 
 
 def test_cdm_session_constructs_with_defaults():
-    assert cdm_session() is not None
+    sess = cdm_session()
+    assert isinstance(sess, cdm_session)
+    assert isinstance(sess, sessionManager)
+    assert sess._connect_timeout == of_env.getattr("CONNECT_TIMEOUT")
+    assert sess._total_timeout == of_env.getattr("TOTAL_TIMEOUT")
+    assert sess._read_timeout == (of_env.getattr("OF_READ_TIMEOUT") or None)
+    assert sess._retries == of_env.getattr("OF_NUM_RETRIES_SESSION_DEFAULT")
+    assert sess._wait_min == of_env.getattr("OF_MIN_WAIT_SESSION_DEFAULT")
+    assert sess._wait_max == of_env.getattr("OF_MAX_WAIT_SESSION_DEFAULT")
+    assert sess._get_ssl_context() is False
+    assert isinstance(sess._rate_limit_sleeper, SessionSleep)
+    assert isinstance(sess._forbidden_sleeper, SessionSleep)
+    assert sess._rate_limit_sleeper._init_sleep == of_env.getattr("SESSION_SLEEP_INIT")
+    assert sess._forbidden_sleeper._init_sleep == of_env.getattr("SESSION_403_SLEEP_INIT")
+    assert sess._session is None
 
 
 def test_download_session_defaults_and_overrides(monkeypatch):

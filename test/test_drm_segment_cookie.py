@@ -22,7 +22,6 @@ import ofscraper.commands.scraper.actions.download.managers.alt_download as ad
 import ofscraper.commands.scraper.actions.download.managers.downloadmanager as dm
 import ofscraper.commands.scraper.actions.download.utils.retries as retries
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
-import ofscraper.utils.settings as settings
 from ofscraper.classes.of.media import Media
 from ofscraper.managers.sessionmanager.sessionmanager import sessionManager
 
@@ -40,25 +39,16 @@ async def _noop(*args, **kwargs):
     return None
 
 
-class _Log:
-    def __getattr__(self, name):
-        return lambda *a, **k: None
-
-
 @pytest.fixture(autouse=True)
-def _setup(monkeypatch):
-    monkeypatch.setattr(
-        settings,
-        "get_settings",
-        lambda *a, **k: SimpleNamespace(
-            auto_resume=True,
-            download_limit=0,
-            command="download",
-            ssl_verify="false",
-            cached_disabled=True,
-        ),
+def _setup(monkeypatch, patch_settings):
+    patch_settings(
+        auto_resume=True,
+        download_limit=0,
+        command="download",
+        ssl_verify="false",
+        cached_disabled=True,
     )
-    monkeypatch.setattr(common_globals, "log", _Log(), raising=False)
+    monkeypatch.setattr(common_globals, "log", logging.getLogger("test"), raising=False)
     for name in ("attempt", "attempt2"):
         monkeypatch.setattr(
             common_globals, name, contextvars.ContextVar(name, default=0), raising=False

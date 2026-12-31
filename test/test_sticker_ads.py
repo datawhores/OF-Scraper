@@ -233,3 +233,201 @@ def test_install_tesseract_reports_success_and_missing_manager(monkeypatch):
     )
     assert ok is True
     assert "installed" in msg.lower()
+
+
+def _encode_rgb_image(path, rgb: bytes | bytearray, w: int, h: int, ext: str):
+    """Encode packed RGB24 bytes into a real PNG or JPEG file using PyAV."""
+    import av
+
+    frame = av.VideoFrame(w, h, "rgb24")
+    line_size = frame.planes[0].line_size
+    row_bytes = w * 3
+    if line_size == row_bytes:
+        frame.planes[0].update(rgb)
+    else:
+        pad = b"\x00" * (line_size - row_bytes)
+        frame.planes[0].update(
+            b"".join(bytes(rgb[y * row_bytes : (y + 1) * row_bytes]) + pad for y in range(h))
+        )
+    codec, pix_fmt = ("mjpeg", "yuvj420p") if ext == ".jpg" else ("png", "rgb24")
+    out = path if str(path).endswith(ext) else path.with_suffix(ext)
+    with av.open(str(out), "w") as container:
+        stream = container.add_stream(codec, rate=1)
+        ctx = getattr(stream, "cctx", stream.codec_context)
+        ctx.width = w
+        ctx.height = h
+        ctx.pix_fmt = pix_fmt
+        for pkt in stream.encode(frame.reformat(format=pix_fmt)):
+            container.mux(pkt)
+        for pkt in stream.encode():
+            container.mux(pkt)
+    return out
+
+
+def _draw_pink_sticker(buf: bytearray, w: int, h: int) -> None:
+    stride = w * 3
+    for y in range(50, 110):
+        for x in range(40, 280):
+            i = y * stride + x * 3
+            buf[i : i + 3] = bytes((245, 55, 220))
+    for idx in range(12):
+        sx = 56 + idx * 18
+        for y in range(62, 98):
+            for x in range(sx, sx + 5):
+                i = y * stride + x * 3
+                buf[i : i + 3] = bytes((250, 250, 250))
+
+
+@pytest.mark.parametrize("ext", [".png", ".jpg"])
+def test_pyav_decode_rgb_and_gray_real_files_and_stride_padding(tmp_path, ext):
+    # Odd non-square width (321x180) produces padded PyAV plane strides (> 321*3),
+    # exercising _strip_padding on real PNG and JPEG decodes.
+    w, h = 321, 180
+    buf = _make_rgb(w, h, (30, 40, 50))
+    stride = w * 3
+    for y in range(20, 80):
+        for x in range(20, 120):
+            i = y * stride + x * 3
+            buf[i : i + 3] = bytes((230, 25, 25))
+    img_path = _encode_rgb_image(tmp_path / f"sample{ext}", buf, w, h, ext)
+
+    decoded = sticker_ads._decode_rgb(img_path)
+    assert decoded is not None
+    raw, dw, dh = decoded
+    assert (dw, dh) == (w, h)
+    assert len(raw) == w * h * 3
+    # Verify decoded pixel alignment inside the red patch vs dark background.
+    red_i = 50 * (dw * 3) + 70 * 3
+    bg_i = 140 * (dw * 3) + 250 * 3
+    r, g, b = raw[red_i], raw[red_i + 1], raw[red_i + 2]
+    assert r > 200 and g < 60 and b < 60
+    assert raw[bg_i] < 70 and raw[bg_i + 1] < 80 and raw[bg_i + 2] < 90
+
+    # Wide image (> _MAX_SCAN_WIDTH=480) is downscaled cleanly by _decode_rgb.
+    wide_w, wide_h = 640, 360
+    wide_path = _encode_rgb_image(
+        tmp_path / f"wide{ext}", _make_rgb(wide_w, wide_h, (80, 90, 100)), wide_w, wide_h, ext
+    )
+    wide_decoded = sticker_ads._decode_rgb(wide_path)
+    assert wide_decoded is not None
+    wide_raw, rw, rh = wide_decoded
+    assert (rw, rh) == (480, 270)
+    assert len(wide_raw) == rw * rh * 3
+
+    # _decode_gray scales into _MAX_BLUR_DIM and preserves stride metadata.
+    gray = sticker_ads._decode_gray(img_path)
+    assert gray is not None
+    gbuf, gw, gh, gstride = gray
+    assert 16 <= gw <= 240 and 16 <= gh <= 240
+    assert gstride >= gw
+    assert len(gbuf) >= gstride * gh
+
+    # Corrupt file fails closed without raising.
+    bad = tmp_path / f"corrupt{ext}"
+    bad.write_bytes(b"not an image")
+    assert sticker_ads._decode_rgb(bad) is None
+    assert sticker_ads._decode_gray(bad) is None
+
+
+@pytest.mark.parametrize("ext", [".png", ".jpg"])
+@pytest.mark.parametrize("style", ["white_blue", "pink_white"])
+def test_pyav_sticker_detection_through_real_png_and_jpeg(monkeypatch, tmp_path, ext, style):
+    # Odd width exercises stride stripping; JPEG encoding exercises lossy YUV420p artifacts.
+    w, h = 321, 180
+    buf = _make_rgb(w, h)
+    if style == "white_blue":
+        _draw_sticker(buf, w, h)
+    else:
+        _draw_pink_sticker(buf, w, h)
+    img_path = _encode_rgb_image(tmp_path / f"sticker_{style}{ext}", buf, w, h, ext)
+
+    decoded = sticker_ads._decode_rgb(img_path)
+    assert decoded is not None
+    raw, dw, dh = decoded
+    assert (dw, dh) == (w, h)
+    box = sticker_ads.detect_mention_sticker_box(raw, dw, dh)
+    assert box is not None
+    x0, y0, x1, y1 = box
+    assert x1 - x0 >= 150
+    assert y1 - y0 >= 25
+    assert sticker_ads.has_mention_sticker(img_path) is True
+
+    # End-to-end is_sticker_ad using real PyAV decode on disk (no _decode_rgb mock).
+    monkeypatch.setattr(sticker_ads, "_ocr_crop_with_tesseract", lambda *_a: None)
+    assert sticker_ads.is_sticker_ad(img_path, creator_username="a_creator") is True
+
+    monkeypatch.setattr(sticker_ads, "_ocr_crop_with_tesseract", lambda *_a: "@a_creator\n")
+    assert sticker_ads.is_sticker_ad(img_path, creator_username="a_creator") is False
+
+    monkeypatch.setattr(sticker_ads, "_ocr_crop_with_tesseract", lambda *_a: "@other_creator\n")
+    assert sticker_ads.is_sticker_ad(img_path, creator_username="a_creator") is True
+
+
+@pytest.mark.parametrize("ext", [".png", ".jpg"])
+def test_pyav_is_blurred_preview_real_sharp_vs_blurred_images(tmp_path, ext):
+    w, h = 240, 180
+    stride = w * 3
+
+    # Genuinely blurred teaser: smooth color gradient + sharp corner watermark in outer 10%
+    blurred = bytearray(w * h * 3)
+    for y in range(h):
+        for x in range(w):
+            i = y * stride + x * 3
+            blurred[i] = 80 + (x * 80) // w
+            blurred[i + 1] = 60 + (y * 90) // h
+            blurred[i + 2] = 90 + ((x + y) * 50) // (w + h)
+    for y in range(h - 12, h):
+        for x in range(w - 70, w, 2):
+            i = y * stride + x * 3
+            blurred[i : i + 3] = bytes((255, 255, 255))
+    blurred_path = _encode_rgb_image(tmp_path / f"blurred{ext}", blurred, w, h, ext)
+
+    # Genuinely sharp photo: high-contrast fine detail across the center
+    sharp = bytearray(w * h * 3)
+    for y in range(h):
+        for x in range(w):
+            i = y * stride + x * 3
+            if ((x // 4) + (y // 4)) % 2 == 0:
+                sharp[i : i + 3] = bytes((225, 195, 170))
+            else:
+                sharp[i : i + 3] = bytes((35, 45, 65))
+    sharp_path = _encode_rgb_image(tmp_path / f"sharp{ext}", sharp, w, h, ext)
+
+    assert sticker_ads.is_blurred_preview(blurred_path) is True
+    assert sticker_ads.is_blurred_preview(sharp_path) is False
+
+
+@pytest.mark.parametrize("ext", [".png", ".jpg"])
+def test_pyav_bright_colorful_non_ad_photo_does_not_false_positive(monkeypatch, tmp_path, ext):
+    # Bright outdoor sunset/beach scene with vivid blue sky, white clouds, warm
+    # pink/orange horizon bands, and textured ground — must not trigger sticker,
+    # text-screenshot, or blurred-preview false positives through real decode.
+    w, h = 321, 180
+    stride = w * 3
+    buf = bytearray(w * h * 3)
+    for y in range(h):
+        for x in range(w):
+            i = y * stride + x * 3
+            if y < 60:
+                # Daylight sky with soft white cloud band
+                in_cloud = 15 <= y <= 40 and 40 <= x <= 140
+                buf[i : i + 3] = bytes((242, 245, 248) if in_cloud else (110, 175, 235))
+            elif y < 110:
+                # Vibrant pink-orange sunset gradient
+                r = 245
+                g = 125 + ((y - 60) * 70) // 50
+                b = 170 - ((y - 60) * 80) // 50
+                buf[i : i + 3] = bytes((r, g, b))
+            else:
+                # Textured sunlit foreground (sharp natural detail)
+                delta = 45 if ((x // 5) + (y // 5)) % 2 == 0 else -30
+                buf[i : i + 3] = bytes((180 + delta, 150 + delta, 110 + delta))
+    photo_path = _encode_rgb_image(tmp_path / f"sunset{ext}", buf, w, h, ext)
+
+    monkeypatch.setattr(sticker_ads, "find_tesseract", lambda: None)
+    decoded = sticker_ads._decode_rgb(photo_path)
+    assert decoded is not None
+    assert sticker_ads.detect_mention_sticker_box(*decoded) is None
+    assert sticker_ads.is_text_screenshot_rgb(*decoded) is False
+    assert sticker_ads.is_sticker_ad(photo_path, creator_username="a_creator") is False
+    assert sticker_ads.is_blurred_preview(photo_path) is False

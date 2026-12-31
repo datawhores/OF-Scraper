@@ -6,12 +6,10 @@ Every value reaches the app as text, but the manual rule was used as a dict
 """
 
 import json
-from types import SimpleNamespace
 
 import pytest
 
 import ofscraper.utils.auth.request as request
-import ofscraper.utils.settings as settings
 
 ALT_FORMAT = {
     "static_param": "abc",
@@ -36,11 +34,9 @@ def fresh_auth(monkeypatch):
 
 
 @pytest.mark.parametrize("rule", [ALT_FORMAT, PREFIX_FORMAT])
-def test_manual_rule_from_the_environment_is_used(monkeypatch, rule):
+def test_manual_rule_from_the_environment_is_used(monkeypatch, patch_settings, rule):
     monkeypatch.setenv("DYNAMIC_RULE_MANUAL", json.dumps(rule))
-    monkeypatch.setattr(
-        settings, "get_settings", lambda: SimpleNamespace(dynamic_rules="manual")
-    )
+    patch_settings(dynamic_rules="manual")
     static_param, fmt, indexes, constant = request.get_request_auth()
     assert static_param == "abc"
     assert fmt == "1:{}:{:x}:2"
@@ -60,7 +56,14 @@ def test_the_documented_ofsc_variable_works(monkeypatch):
 
 
 def test_manual_rule_already_parsed_still_works(monkeypatch):
-    monkeypatch.setattr(request.of_env, "getattr", lambda key, *a, **k: ALT_FORMAT)
+    real_getattr = request.of_env.getattr
+    monkeypatch.setattr(
+        request.of_env,
+        "getattr",
+        lambda key, *a, **k: (
+            ALT_FORMAT if key == "DYNAMIC_RULE_MANUAL" else real_getattr(key, *a, **k)
+        ),
+    )
     assert request.get_request_auth_dynamic_rule_manual()[0] == "abc"
 
 

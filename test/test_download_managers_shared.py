@@ -19,20 +19,13 @@ import ofscraper.commands.scraper.actions.download.managers.downloadmanager as d
 import ofscraper.commands.scraper.actions.download.managers.main_download as md
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
 import ofscraper.utils.cache.cache as cache
-import ofscraper.utils.settings as settings
 import ofscraper.utils.sticker_ads as sticker_ads
 from ofscraper.classes.of.posts import Post
 
 
 @pytest.fixture(autouse=True)
-def _setup(monkeypatch):
-    monkeypatch.setattr(
-        settings,
-        "get_settings",
-        lambda *a, **k: SimpleNamespace(
-            auto_resume=True, download_limit=0, command="download"
-        ),
-    )
+def _setup(monkeypatch, patch_settings):
+    patch_settings(auto_resume=True, download_limit=0, command="download")
     monkeypatch.setattr(common_globals, "log", logging.getLogger("test"), raising=False)
     monkeypatch.setattr(common_globals, "thread", None, raising=False)
     for name in ("attempt", "attempt2"):
@@ -401,14 +394,6 @@ async def _name():
     return "f.mp4"
 
 
-def _set_verify_all(monkeypatch, verify_all):
-    monkeypatch.setattr(
-        settings,
-        "get_settings",
-        lambda *a, **k: SimpleNamespace(verify_all_integrity=verify_all),
-    )
-
-
 @pytest.mark.parametrize(
     "mediatype, verify_all, checked",
     [
@@ -419,9 +404,9 @@ def _set_verify_all(monkeypatch, verify_all):
     ],
 )
 def test_normal_downloader_checks_only_when_asked_and_saves(
-    tmp_path, monkeypatch, saved, mediatype, verify_all, checked
+    tmp_path, monkeypatch, patch_settings, saved, mediatype, verify_all, checked
 ):
-    _set_verify_all(monkeypatch, verify_all)
+    patch_settings(verify_all_integrity=verify_all)
     checks = []
     monkeypatch.setattr(
         dm, "verify_media_integrity", lambda path, expected: checks.append(path) or True
@@ -442,8 +427,10 @@ def test_normal_downloader_checks_only_when_asked_and_saves(
 
 
 @pytest.mark.parametrize("responsetype", ["Profile", "Timeline"])
-def test_only_avatars_and_headers_are_cached(tmp_path, monkeypatch, saved, responsetype):
-    _set_verify_all(monkeypatch, False)
+def test_only_avatars_and_headers_are_cached(
+    tmp_path, patch_settings, saved, responsetype
+):
+    patch_settings(verify_all_integrity=False)
     part = tmp_path / "f.part"
     part.write_bytes(b"data")
     target = tmp_path / "f.jpg"
@@ -468,14 +455,12 @@ def test_only_avatars_and_headers_are_cached(tmp_path, monkeypatch, saved, respo
     ],
 )
 def test_only_free_pictures_are_checked_for_ads(
-    tmp_path, monkeypatch, saved, data, area, purchased, checked
+    tmp_path, monkeypatch, patch_settings, saved, data, area, purchased, checked
 ):
-    monkeypatch.setattr(
-        settings,
-        "get_settings",
-        lambda *a, **k: SimpleNamespace(
-            verify_all_integrity=False, block_sticker_ads=True, block_blurred_previews=True
-        ),
+    patch_settings(
+        verify_all_integrity=False,
+        block_sticker_ads=True,
+        block_blurred_previews=True,
     )
     monkeypatch.setattr(sticker_ads, "is_sticker_ad", lambda *a: True)
     monkeypatch.setattr(sticker_ads, "is_blurred_preview", lambda *a: True)
@@ -499,9 +484,11 @@ def test_only_free_pictures_are_checked_for_ads(
         _assert_saved(saved, ele, target, b"data")
 
 
-def test_drm_merge_is_always_checked_and_saved(tmp_path, monkeypatch, saved):
+def test_drm_merge_is_always_checked_and_saved(
+    tmp_path, monkeypatch, patch_settings, saved
+):
     # a merge can come out truncated: checked even without verify_all_integrity
-    _set_verify_all(monkeypatch, False)
+    patch_settings(verify_all_integrity=False)
     merged = tmp_path / "merged.mp4"
     checks = []
     monkeypatch.setattr(

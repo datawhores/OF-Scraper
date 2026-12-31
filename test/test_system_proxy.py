@@ -3,6 +3,7 @@ the system sets, as the sync ones (the login check) always did (httpx)."""
 
 import asyncio
 import http.server
+import logging
 import threading
 import urllib.request
 from types import SimpleNamespace
@@ -10,19 +11,13 @@ from types import SimpleNamespace
 import pytest
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
-import ofscraper.utils.settings as settings
 from ofscraper.managers.sessionmanager.sessionmanager import sessionManager
 
 URL = "http://proxy-check.invalid/list"
 
 
-class Log:
-    def __getattr__(self, name):
-        return lambda *a, **k: None
-
-
 @pytest.fixture
-def proxy(monkeypatch):
+def proxy(monkeypatch, patch_settings):
     """A real proxy that answers every request itself and keeps what it saw."""
     seen = []
 
@@ -37,9 +32,7 @@ def proxy(monkeypatch):
         def log_message(self, *args):
             pass
 
-    monkeypatch.setattr(
-        settings, "get_settings", lambda: SimpleNamespace(ssl_verify="false", cached_disabled=True)
-    )
+    patch_settings(ssl_verify="false", cached_disabled=True)
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.lower(), raising=False)
@@ -54,7 +47,9 @@ def proxy(monkeypatch):
 
 def get(url=URL, **kwargs):
     async def go():
-        async with sessionManager(retries=1, wait_min=0, wait_max=0, log=Log(), **kwargs) as c:
+        async with sessionManager(
+            retries=1, wait_min=0, wait_max=0, log=logging.getLogger("test"), **kwargs
+        ) as c:
             async with c.requests_async(url=url) as r:
                 return r.status
 

@@ -73,7 +73,8 @@ def test_update_check_failure_does_not_stop_the_run(monkeypatch, caplog):
     monkeypatch.setattr(logs.sessionmanager.BareSession, "get_bare_session", not_found)
     with caplog.at_level(logging.WARNING, logger="shared"):
         logs.print_latest_version()
-    assert "new version" not in caplog.text
+    assert "new version" not in caplog.text.lower()
+    assert "New version of OF-Scraper available" not in caplog.text
 
 
 def test_print_start_values_does_not_block_on_network(monkeypatch):
@@ -143,12 +144,19 @@ def test_startup_banner_prints_on_tty_and_stays_quiet_for_help_or_json(monkeypat
 
 
 def test_check_online_notices_suppresses_closed_stream_error(monkeypatch):
+    events = []
+
     def fail_network():
+        events.append(("fail_network", None))
         raise RuntimeError("offline")
 
     def closed_debug(*args, **kwargs):
+        events.append(("closed_debug", args[0] if args else None))
         raise ValueError("I/O operation on closed file")
 
+    monkeypatch.setattr(logs, "print_start_message", lambda: None)
     monkeypatch.setattr(logs, "print_latest_version", fail_network)
     monkeypatch.setattr(logging.getLogger("shared"), "debug", closed_debug)
     logs._check_online_notices()
+    assert [name for name, _ in events] == ["fail_network", "closed_debug"]
+    assert "offline" in str(events[1][1])

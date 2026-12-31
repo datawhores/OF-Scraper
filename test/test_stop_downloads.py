@@ -43,7 +43,7 @@ def stop_signal():
 
 @pytest.mark.parametrize("drm", [False, True], ids=["normal", "drm"])
 def test_stop_running_batch_keeps_part_and_never_finalises(
-    monkeypatch, tmp_path, stop_signal, drm
+    monkeypatch, tmp_path, stop_signal, patch_settings, drm
 ):
     stop = stop_signal
     parts = []
@@ -73,7 +73,7 @@ def test_stop_running_batch_keeps_part_and_never_finalises(
         monkeypatch.setattr(g, "log", Mock())
 
     monkeypatch.setattr(download.common_globals, "mainProcessVariableInit", init)
-    monkeypatch.setattr(download.settings, "get_settings", lambda: SimpleNamespace(text=False, text_only=False, download_limit=0, key_mode="cdrm"))
+    patch_settings(text=False, text_only=False, download_limit=0, key_mode="cdrm")
     # as with a self-hosted cdrm server: the default one skips DRM videos (#681)
     monkeypatch.setattr(alt_download.keyhelpers, "cdrm_unavailable", lambda: False)
     monkeypatch.setattr(download, "get_max_workers", lambda: 2)
@@ -241,10 +241,10 @@ def test_stopped_rows_can_be_readded(action):
 
 
 @pytest.mark.parametrize("key", [True, False], ids=["binding", "button"])
-def test_stop_control_keeps_table_open(monkeypatch, stop_signal, key):
-    from test_check_table_sidebar_keys import _Settings, _drive
+def test_stop_control_keeps_table_open(monkeypatch, stop_signal, patch_settings, key):
+    from test_check_table_sidebar_keys import _drive
     import ofscraper.commands.check as check
-    monkeypatch.setattr(table.settings, "get_settings", lambda: _Settings(db_sort="number", desc=False))
+    patch_settings(db_sort="number", desc=False)
     monkeypatch.setattr(table.settings, "get_args", lambda: SimpleNamespace(text=False, text_only=False))
     monkeypatch.setattr(table.settings, "update_args", Mock())
     monkeypatch.setattr(table, "row_queue", queue.Queue())
@@ -279,12 +279,14 @@ def test_stopped_file_can_be_clicked_and_sent_again(monkeypatch, stop_signal):
     assert table.row_queue.get_nowait() == ("0", row)
 
 
-def test_stop_unwinds_actions_after_stats_before_script(monkeypatch, stop_signal):
+def test_stop_unwinds_actions_after_stats_before_script(
+    monkeypatch, stop_signal, patch_settings
+):
     stats = Mock()
     script = Mock()
     monkeypatch.setattr(scraper.progress_utils, "setup_live", lambda *a, **k: nullcontext())
     monkeypatch.setattr(scraper.progress_updater, "activity", SimpleNamespace(update_task=Mock()))
-    monkeypatch.setattr(scraper.settings, "get_settings", lambda: SimpleNamespace(actions=["download", "like"]))
+    patch_settings(actions=["download", "like"])
     monkeypatch.setattr(scraper.manager, "Manager", SimpleNamespace(
         current_model_manager=SimpleNamespace(get_num_scrape_selected_models=lambda: 1),
         stats_manager=SimpleNamespace(update_and_print_stats=stats)))
@@ -303,12 +305,14 @@ def test_stop_unwinds_actions_after_stats_before_script(monkeypatch, stop_signal
     script.assert_not_called()
 
 
-def test_decrypted_track_keeps_encrypted_part_until_merge(monkeypatch, tmp_path, stop_signal):
+def test_decrypted_track_keeps_encrypted_part_until_merge(
+    monkeypatch, tmp_path, stop_signal, patch_settings
+):
     from ofscraper.commands.scraper.actions.download.utils import keyhelpers
     part = tmp_path / "track.part"
     decrypted = tmp_path / "track.mp4"
     part.write_bytes(b"encrypted track")
-    monkeypatch.setattr(keyhelpers.settings, "get_settings", lambda: SimpleNamespace(key_mode="manual"))
+    patch_settings(key_mode="manual")
     real_getattr = keyhelpers.of_env.getattr
     monkeypatch.setattr(keyhelpers.of_env, "getattr", lambda key, default=None:
                         False if key == "USE_WIV_CACHE_KEY" else real_getattr(key, default))
@@ -424,24 +428,35 @@ def test_drm_merge_failure_cleans_parts_unless_stopped(
         assert not merged.exists()
 
 
-def test_stop_preserves_parts_during_batch_cleanup(monkeypatch, tmp_path, stop_signal):
+def test_stop_preserves_parts_during_batch_cleanup(
+    monkeypatch, tmp_path, stop_signal, patch_settings
+):
     import ofscraper.utils.paths.paths as paths
     part = tmp_path / "file.part"
     part.write_bytes(b"partial")
-    monkeypatch.setattr(paths.of_env, "getattr", lambda *a: True)
-    monkeypatch.setattr(paths.settings, "get_settings", lambda: SimpleNamespace(auto_resume=False))
+    real_getattr = paths.of_env.getattr
+    monkeypatch.setattr(
+        paths.of_env,
+        "getattr",
+        lambda key, *a, **k: (
+            True if key == "BATCH_TEMPFILE_CLEANUP" else real_getattr(key, *a, **k)
+        ),
+    )
+    patch_settings(auto_resume=False)
     monkeypatch.setattr(paths.data, "get_TempDir", lambda: tmp_path)
     stop_signal.request()
     paths.temp_cleanup()
     assert part.read_bytes() == b"partial"
 
 
-def test_stop_during_integrity_check_keeps_part(monkeypatch, tmp_path, stop_signal):
+def test_stop_during_integrity_check_keeps_part(
+    monkeypatch, tmp_path, stop_signal, patch_settings
+):
     part = tmp_path / "file.part"
     part.write_bytes(b"partial")
     holder = SimpleNamespace(trunicated_filepath=tmp_path / "file.mp4")
     monkeypatch.setattr(main_download.MainDownloadManager, "_size_checker", AsyncMock())
-    monkeypatch.setattr(main_download.settings, "get_settings", lambda: SimpleNamespace(verify_all_integrity=True))
+    patch_settings(verify_all_integrity=True)
     monkeypatch.setattr(main_download.common_globals, "log", Mock())
     def verify(*args):
         stop_signal.request()

@@ -29,10 +29,10 @@ def _logged(log):
 
 
 @pytest.mark.parametrize("cached", [False, True])
-def test_un_encrypt_logs_no_key(monkeypatch, tmp_path, cached):
+def test_un_encrypt_logs_no_key(monkeypatch, patch_settings, tmp_path, cached):
     part = _encrypted_file(tmp_path / "tempvid.part", VIDEO_KID)
     saved = {f"lic#{VIDEO_KID}": f"{VIDEO_KID}:{VIDEO_KEY}"} if cached else {}
-    monkeypatch.setattr(keyhelpers.settings, "get_settings", lambda: SimpleNamespace(key_mode="manual"))
+    patch_settings(key_mode="manual")
     real_getattr = keyhelpers.of_env.getattr
     monkeypatch.setattr(keyhelpers.of_env, "getattr", lambda key, default=None:
                         True if key == "USE_WIV_CACHE_KEY" else real_getattr(key, default))
@@ -130,7 +130,7 @@ def test_license_endpoint(post_data, responsetype, kind):
     ],
     ids=["pinned in the chat", "responseType post"],
 )
-def test_scraped_message_asks_the_message_license(monkeypatch, flags):
+def test_scraped_message_asks_the_message_license(monkeypatch, patch_settings, flags):
     # /drm/post/ refuses a message with a 403, which the license request
     # retries while holding a download slot (#972)
     import ofscraper.data.posts.post as post
@@ -143,9 +143,7 @@ def test_scraped_message_asks_the_message_license(monkeypatch, flags):
 
     monkeypatch.setattr(post.free, "check_free_size", lambda: True)
     monkeypatch.setattr(post.sites, "is_fansly", lambda: False)
-    monkeypatch.setattr(
-        post.settings, "get_settings", lambda: SimpleNamespace(post_id=[])
-    )
+    patch_settings(post_id=[])
     monkeypatch.setattr(post, "set_after_checks", lambda *a: None)
     monkeypatch.setattr(post.messages, "get_messages", fetch)
     monkeypatch.setattr(post.operations, "make_messages_table_changes", save)
@@ -370,7 +368,7 @@ def test_a_check_stopped_on_windows_is_not_a_crashing_ffmpeg(monkeypatch, caplog
 
 
 @pytest.fixture
-def lookup(monkeypatch):
+def lookup(monkeypatch, patch_settings):
     """get_ffmpeg with a settings path, no pyffmpeg, and fake binaries:
     ``crashes`` lists the paths that crash on the MPEG-TS sample."""
     import sys
@@ -379,9 +377,7 @@ def lookup(monkeypatch):
     monkeypatch.setattr(ffmpeg, "_ffmpeg_path", None)
     monkeypatch.setattr(ffmpeg, "_crashed", [])
     monkeypatch.setitem(sys.modules, "pyffmpeg", None)
-    monkeypatch.setattr(
-        ffmpeg.settings, "get_settings", lambda: SimpleNamespace(ffmpeg="/static/ffmpeg")
-    )
+    patch_settings(ffmpeg="/static/ffmpeg")
     monkeypatch.setattr(
         ffmpeg.shutil, "which",
         lambda p: state.on_path if p == "ffmpeg" else p,
@@ -430,23 +426,27 @@ class _Pyffmpeg:
         return SimpleNamespace(get_ffmpeg_bin=lambda: self.bundled)
 
 
-def test_a_working_path_ffmpeg_is_used_before_pyffmpeg(lookup, monkeypatch):
+def test_a_working_path_ffmpeg_is_used_before_pyffmpeg(
+    lookup, monkeypatch, patch_settings
+):
     # pyffmpeg's ffmpeg can't start on some systems ("Entry Point Not Found"
     # on an older Windows), so it isn't unpacked or run while the user's own
     # ffmpeg works
     import sys
 
     monkeypatch.setitem(sys.modules, "pyffmpeg", _Pyffmpeg())
-    monkeypatch.setattr(ffmpeg.settings, "get_settings", lambda: SimpleNamespace(ffmpeg=""))
+    patch_settings(ffmpeg="")
     lookup.on_path = "/usr/bin/ffmpeg"
     assert ffmpeg.get_ffmpeg() == "/usr/bin/ffmpeg"
 
 
-def test_pyffmpeg_is_used_when_path_has_no_working_ffmpeg(lookup, monkeypatch):
+def test_pyffmpeg_is_used_when_path_has_no_working_ffmpeg(
+    lookup, monkeypatch, patch_settings
+):
     import sys
 
     monkeypatch.setitem(sys.modules, "pyffmpeg", _Pyffmpeg("/opt/pyffmpeg/bin/ffmpeg"))
-    monkeypatch.setattr(ffmpeg.settings, "get_settings", lambda: SimpleNamespace(ffmpeg=""))
+    patch_settings(ffmpeg="")
     lookup.on_path = "/usr/bin/ffmpeg"
     lookup.crashes = {"/usr/bin/ffmpeg"}
     assert ffmpeg.get_ffmpeg() == "/opt/pyffmpeg/bin/ffmpeg"
@@ -502,7 +502,7 @@ def test_the_same_crashing_ffmpeg_is_checked_once(lookup, caplog, monkeypatch):
 
 @pytest.mark.parametrize("spelling", ["relative", "symlink"])
 def test_one_crashing_ffmpeg_spelt_two_ways_is_checked_once(
-    lookup, caplog, monkeypatch, tmp_path, spelling
+    lookup, caplog, monkeypatch, patch_settings, tmp_path, spelling
 ):
     # config.json names the ffmpeg on PATH by another path to the same file
     binary = tmp_path / "bin" / "ffmpeg"
@@ -518,9 +518,7 @@ def test_one_crashing_ffmpeg_spelt_two_ways_is_checked_once(
         except OSError:
             pytest.skip("symbolic links can't be made here")
         configured = str(link)
-    monkeypatch.setattr(
-        ffmpeg.settings, "get_settings", lambda: SimpleNamespace(ffmpeg=configured)
-    )
+    patch_settings(ffmpeg=configured)
     lookup.crashes = {configured, str(binary)}
     lookup.on_path = str(binary)
     checked = []
@@ -532,11 +530,13 @@ def test_one_crashing_ffmpeg_spelt_two_ways_is_checked_once(
     assert caplog.text.count("reading a small test video") == 1
 
 
-def test_a_new_search_forgets_the_crashed_ffmpeg_of_the_last_one(lookup, monkeypatch):
+def test_a_new_search_forgets_the_crashed_ffmpeg_of_the_last_one(
+    lookup, monkeypatch, patch_settings
+):
     lookup.crashes = {"/static/ffmpeg"}
     assert ffmpeg.get_ffmpeg() == "/static/ffmpeg"  # no other, so used anyway
     # config.json no longer names it, and there is no other ffmpeg
     monkeypatch.setattr(ffmpeg, "_ffmpeg_path", None)
-    monkeypatch.setattr(ffmpeg.settings, "get_settings", lambda: SimpleNamespace(ffmpeg=""))
+    patch_settings(ffmpeg="")
     with pytest.raises(FileNotFoundError):
         ffmpeg.get_ffmpeg()

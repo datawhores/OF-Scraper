@@ -32,7 +32,6 @@ import ofscraper.commands.scraper.actions.download.managers.alt_download as ad
 import ofscraper.commands.scraper.actions.download.managers.downloadmanager as dm
 import ofscraper.commands.scraper.actions.download.managers.main_download as md
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
-import ofscraper.utils.settings as settings
 from ofscraper.managers.sessionmanager.sessionmanager import sessionManager
 
 T = 1_000_000
@@ -115,14 +114,8 @@ async def _noop(*args, **kwargs):
 
 
 @pytest.fixture(autouse=True)
-def _quiet(monkeypatch):
-    monkeypatch.setattr(
-        settings,
-        "get_settings",
-        lambda *a, **k: SimpleNamespace(
-            auto_resume=True, download_limit=0, command="download"
-        ),
-    )
+def _quiet(monkeypatch, patch_settings):
+    patch_settings(auto_resume=True, download_limit=0, command="download")
     monkeypatch.setattr(common_globals, "log", logging.getLogger("test"), raising=False)
     monkeypatch.setattr(common_globals, "attempt", SimpleNamespace(get=lambda *a: 1), raising=False)
     monkeypatch.setattr(md, "send_chunk_msg", lambda *a, **k: None)
@@ -540,14 +533,10 @@ def test_validator_prefers_a_strong_etag(headers, expected):
     assert dm.DownloadManager()._validator(r) == expected
 
 
-def _session_get(monkeypatch, headers):
+def _session_get(patch_settings, headers):
     """One request through the real session (5 tries, no wait) to a server
     that answers 416 to everything. Returns (status or exception, requests)."""
-    monkeypatch.setattr(
-        settings,
-        "get_settings",
-        lambda *a, **k: SimpleNamespace(ssl_verify="false", cached_disabled=True),
-    )
+    patch_settings(ssl_verify="false", cached_disabled=True)
     seen = []
 
     async def handler(request):
@@ -577,15 +566,15 @@ def _session_get(monkeypatch, headers):
     return asyncio.run(go())
 
 
-def test_session_hands_416_to_a_ranged_request(monkeypatch):
+def test_session_hands_416_to_a_ranged_request(patch_settings):
     # not retried as an error: the downloader handles it
-    status, seen = _session_get(monkeypatch, {"Range": f"bytes={T}-"})
+    status, seen = _session_get(patch_settings, {"Range": f"bytes={T}-"})
     assert status == 416
     assert seen == [f"bytes={T}-"]
 
 
-def test_session_still_retries_416_without_range(monkeypatch):
-    status, seen = _session_get(monkeypatch, {})
+def test_session_still_retries_416_without_range(patch_settings):
+    status, seen = _session_get(patch_settings, {})
     assert isinstance(status, Exception)
     assert len(seen) == 5
 
