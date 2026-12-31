@@ -11,15 +11,34 @@ _RESERVED_COOKIE_NAMES = frozenset(http.cookies.Morsel._reserved)
 _ONLYFANS_COOKIE_DOMAINS = frozenset({"onlyfans.com", ".onlyfans.com"})
 
 
+def _legacy_cookie_str(auth) -> str | None:
+    nested = auth.get("auth")
+    cookie = nested.get("cookie") if isinstance(nested, dict) else None
+    cookie = cookie or auth.get("cookie")
+    return cookie if isinstance(cookie, str) else None
+
+
+def _find_legacy_cookie(cookie: str, match) -> str | None:
+    for part in cookie.split(";"):
+        name, sep, value = part.partition("=")
+        if not sep:
+            continue
+        if match(name.strip()):
+            cleaned = fix_val(value)
+            if cleaned:
+                return cleaned
+    return None
+
+
 def get_session(auth):
     val = None
     if auth.get("sess"):
         val = re.sub(r"^sess=", "", str(auth.get("sess")).strip())
-    cookie = auth.get("auth", {}).get("cookie") or auth.get("cookie")
+    cookie = _legacy_cookie_str(auth)
     if cookie:
-        val = (
-            next(filter(lambda x: x.find("sess") != -1, cookie.split(";")), "") or ""
-        ).replace("sess=", "")
+        found = _find_legacy_cookie(cookie, lambda name: name == "sess")
+        if found is not None:
+            val = found
     return fix_val(val)
 
 
@@ -27,37 +46,46 @@ def get_id(auth):
     val = None
     if auth.get("auth_id"):
         val = re.sub(r"^auth_id=", "", str(auth.get("auth_id")).strip())
-    cookie = auth.get("auth", {}).get("cookie") or auth.get("cookie")
+    cookie = _legacy_cookie_str(auth)
     if cookie:
-        val = (
-            next(filter(lambda x: x.find("auth_id") != -1, cookie.split(";")), "") or ""
-        ).replace("auth_id=", "")
+        found = _find_legacy_cookie(cookie, lambda name: name == "auth_id")
+        if found is not None:
+            val = found
     return fix_val(val)
 
 
 def get_uid(auth):
     val = None
     if auth.get("auth_uid"):
-        val = re.sub(r"^auth_uid[^=]*=", "", str(auth.get("auth_uid")).strip())
+        val = re.sub(r"^auth_uid(?:_[^=]*)?=", "", str(auth.get("auth_uid")).strip())
     elif auth.get("auth_uid_"):
-        val = re.sub(r"^auth_uid[^=]*=", "", str(auth.get("auth_uid_")).strip())
-    cookie = auth.get("auth", {}).get("cookie") or auth.get("cookie")
+        val = re.sub(r"^auth_uid(?:_[^=]*)?=", "", str(auth.get("auth_uid_")).strip())
+    cookie = _legacy_cookie_str(auth)
     if cookie:
-        val = (
-            next(filter(lambda x: x.find("auth_uid") != -1, cookie.split(";")), "")
-            or ""
+        auth_id = get_id(auth)
+        found = (
+            _find_legacy_cookie(cookie, lambda name: name == f"auth_uid_{auth_id}")
+            if auth_id
+            else None
         )
-        val = val.replace("auth_uid", "")
-        val = re.sub("[=_]", "", val)
+        if found is None:
+            found = _find_legacy_cookie(
+                cookie,
+                lambda name: name == "auth_uid" or name.startswith("auth_uid_"),
+            )
+        if found is not None:
+            val = found
     return fix_val(val)
 
 
 def x_bc(auth):
+    raw_nested = auth.get("auth")
+    nested = raw_nested if isinstance(raw_nested, dict) else {}
     val = (
         auth.get("x_bc")
         or auth.get("x-bc")
-        or auth.get("auth", {}).get("x-bc")
-        or auth.get("auth", {}).get("x_bc")
+        or nested.get("x-bc")
+        or nested.get("x_bc")
         or ""
     )
     return fix_val(val)
@@ -132,17 +160,13 @@ def get_cookies(auth):
     if not isinstance(raw, dict):
         raw = auth.get("auth", {}).get("cookies") if isinstance(auth.get("auth"), dict) else None
     out = extra_cookies(raw)
-    cookie_str = (
-        auth.get("auth", {}).get("cookie")
-        if isinstance(auth.get("auth"), dict)
-        else None
-    ) or auth.get("cookie")
-    if isinstance(cookie_str, str) and cookie_str.strip():
+    cookie_str = _legacy_cookie_str(auth)
+    if cookie_str and cookie_str.strip():
         parsed = {}
         for part in cookie_str.split(";"):
-            if "=" not in part:
+            name, sep, value = part.partition("=")
+            if not sep:
                 continue
-            name, value = part.split("=", 1)
             parsed[name] = value
         for key, value in extra_cookies(parsed).items():
             out.setdefault(key, value)
