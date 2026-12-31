@@ -331,6 +331,9 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
         if state == "polling":
             self._poll_state = "polling"
             self._next_poll_deadline = None
+        elif state == "idle":
+            self._poll_state = "idle"
+            self._next_poll_deadline = None
         elif state == "targets":
             site = str(kw.get("site") or self._site_label).lower()
             self._store.apply_targets(site, kw.get("targets"))

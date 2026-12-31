@@ -348,3 +348,102 @@ def test_the_option_takes_several_names_and_needs_live_watch():
     with pytest.raises(cloup.UsageError, match="--download-new needs --live-watch"):
         check_live_watch_options({"download_new": ["a"]})
     check_live_watch_options({"download_new": ["a"], "live_watch": True})
+    check_live_watch_options({"watch_areas": ("posts",), "live_watch": True})
+    with pytest.raises(cloup.UsageError, match="--watch-areas needs --live-watch"):
+        check_live_watch_options({"watch_areas": ("posts",), "live_watch": False})
+
+
+def test_arrivals_differentiates_posts_and_messages():
+    async def run():
+        scans = []
+
+        async def fake_scan(cmd):
+            scans.append(cmd)
+            return 0
+
+        # Posts only: ignores message events
+        posts_only = download_new.Arrivals(
+            None,
+            {"1": "a_creator"},
+            scan=fake_scan,
+            areas=("posts",),
+            mediatypes=("Videos",),
+        )
+        posts_only.on_message({"id": "m1", "fromUser": {"id": 1}, "media": [{"id": 10, "canView": True}]})
+        assert not posts_only.tasks
+        assert not posts_only.jobs
+
+        # Messages only: ignores post events and locked-post checks
+        msgs_only = download_new.Arrivals(
+            None,
+            {"1": "a_creator"},
+            scan=fake_scan,
+            areas=("messages",),
+            mediatypes=("Images",),
+        )
+        msgs_only.on_post("p1")
+        assert not msgs_only.tasks
+        await msgs_only.check_locked()
+        assert not msgs_only.jobs
+
+    asyncio.run(run())
+
+
+def test_watch_list_resolves_all_token(tmp_path, monkeypatch):
+    from ofscraper.sites.onlyfans.watch_list import WatchList
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("ofscraper.utils.paths.common.get_config_path", lambda: cfg)
+
+    async def fake_all(_c):
+        return {"10": "alice", "20": "bob"}
+
+    async def run():
+        wl = WatchList(["all"], lambda config=None: [], "missing {}", all_creators=fake_all)
+        task = asyncio.create_task(wl.follow(None))
+        try:
+            await asyncio.wait_for(wl.looked_up.wait(), timeout=2.0)
+            assert wl.is_all is True
+            assert wl.creators == {"10": "alice", "20": "bob"}
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(run())
+
+
+def test_watch_verb_command_line():
+    from ofscraper.commands import verbs
+
+    # Default: all creators, all areas
+    argv = verbs.command_line("watch", [])
+    assert "--live-watch" in argv
+    assert "-u" in argv and "ALL" in argv
+    assert "--download-new" in argv and "all" in argv
+    assert "--watch-areas" in argv and "posts,messages,live" in argv
+
+    # Specific creators, messages only, videos only
+    argv2 = verbs.command_line("watch", ["a_creator", "b_creator", "--areas", "messages", "-mt", "videos"])
+    assert "--live-watch" in argv2
+    assert "--watch-areas" in argv2 and "messages" in argv2
+    assert "--download-new" in argv2 and "a_creator,b_creator" in argv2
+    assert "-mt" in argv2 and "videos" in argv2
+
+    # TUI mode
+    argv3 = verbs.command_line("watch", ["a_creator", "--areas", "posts", "--tui"])
+    assert argv3[0] == "live_tui"
+    assert "--download-new" in argv3 and "a_creator" in argv3
+    assert "--watch-areas" in argv3 and "posts" in argv3
+
+    # Explicit -u flag must NOT inject --download-new all
+    argv4 = verbs.command_line("watch", ["-u", "a_creator"])
+    assert "--download-new" in argv4
+    dl_idx = argv4.index("--download-new")
+    assert argv4[dl_idx + 1] == "a_creator"
+
+    # Conflicting flags raise VerbError
+    for bad in (["--once"], ["--live"], ["--action", "like"]):
+        with pytest.raises(verbs.VerbError):
+            verbs.command_line("watch", bad)
+

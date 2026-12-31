@@ -463,6 +463,10 @@ def render_cli(notes):
         f"| [`live`](#{anchor('Main program (no command)')}) (main program options)"
         " | `--live-watch`, `--live` (`--once`) or `live_tui` (`--tui`), with creators named without `-u` |\n"
     )
+    out.append(
+        f"| [`watch`](#{anchor('Main program (no command)')}) (main program options)"
+        " | Watch all or named creators for new posts, messages, and/or livestreams (`--areas`, `-mt`, `--tui`) |\n"
+    )
     out.append("\n## Commands\n\n")
     out.append("Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.\n\n")
     for name, cmd in command_objects().items():

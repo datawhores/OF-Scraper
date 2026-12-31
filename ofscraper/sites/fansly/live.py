@@ -973,11 +973,18 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
         )
         return
 
+    watch_areas = runtime.resolve_watch_areas(opts)
+    watch_live = (not watch) or ("live" in watch_areas)
+    dl_areas = tuple(a for a in ("posts", "messages") if a in watch_areas)
+
     if watch:
-        log.info(
-            f"Watching for Fansly livestreams (polling every {opts['interval']}s, "
-            f"up to {opts['max_concurrent']} concurrent)..."
-        )
+        if watch_live:
+            log.info(
+                f"Watching for Fansly livestreams (polling every {opts['interval']}s, "
+                f"up to {opts['max_concurrent']} concurrent)..."
+            )
+        else:
+            log.info(f"Watching Fansly for new {' and '.join(dl_areas) or 'content'}...")
     else:
         log.info("Checking for active Fansly livestreams...")
 
@@ -1027,17 +1034,73 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
             extra_usernames=init_names,
             excluded_usernames=opts["excluded"],
         )
-        events = None
-        if watch and auth.get("authorization_token"):
+        dl_targets = opts.get("download_new") or []
+
+        async def _fansly_poll_new():
+            """Periodically scan Fansly posts/messages for watched creators."""
+            import ofscraper.main.close.exit_status as exit_status
+            import ofscraper.utils.config.file as config_file
+            import ofscraper.utils.live.turns as turns
+            from ofscraper.sites.onlyfans import download_new as dl_new
+
+            area_map = {"posts": "timeline", "messages": "messages"}
+            scan_areas = [area_map[a] for a in dl_areas if a in area_map]
+            interval_secs = max(60.0, float(opts.get("watch_interval") or 30) * 60.0)
+            mt_list = opts.get("mediatypes") or ()
+            if not scan_areas:
+                return
+            source_targets = list(dl_targets) if dl_targets else list(init_names)
+            want_all = (
+                not source_targets
+                or any(str(n).strip().lower() in {"all", "*"} for n in source_targets)
+            )
+            batch_target = "ALL" if want_all else source_targets
+            excluded = opts.get("excluded") or []
+            log.info(
+                f"Watching Fansly for new {' and '.join(dl_areas)} every {int(interval_secs // 60)}m..."
+            )
+            while True:
+                while not config_file.keep_file():
+                    await asyncio.sleep(dl_new.CONFIG_WAIT)
+                cmd = dl_new.scan_command(batch_target, scan_areas, mediatypes=mt_list)
+                if excluded:
+                    ex_list = [excluded] if isinstance(excluded, str) else list(excluded)
+                    cmd = [*cmd, "--excluded-username", ",".join(str(x) for x in ex_list if x)]
+                try:
+                    async with turns.scanning_async():
+                        code = await dl_new._run(cmd)
+                    if code != exit_status.OK:
+                        try:
+                            why = exit_status.label(code)
+                        except ValueError:
+                            why = f"exit {code}"
+                        log.warning(f"Fansly watch scan finished with status {code} ({why})")
+                except OSError as e:
+                    log.warning(f"Fansly watch scan failed: {e}")
+                await asyncio.sleep(interval_secs)
+
+        events_task = None
+        poll_new_task = None
+        if watch and watch_live and auth.get("authorization_token"):
             # Fansly's own live events make the watcher check at once; the timed checks carry on
-            events = asyncio.create_task(live_socket.listen(
+            events_task = asyncio.create_task(live_socket.listen(
                 live_chat.aiohttp_connect(auth.get("user_agent"), proxy, url=live_socket.WS_URL),
                 auth.get("authorization_token"),
                 watcher.request_poll,
             ))
+        if watch and dl_areas and (opts.get("watch_areas") or dl_targets):
+            poll_new_task = asyncio.create_task(_fansly_poll_new())
         try:
-            await watcher.run(stop)
+            if watch_live:
+                await watcher.run(stop)
+            else:
+                events.emit_sync("live_poll", site="fansly", state="idle", count=0)
+                stop_ev = stop or asyncio.Event()
+                await stop_ev.wait()
         finally:
-            if events is not None:
-                events.cancel()
-                await asyncio.gather(events, return_exceptions=True)
+            for task in (events_task, poll_new_task):
+                if task is not None:
+                    task.cancel()
+            pending = [t for t in (events_task, poll_new_task) if t is not None]
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)

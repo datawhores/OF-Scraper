@@ -892,12 +892,27 @@ def options(s=None) -> dict:
         "view": bool(getattr(s, "live_view", False)),
         "mark_read": getattr(s, "mark_read", None) or [],
         "download_new": getattr(s, "download_new", None) or [],
+        "watch_areas": getattr(s, "watch_areas", None),
+        "mediatypes": list(getattr(s, "mediatypes", None) or []),
+        "watch_interval": getattr(s, "watch_interval", None) or 30,
         "usernames": getattr(s, "usernames", None),
         "excluded": getattr(s, "excluded_username", None),
         "username_search": getattr(s, "username_search", None),
         "has_filters": has_custom_user_filters(s),
         "refresh_users": bool(getattr(s, "refresh_users", False)),
     }
+
+
+def resolve_watch_areas(opts: dict) -> frozenset[str]:
+    """Return the active watch areas (subset of ``{'live', 'posts', 'messages'}``).
+
+    When ``watch_areas`` is not explicitly set, preserves legacy behavior:
+    livestreams are watched and ``download_new`` handles both posts and messages.
+    """
+    raw = opts.get("watch_areas")
+    if not raw:
+        return frozenset({"live", "posts", "messages"})
+    return frozenset(str(a).strip().lower() for a in raw if str(a).strip())
 
 
 def enabled(s=None) -> bool:

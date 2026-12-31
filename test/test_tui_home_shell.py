@@ -463,8 +463,32 @@ def test_home_shell_live_quit_and_compact_layout():
             await pilot.pause()
         assert app.return_value == ShellAction(kind=expected_kind)
 
-    asyncio.run(_check_action("#nav_live", "live"))
     asyncio.run(_check_action("#home_btn_quit", "quit", size=(72, 22)))
+
+    async def _check_watch_flow() -> None:
+        from ofscraper.tui.watch_screen import WatchScreen
+
+        app = OFScraperApp(
+            snapshot_loader=snap_loader,
+            creators_loader=creators_loader,
+            auth_loader=auth_loader,
+            site_switcher=switch_site,
+            profile_switcher=switch_profile,
+            start_workspace=None,
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            await pilot.click("#nav_live")
+            await pilot.pause()
+            assert isinstance(app.screen, WatchScreen)
+            await pilot.click("#watch_btn_start")
+            await pilot.pause()
+        assert app.return_value is not None
+        assert app.return_value.kind == "watch"
+        assert app.return_value.watch_config is not None
+        assert app.return_value.watch_config.creator_scope == "all"
+
+    asyncio.run(_check_watch_flow())
 
 
 def test_menu_home_shell_loop_dispatches_actions_and_restores_args(monkeypatch):
@@ -473,8 +497,21 @@ def test_menu_home_shell_loop_dispatches_actions_and_restores_args(monkeypatch):
     monkeypatch.setattr(global_args, "args", base_args)
     monkeypatch.setattr(settings, "settings", {})
 
+    from ofscraper.tui.watch_config import WatchConfig
+
     actions = [
         ShellAction(kind="live"),
+        ShellAction(
+            kind="watch",
+            watch_config=WatchConfig(
+                creator_scope="selected",
+                usernames=("a_creator",),
+                watch_posts=True,
+                watch_messages=False,
+                watch_live=False,
+                mediatypes=("Videos",),
+            ),
+        ),
         ShellAction(
             kind="run",
             run_result=RunBuilderResult(
@@ -497,6 +534,11 @@ def test_menu_home_shell_loop_dispatches_actions_and_restores_args(monkeypatch):
 
     events: list[str] = []
     monkeypatch.setattr(menu, "run_livestreams", lambda: events.append("live"))
+    monkeypatch.setattr(
+        menu,
+        "run_watch",
+        lambda cfg: events.append(f"watch:{','.join(cfg.usernames)}:{','.join(cfg.selected_areas)}"),
+    )
 
     class _FakeScraperManager:
         def runner(self, menu: bool = False, prebuilt: bool = False):
@@ -504,9 +546,48 @@ def test_menu_home_shell_loop_dispatches_actions_and_restores_args(monkeypatch):
             events.append(f"run:{','.join(current.usernames)}:nfo={current.nfo}:prebuilt={prebuilt}")
 
     assert menu.run_home_shell_loop(_FakeScraperManager()) is True
-    assert events == ["live", "run:a_creator:nfo=True:prebuilt=True"]
+    assert events == ["live", "watch:a_creator:posts", "run:a_creator:nfo=True:prebuilt=True"]
     assert settings.get_args().usernames == []
     assert settings.get_args().nfo is None
+
+
+def test_run_watch_restores_args_on_success_and_error(monkeypatch):
+    from ofscraper.tui.watch_config import WatchConfig
+
+    parsed, command = program.main([], standalone_mode=False, prog_name="OF-Scraper")
+    base_args = AutoDotDict(parsed, command=command)
+    monkeypatch.setattr(global_args, "args", base_args)
+    monkeypatch.setattr(settings, "settings", {})
+    monkeypatch.setattr("ofscraper.utils.checkers.check_auth", lambda **_kw: None)
+
+    seen_args = []
+
+    def fake_run_blocking(watch: bool, menu: bool = False):
+        cur = settings.get_args()
+        seen_args.append((watch, menu, cur.watch_areas, list(cur.download_new), list(cur.mediatypes)))
+
+    monkeypatch.setattr("ofscraper.sites.fansly.live.run_blocking", fake_run_blocking)
+    cfg = WatchConfig(
+        creator_scope="selected",
+        usernames=("a_creator",),
+        watch_posts=True,
+        watch_messages=False,
+        watch_live=False,
+        mediatypes=("Videos",),
+    )
+    menu.run_watch(cfg)
+    assert seen_args == [(True, True, ("posts",), ["a_creator"], ["Videos"])]
+    assert settings.get_args().watch_areas is None
+    assert settings.get_args().download_new == []
+
+    def failing_run_blocking(watch: bool, menu: bool = False):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("ofscraper.sites.fansly.live.run_blocking", failing_run_blocking)
+    with pytest.raises(RuntimeError, match="boom"):
+        menu.run_watch(cfg)
+    assert settings.get_args().watch_areas is None
+    assert settings.get_args().download_new == []
 
 
 @pytest.mark.parametrize(

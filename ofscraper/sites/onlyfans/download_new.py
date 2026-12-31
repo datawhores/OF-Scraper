@@ -35,6 +35,32 @@ log = logging.getLogger("shared")
 POST_EVENT = "post_updated"
 MESSAGE_EVENT = mark_read.EVENT
 TIMELINE, MESSAGES = "timeline", "messages"
+DEFAULT_AREAS = frozenset({TIMELINE, MESSAGES})
+_AREA_ALIASES = {
+    "posts": TIMELINE,
+    "post": TIMELINE,
+    "timeline": TIMELINE,
+    "messages": MESSAGES,
+    "message": MESSAGES,
+}
+
+
+def normalize_areas(areas) -> frozenset[str]:
+    """Normalize watch content areas into a subset of ``{TIMELINE, MESSAGES}``."""
+    if areas is None:
+        return DEFAULT_AREAS
+    out = {_AREA_ALIASES[str(a).strip().lower()] for a in areas if str(a).strip().lower() in _AREA_ALIASES}
+    return frozenset(out)
+
+
+def _areas_label(areas: frozenset[str]) -> str:
+    if TIMELINE in areas and MESSAGES in areas:
+        return "new posts and messages"
+    if TIMELINE in areas:
+        return "new posts"
+    if MESSAGES in areas:
+        return "new messages"
+    return "new content"
 
 READY_WAITS = (15, 30, 60, 120, 300)  # until media that is still being prepared can be opened
 LOOKUP_WAITS = (5, 30)  # after a lookup that failed
@@ -42,16 +68,18 @@ OLD_AFTER = 3600  # a post this old may be from before the last scan
 SEEN_MAX = 5000
 CHECK_EVERY = 3600
 SCAN_ALL_FROM = 3  # this many newest posts opened: the older ones may have too
+ALL_LOCKED_CHECK_LIMIT = 25  # skip bulk locked-post sweep when watching >N active creators via "all"
 EVERY_AREA = ("archived", "pinned", "streams", TIMELINE)
 STOP_WAIT = 10
 CONFIG_WAIT = 5
 
 # What the short scan decides itself, by the options' names. The user's other options are kept.
 _OWN = {
-    "daemon", "daemon_jitter", "profiles", "live", "live_watch", "live_interval", "live_jitter", "live_max",
-    "live_chat", "live_view", "mark_read", "download_new", "refresh_users", "actions", "dry_run", "dry_run_json", "posts",
-    "download_area", "like_area", "post_id", "media_id", "label", "scrape_paid", "list_paid_creators", "before",
-    "after", "force_all", "redownload", "retry_permanent_skips", "migrate_sqlite_to_postgres",
+    "daemon", "daemon_jitter", "profiles", "live", "live_watch", "live_interval", "live_jitter",
+    "live_max", "live_chat", "live_view", "mark_read", "download_new", "watch_areas", "watch_interval", "refresh_users",
+    "actions", "dry_run", "dry_run_json", "posts", "download_area", "like_area", "post_id", "media_id", "label",
+    "scrape_paid", "list_paid_creators", "before", "after", "force_all", "redownload", "retry_permanent_skips",
+    "migrate_sqlite_to_postgres",
 }
 # The creators are named by --download-new, so options that choose creators don't apply.
 _CREATOR_GROUPS = {
@@ -60,28 +88,87 @@ _CREATOR_GROUPS = {
 }
 
 
-def scan_command(name, areas, post_ids=(), everything=False, raw_argv=None):
+def _strip_subcommand_token(argv, known, subcommands=("live_tui",)):
+    """Drop a leading or embedded Click subcommand token (e.g. ``live_tui``) before flag stripping."""
+    items = list(argv)
+    out = []
+    i = 0
+    while i < len(items):
+        arg = items[i]
+        if arg == "--":
+            out.extend(items[i:])
+            break
+        if arg in subcommands:
+            i += 1
+            continue
+        if not arg.startswith("-") or arg == "-":
+            out.extend(items[i:])
+            break
+        name = arg.split("=", 1)[0] if "=" in arg else arg
+        if name in known:
+            width = 1 if name != arg else 1 + known[name]
+        elif not arg.startswith("--") and arg[:2] in known:
+            width = 1
+        else:
+            width = 1
+        out.extend(items[i : i + width])
+        i += width
+    return out
+
+
+def scan_command(name, areas, post_ids=(), everything=False, raw_argv=None, mediatypes=(), *, site=None, profile=None):
     """The command line of one short scan, or with ``everything`` of one from the first post on."""
     import ofscraper.commands.scraper.multi_profile as multi_profile
+    from ofscraper.utils.args.parse.commands.live_tui import live_tui
     from ofscraper.utils.args.parse.commands.main import program
 
-    own = {
-        flag
-        for option in program.params
-        # a MIN..MAX range (--date) is the scan's when it fills an option that is
-        # (--after, --before): the two can't be given together
-        if option.name in _OWN
-        or _OWN.intersection(getattr(option, "fills", ()))
-        or getattr(getattr(option, "group", None), "title", None) in _CREATOR_GROUPS
-        for flag in (*option.opts, *option.secondary_opts)
-    }
+    if raw_argv is None:
+        import ofscraper.sites as sites_mod
+        import ofscraper.utils.profiles.data as profile_data
+
+        if site is None:
+            site = sites_mod.current_site()
+        if profile is None:
+            profile = profile_data.get_active_profile()
+
+    own_names = set(_OWN)
+    mt_list = [str(m).strip() for m in (mediatypes or ()) if str(m).strip()]
+    if mt_list:
+        own_names.add("mediatypes")
+    if site:
+        own_names.add("site")
+    if profile:
+        own_names.add("profile")
+    all_params = (*program.params, *live_tui.params)
+    known = {}
+    own = set()
+    for option in all_params:
+        nargs = 0 if (getattr(option, "is_flag", False) or getattr(option, "count", False)) else (getattr(option, "nargs", 1) or 1)
+        is_own = (
+            option.name in own_names
+            or own_names.intersection(getattr(option, "fills", ()))
+            or getattr(getattr(option, "group", None), "title", None) in _CREATOR_GROUPS
+        )
+        for flag in (*option.opts, *option.secondary_opts):
+            known[flag] = nargs
+            if is_own:
+                own.add(flag)
     prefix = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "ofscraper"]
-    command = [*prefix, "--usernames", name, "--action", "download", "--posts", ",".join(sorted(areas))]
+    user_arg = ",".join(name) if isinstance(name, (list, tuple, set)) else str(name)
+    command = [*prefix]
+    if site:
+        command += ["--site", str(site)]
+    if profile:
+        command += ["--profile", str(profile)]
+    command += ["--usernames", user_arg, "--action", "download", "--posts", ",".join(sorted(areas))]
+    if mt_list:
+        command += ["--mediatype", ",".join(mt_list)]
     if post_ids:
         command += ["--post-id", ",".join(sorted(post_ids))]
     if everything:
         command += ["--after", "2000"]
-    return command + multi_profile._strip_parent_flags(sys.argv[1:] if raw_argv is None else raw_argv, strip=own)
+    parent_argv = _strip_subcommand_token(sys.argv[1:] if raw_argv is None else raw_argv, known)
+    return command + multi_profile._strip_parent_flags(parent_argv, known=known, strip=own)
 
 
 def _scan_env():
@@ -131,10 +218,12 @@ def _is_old(item) -> bool:
 class Arrivals:
     """Looks into each event, and scans the creators that have something new."""
 
-    def __init__(self, c, creators: dict, scan=_run):
+    def __init__(self, c, creators: dict, scan=_run, *, areas=None, mediatypes=()):
         self.c = c
         self.creators = creators
         self.scan = scan
+        self.areas = normalize_areas(areas)
+        self.mediatypes = tuple(mediatypes or ())
         self.jobs = {}  # name -> {area: ids of its older posts}
         self.opened = set()  # creators whose posts all have to be scanned
         self.work = asyncio.Event()
@@ -143,11 +232,13 @@ class Arrivals:
 
     def on_post(self, value):
         """The socket's handler for a new or changed post."""
-        if self.creators:
+        if TIMELINE in self.areas and self.creators:
             self._follow(TIMELINE, str(value), self._post(str(value)))
 
     def on_message(self, message):
         """The socket's handler for a new message."""
+        if MESSAGES not in self.areas:
+            return
         uid = mark_read.sender(message)
         if uid in self.creators and message.get("media"):
             self._follow(MESSAGES, str(message["id"]), self._message(uid, message))
@@ -239,6 +330,8 @@ class Arrivals:
 
     async def check_locked(self):
         """See once whether locked posts of the creators opened."""
+        if TIMELINE not in self.areas:
+            return
         for uid, name in list(self.creators.items()):
             try:
                 opened = await self._newly_open(uid, name)
@@ -254,16 +347,25 @@ class Arrivals:
     async def checks(self, wanted):
         """Compare the newest posts at the start, when the creators change and every hour, until cancelled."""
         before = []
+        label = _areas_label(self.areas)
         while True:
             now = list(self.creators.values())
+            is_all = bool(getattr(wanted, "is_all", False))
             if now != before:
-                log.info(
-                    f"Downloading new posts and messages from {', '.join(now)} as they arrive"
-                    if now
-                    else "No longer downloading new posts and messages as they arrive"
-                )
+                if is_all and now:
+                    log.info(f"Downloading {label} from all active creators ({len(now)}) as they arrive")
+                elif now:
+                    log.info(f"Downloading {label} from {', '.join(now)} as they arrive")
+                else:
+                    log.info(f"No longer downloading {label} as they arrive")
                 before = now
-            await self.check_locked()
+            if is_all and len(now) > ALL_LOCKED_CHECK_LIMIT:
+                log.debug(
+                    f"Skipping bulk locked-post sweep for {len(now)} active creators; "
+                    "relying on real-time socket events"
+                )
+            else:
+                await self.check_locked()
             await wanted.wait_for_change(CHECK_EVERY)
 
     async def _scan_creator(self, name, areas: dict):
@@ -272,12 +374,13 @@ class Arrivals:
             await asyncio.sleep(CONFIG_WAIT)
         log.info(f"{name}: something new, downloading it")
         older = set().union(*areas.values())
-        commands = [scan_command(name, areas)]
+        mt_kw = {"mediatypes": self.mediatypes} if self.mediatypes else {}
+        commands = [scan_command(name, areas, **mt_kw)]
         if name in self.opened:
             self.opened.discard(name)
-            commands = [scan_command(name, {*areas, *EVERY_AREA}, everything=True)]
+            commands = [scan_command(name, {*areas, *EVERY_AREA}, everything=True, **mt_kw)]
         elif older:
-            commands.append(scan_command(name, [TIMELINE], older))
+            commands.append(scan_command(name, [TIMELINE], older, **mt_kw))
         for command in commands:
             async with turns.scanning_async():
                 code = await self.scan(command)
@@ -315,11 +418,13 @@ class Arrivals:
 NOT_FOUND = "{} wasn't found on OnlyFans, so nothing of theirs is downloaded as it arrives"
 
 
-async def run(c, wanted, handlers: dict):
+async def run(c, wanted, handlers: dict, *, areas=None, mediatypes=()):
     """Download what a ``WatchList``'s creators post and send until cancelled. Adds its handlers to the socket's."""
-    arrivals = Arrivals(c, wanted.creators)
-    handlers.setdefault(POST_EVENT, []).append(arrivals.on_post)
-    handlers.setdefault(MESSAGE_EVENT, []).append(arrivals.on_message)
+    arrivals = Arrivals(c, wanted.creators, areas=areas, mediatypes=mediatypes)
+    if TIMELINE in arrivals.areas:
+        handlers.setdefault(POST_EVENT, []).append(arrivals.on_post)
+    if MESSAGES in arrivals.areas:
+        handlers.setdefault(MESSAGE_EVENT, []).append(arrivals.on_message)
     try:
         await asyncio.gather(wanted.follow(c), arrivals.scans(), arrivals.checks(wanted))
     finally:

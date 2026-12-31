@@ -37,7 +37,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 
 | Command | Summary |
 |---|---|
-| [Main program (no command)](#main-program-no-command) (124 options) | OF-Scraper Options |
+| [Main program (no command)](#main-program-no-command) (126 options) | OF-Scraper Options |
 | [`manual`](#manual) (60 options) | Manually download media by providing a list of URLs or IDs |
 | [`check`](#check) (0 options) | Open a media table for posts, messages, stories or paid content |
 | [`msg_check`](#msg_check) (58 options) | Produces a media table from messages with filterable entries and quick downloads |
@@ -46,7 +46,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | [`post_check`](#post_check) (60 options) | Produces a media table from posts with filterable entries and quick downloads |
 | [`metadata`](#metadata) (92 options) | Modify metadata or db files |
 | [`db`](#db) (65 options) | Print information from the database |
-| [`live_tui`](#live_tui) (59 options) | Interactive TUI dashboard for monitoring and recording livestreams |
+| [`live_tui`](#live_tui) (63 options) | Interactive TUI dashboard for monitoring and recording livestreams |
 | [`creator_names`](#creator_names-separate-entry-point) (argparse) | List and record the usernames each creator account has had. |
 | [`doctor`](#doctor-separate-entry-point) (argparse) | Check the setup without running a scrape. |
 | [`health`](#health-separate-entry-point) (argparse) | Check whether an unattended daemon is healthy from its status file. |
@@ -61,6 +61,7 @@ Every command and option the CLI accepts. Built from the click program in `ofscr
 | [`run`](#main-program-no-command) (main program options) | Run the main program with a preset's options from `config.json` (`presets`) |
 | [`download`](#main-program-no-command) (main program options) | `--action download`, with creators named without `-u` |
 | [`live`](#main-program-no-command) (main program options) | `--live-watch`, `--live` (`--once`) or `live_tui` (`--tui`), with creators named without `-u` |
+| [`watch`](#main-program-no-command) (main program options) | Watch all or named creators for new posts, messages, and/or livestreams (`--areas`, `-mt`, `--tui`) |
 
 ## Commands
 
@@ -68,20 +69,20 @@ Run `OF-Scraper [OPTIONS] [COMMAND] [COMMAND OPTIONS]`.
 
 ### Main program (no command)
 
-**Options:** 124 · **`--help` summary:** OF-Scraper Options
+**Options:** 126 · **`--help` summary:** OF-Scraper Options
 
 Runs when no subcommand is given. The entry point is `ofscraper/__main__.py`. Then `Manager.pick()` calls `commands/scraper/scraper.main()`, which cleans temp files and the database and checks the CDM. After that, the run goes one of these ways:
 
 - With `--daemon`, it prompts for actions if none were given, then reruns on a schedule.
 - With `--action` or `--scrape-paid`, it runs those actions once. It repeats with prompts if the infinite-loop config is on.
-- With only `--live` or `--live-watch`, it records livestreams (Fansly or OnlyFans).
-- Otherwise it opens the interactive menu: Action, Livestreams (the `live_tui` dashboard), Auth (edit `auth.json`), Config (edit `config.json`), Profile, Merge databases and Quit.
+- With only `--live` or `--live-watch`, it watches livestreams and/or new posts and messages (Fansly or OnlyFans).
+- Otherwise it opens the interactive menu / full-screen TUI: Scrape, Check Mode, Watch, Manual URLs, Tools & Doctor, Settings & Auth, and Quit.
 
 The run reads `auth.json` and `config.json` from the profile. It writes media under `save_location` and rows to each creator's `user_data.db`.
 
 `ofscraper run NAME [OPTIONS]` runs the main program with the options of a preset in `config.json` (`presets`), then `OPTIONS`, which replace the preset's value for each option they give. `ofscraper run --list [--config PATH]` prints the presets. `--config` may also come before `run` (`ofscraper --config PATH run NAME`). An unknown preset or key stops before the start, naming it (`ofscraper/commands/run.py`).
 
-`ofscraper download [CREATORS...] [OPTIONS]` is `--action download -u CREATORS` with `OPTIONS`; `-u` may be given too, and its creators are added. An `--action` other than `download` is a usage error. `ofscraper live [CREATORS...]` is `--live-watch -u CREATORS`; with `--once` it is `--live`, and with `--tui` it is `ofscraper live_tui -u CREATORS`. Only the first word, or the first after `--config PATH`, is read as `download` or `live`: in `ofscraper -u live`, `live` is a creator. The command line is rewritten and the run starts as usual from it (`ofscraper/commands/verbs.py`).
+`ofscraper download [CREATORS...] [OPTIONS]` is `--action download -u CREATORS` with `OPTIONS`; `-u` may be given too, and its creators are added. An `--action` other than `download` is a usage error. `ofscraper live [CREATORS...]` is `--live-watch -u CREATORS`; with `--once` it is `--live`, and with `--tui` it is `ofscraper live_tui -u CREATORS`. `ofscraper watch [CREATORS...] [--areas posts,messages,live] [--tui] [OPTIONS]` watches the named creators (or all active creators when none or `all` are given) for new posts, new messages, and/or livestreams (`--areas` is an alias for `--watch-areas`, and `-mt`/`--mediatype` filters media types). Only the first word, or the first after `--config PATH`, is read as `download`, `live`, or `watch`: in `ofscraper -u live`, `live` is a creator. The command line is rewritten and the run starts as usual from it (`ofscraper/commands/verbs.py`).
 
 ### `manual`
 
@@ -139,9 +140,9 @@ The run reads `auth.json` and `config.json` from the profile. It writes media un
 
 ### `live_tui`
 
-**Options:** 59 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
+**Options:** 63 · **`--help` summary:** Open an interactive terminal dashboard (TUI) to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass --once / --live for a single check.
 
-`ofscraper live_tui`, with livestream options (`--once`/`--live`, `--live-interval`, `--live-jitter`, `--live-max`, `--live-chat`, `--live-view`, `--refresh-users`) and the usual user selection and filter options. Opens an interactive Textual dashboard to monitor and record Fansly or OnlyFans livestreams in real time. Polls continuously by default; pass `--once` / `--live` for a single check. Cannot be combined with `--no-live` / `--no-rich`. `ofscraper live --tui [CREATORS...]` runs it with the creators as `-u`.
+`ofscraper live_tui`, with livestream and watch options (`--once`/`--live`, `--live-interval`, `--live-jitter`, `--live-max`, `--live-chat`, `--live-view`, `--mark-read`, `--download-new`, `--watch-areas`, `--watch-interval`, `--mediatype`, `--refresh-users`) and the usual user selection and filter options. Opens an interactive Textual dashboard to monitor and record Fansly or OnlyFans livestreams and watched new posts/messages in real time. Polls continuously by default; pass `--once` / `--live` for a single check. Cannot be combined with `--no-live` / `--no-rich`. `ofscraper live --tui [CREATORS...]` and `ofscraper watch --tui [CREATORS...]` launch it.
 
 ### `creator_names` (separate entry point)
 
@@ -519,7 +520,7 @@ The lowest video quality to accept. The smallest available quality at or above i
 
 #### `--media-type`
 
-**Also:** `-mt`, `--mediatype`, `--mediatypes`, `--media-types` · **Type:** one of `Videos`, `Audios`, `Images`; repeatable · **Default:** `[]` · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db` · **Config fallback:** `download_options.filter`
+**Also:** `-mt`, `--mediatype`, `--mediatypes`, `--media-types` · **Type:** one of `Videos`, `Audios`, `Images`; repeatable · **Default:** `[]` · **Commands:** main program, `manual`, `msg_check`, `story_check`, `paid_check`, `post_check`, `metadata`, `db`, `live_tui` · **Config fallback:** `download_options.filter`
 
 Filter by media type (Videos, Audios, Images)
 
@@ -1021,13 +1022,33 @@ Runs beside the livestream checks and stops with them. OnlyFans' own socket repo
 
 #### `--download-new`
 
-**Type:** text; repeatable · **Default:** none · **Commands:** main program
+**Type:** text; repeatable · **Default:** none · **Commands:** main program, `live_tui`
 
-OnlyFans only, with --live-watch: download these creators' new posts and messages as they arrive, with your usual filters. Comma- or space-separated usernames
+With --live-watch / ofscraper watch: download these creators' new posts and messages as they arrive (OnlyFans real-time socket; Fansly periodic scan). Comma- or space-separated usernames, or 'all' for all active creators
 
-Runs beside the livestream checks and stops with them. Creators listed in `live_options.download_new` in `config.json` count too, and that list can be changed while it runs. OnlyFans' own socket reports each new message and each new or changed post, so nothing is polled. A post is looked up once to see whose it is. When one of the named creators has media your account can open, a short download scan of that creator's timeline or messages runs in a process of its own, with your other options and filters. It starts at the newest saved post, so it also finds what the socket didn't report; for a creator never downloaded before, that's everything. An older post that was opened up is then downloaded by its id. At the start and once an hour, one request per named creator compares the newest 50 posts with the database, for posts that were locked at the last scan and are open now, as when an account starts charging for its subscription. One or two are downloaded by id; three or more lead to a scan of all the creator's posts. Options that choose creators, dates or areas don't apply to it, and neither do `--force-all` and `--redownload`. With `--daemon`, it waits while a pass runs, and a pass waits for it. A creator who can't be found is named in the log and skipped. Has no effect on Fansly.
+Runs beside the livestream checks (or standalone when `--watch-areas` omits `live`) and stops with them. Creators listed in `live_options.download_new` in `config.json` count too, and that list can be changed while it runs. Passing `all` (or `*`) watches all active creators (respecting `--excluded-username`). On OnlyFans, the site's own socket reports each new message and each new or changed post, so nothing is polled; when one of the watched creators has media your account can open, a short download scan of that creator's timeline or messages runs in a process of its own, with your other options and filters (`--mediatype` narrows media types). For up to 25 watched creators, one request per creator at the start and once an hour also checks the newest 50 posts against the database for posts that were locked at the last scan and are open now. On Fansly, watched posts and messages are checked periodically every `--watch-interval` minutes (default 30). With `--daemon`, it waits while a pass runs, and a pass waits for it. A creator who can't be found is named in the log and skipped.
 
 **Dest:** `download_new` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
+
+#### `--watch-areas`
+
+**Type:** text; repeatable · **Default:** none · **Commands:** main program, `live_tui`
+
+With --live-watch / ofscraper watch: which areas to watch (posts, messages, live). Omit to watch livestreams plus any configured download-new areas
+
+With `--live-watch` or `ofscraper watch`: comma- or space-separated subset of `posts`, `messages`, and `live` (`timeline` and `livestreams` are accepted aliases). Omitting `live` watches only for new posts and/or messages without polling or recording livestreams. Omit the option to keep the legacy default (livestreams plus any configured `--download-new` areas).
+
+**Dest:** `watch_areas` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
+
+#### `--watch-interval`
+
+**Type:** integer range · **Default:** none · **Commands:** main program, `live_tui`
+
+With --live-watch / ofscraper watch on Fansly: minutes between periodic new-post/message scans (default 30)
+
+With `--live-watch` or `ofscraper watch` on Fansly: how many minutes to wait between periodic new-post/message scans (default 30). Has no effect on OnlyFans, which uses the real-time socket.
+
+**Dest:** `watch_interval` · **Defined in:** `ofscraper/utils/args/parse/arguments/automatic.py`
 
 #### `--refresh-users`
 
