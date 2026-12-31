@@ -18,12 +18,13 @@ import logging
 import random
 import re
 import time
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import arrow
 import httpx
 
 import ofscraper.managers.manager as manager
+import ofscraper.managers.sessionmanager.curl_transport as curl_transport
 import ofscraper.utils.auth.data as auth_data
 import ofscraper.utils.auth.file as auth_file
 import ofscraper.utils.cache.cache as cache
@@ -70,19 +71,49 @@ class DynamicRuleUnavailable(Exception):
         )
 
 
+def _error_host(e) -> str:
+    try:
+        req = getattr(e, "request", None)
+        url = getattr(req, "url", None)
+        if not url:
+            resp = getattr(e, "response", None)
+            url = getattr(resp, "url", None)
+        if url:
+            host = getattr(url, "host", None)
+            if host:
+                return host
+            parsed = urlsplit(str(url)).hostname
+            if parsed:
+                return parsed
+    except (AttributeError, RuntimeError, ValueError):
+        pass
+    return "the rule host"
+
+
 def failure_reason(e):
     """A short reason a source gave no rule, for messages."""
     if isinstance(e, UnusableDynamicRule):
         return str(e)
-    host = "the rule host"
-    if isinstance(e, httpx.HTTPError):
-        try:
-            host = e.request.url.host
-        except RuntimeError:
-            pass
-    if isinstance(e, httpx.TimeoutException):
+    host = (
+        _error_host(e)
+        if isinstance(e, (httpx.HTTPError, curl_transport.CurlError))
+        else "the rule host"
+    )
+    curl_status = curl_transport.http_status(e)
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"{host} returned {e.response.status_code}"
+    if curl_status is not None:
+        return f"{host} returned {curl_status}"
+    if isinstance(e, httpx.TimeoutException) or curl_transport.is_timeout_error(e):
         return f"couldn't reach {host} (timed out)"
-    if isinstance(e, httpx.TransportError):
+    if isinstance(e, curl_transport.CurlCertificateVerifyError):
+        detail = " ".join(str(e).split())[:200]
+        return (
+            f"couldn't verify the certificate of {host} ({detail})"
+            if detail
+            else f"couldn't verify the certificate of {host}"
+        )
+    if isinstance(e, (httpx.TransportError, curl_transport.CurlError)):
         # the same check as the auth check's message (data/api/init.py)
         from ofscraper.data.api.init import _cert_error
 
@@ -93,8 +124,6 @@ def failure_reason(e):
                 f"({cert_error.verify_message})"
             )
         return f"couldn't reach {host} (connection failed)"
-    if isinstance(e, httpx.HTTPStatusError):
-        return f"{host} returned {e.response.status_code}"
     if isinstance(e, json.JSONDecodeError):
         return "the reply isn't JSON"
     return str(e) or type(e).__name__

@@ -26,29 +26,57 @@ import socket
 import sys
 import warnings
 from types import SimpleNamespace
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import certifi
 from yarl import URL
 
 try:
-    from curl_cffi import CurlError, CurlInfo, CurlOpt
+    from curl_cffi import CurlECode, CurlInfo, CurlOpt
+    from curl_cffi import CurlError as _RealCurlError
     from curl_cffi.aio import CurlCffiWarning
     from curl_cffi.requests import AsyncSession, Session
-    from curl_cffi.requests.exceptions import HTTPError as CurlHTTPError
+    from curl_cffi.requests.exceptions import (
+        CertificateVerifyError as _RealCurlCertificateVerifyError,
+    )
+    from curl_cffi.requests.exceptions import HTTPError as _RealCurlHTTPError
+    from curl_cffi.requests.exceptions import ProxyError as _RealCurlProxyError
+    from curl_cffi.requests.exceptions import Timeout as _RealCurlTimeout
 
+    CurlError: type[Exception] = _RealCurlError
+    CurlCertificateVerifyError: type[Exception] = _RealCurlCertificateVerifyError
+    CurlHTTPError: type[Exception] = _RealCurlHTTPError
+    CurlProxyError: type[Exception] = _RealCurlProxyError
+    CurlTimeout: type[Exception] = _RealCurlTimeout
     _HAS_CURL_CFFI = True
 except ImportError:  # pragma: no cover - optional when OFSC_BROWSER_TRANSPORT is off
-    CurlError = OSError  # type: ignore[assignment,misc]
+    class _FallbackCurlError(Exception):
+        """Placeholder when curl_cffi is not installed."""
+
+    class _FallbackCurlHTTPError(_FallbackCurlError):
+        """Placeholder when curl_cffi is not installed."""
+
+    class _FallbackCurlTimeout(_FallbackCurlError):
+        """Placeholder when curl_cffi is not installed."""
+
+    class _FallbackCurlCertificateVerifyError(_FallbackCurlError):
+        """Placeholder when curl_cffi is not installed."""
+
+    class _FallbackCurlProxyError(_FallbackCurlError):
+        """Placeholder when curl_cffi is not installed."""
+
+    CurlError = _FallbackCurlError
+    CurlHTTPError = _FallbackCurlHTTPError
+    CurlTimeout = _FallbackCurlTimeout
+    CurlCertificateVerifyError = _FallbackCurlCertificateVerifyError
+    CurlProxyError = _FallbackCurlProxyError
+    CurlECode = None  # type: ignore[assignment]
     CurlInfo = None  # type: ignore[assignment]
     CurlOpt = None  # type: ignore[assignment]
     CurlCffiWarning = UserWarning  # type: ignore[assignment,misc]
     AsyncSession = None  # type: ignore[assignment]
     Session = None  # type: ignore[assignment]
-
-    class CurlHTTPError(Exception):  # type: ignore[no-redef]
-        """Placeholder when curl_cffi is not installed."""
-
     _HAS_CURL_CFFI = False
 
 import ofscraper.managers.sessionmanager.refusing as refusing
@@ -269,6 +297,44 @@ def _recorded_headers(headers: dict | None, cookies: dict | None) -> dict:
     return recorded
 
 
+def http_status(err: BaseException) -> int | None:
+    """Return the HTTP error status (>= 400) for a curl_cffi HTTP status error,
+    else None. Libcurl transport errors (code != 0, e.g. IncompleteRead on a
+    cut-off 200 body) return None so callers treat them as transport failures."""
+    if not isinstance(err, CurlHTTPError):
+        return None
+    if getattr(err, "code", 0):
+        return None
+    resp = getattr(err, "response", None)
+    status = getattr(resp, "status_code", None) if resp is not None else None
+    return status if isinstance(status, int) and status >= 400 else None
+
+
+def is_timeout_error(err: BaseException) -> bool:
+    """True when ``err`` is a curl_cffi timeout error."""
+    if isinstance(err, CurlTimeout):
+        return True
+    if not isinstance(err, CurlError):
+        return False
+    timeout_code = int(CurlECode.OPERATION_TIMEDOUT) if CurlECode is not None else 28
+    return getattr(err, "code", None) == timeout_code
+
+
+def _attach_request_meta(err, url, sent_headers) -> None:
+    if getattr(err, "request", None) is None:
+        err.request = SimpleNamespace(url=str(url), headers=dict(sent_headers or {}))
+
+
+def _redirect_drop_list(
+    login_headers, headers: dict | None, cookies: dict | None
+) -> tuple[str, ...]:
+    drop: list[str] = list(login_headers or ())
+    has_cookie = bool(cookies) or any(k.lower() == "cookie" for k in (headers or {}))
+    if has_cookie and not any(k.lower() == "cookie" for k in drop):
+        drop.append("cookie")
+    return tuple(drop)
+
+
 def _validate_redirect_url(cur_url: str, location: str) -> str:
     target = urljoin(cur_url, location)
     scheme = urlsplit(target).scheme.lower()
@@ -321,7 +387,11 @@ class _CurlAsyncResponse:
 
     async def read_(self) -> bytes:
         if self._body is None:
-            self._body = await self._resp.acontent()
+            try:
+                self._body = await self._resp.acontent()
+            except CurlError as err:
+                _attach_request_meta(err, self.url, self.request.headers)
+                raise
             self._eof = True
         return self._body
 
@@ -339,9 +409,13 @@ class _CurlAsyncResponse:
                 yield self._body[idx : idx + size]
             self._eof = True
             return
-        async for chunk in self._resp.aiter_content():
-            if chunk:
-                yield chunk
+        try:
+            async for chunk in self._resp.aiter_content():
+                if chunk:
+                    yield chunk
+        except CurlError as err:
+            _attach_request_meta(err, self.url, self.request.headers)
+            raise
         self._eof = True
 
     async def iter_chunks(self):
@@ -390,7 +464,11 @@ class _CurlSyncResponse:
 
     def read_(self) -> bytes:
         if self._body is None:
-            self._body = self._resp.content
+            try:
+                self._body = self._resp.content
+            except CurlError as err:
+                _attach_request_meta(err, self.url, self.request.headers)
+                raise
         return self._body
 
     def text_(self) -> str:
@@ -449,6 +527,7 @@ class CurlAsyncClient:
                 default_headers=False,
                 verify=self._verify,
                 proxy=self._proxy,
+                trust_env=False,
                 discard_cookies=True,
                 curl_options=opts,
             )
@@ -466,6 +545,7 @@ class CurlAsyncClient:
                 default_headers=False,
                 verify=self._verify,
                 proxy=effective_proxy,
+                trust_env=False,
                 discard_cookies=True,
                 curl_options=opts,
             )
@@ -518,9 +598,10 @@ class CurlAsyncClient:
         ua = (headers or {}).get("user-agent") or (headers or {}).get("User-Agent")
         target = impersonate_target(ua)
         timeout = _build_timeout(connect_timeout, read_timeout, total_timeout)
-        manual_redirects = bool(allow_redirects and guard_redirects and login_headers)
+        drop_list = _redirect_drop_list(login_headers, headers, cookies)
+        manual_redirects = bool(allow_redirects and guard_redirects and drop_list)
         to_drop = (
-            host_allowlist._login_to_drop(url, login_headers)
+            host_allowlist._login_to_drop(url, drop_list)
             if manual_redirects
             else None
         )
@@ -567,11 +648,16 @@ class CurlAsyncClient:
                     default_headers=False,
                     verify=self._verify,
                     proxy=effective_proxy,
+                    trust_env=False,
                     discard_cookies=True,
                     curl_options=merged_opts,
                 )
                 try:
                     raw = await tmp.request(cur_method, cur_url, **req_kwargs)
+                except CurlError as err:
+                    _attach_request_meta(err, cur_url, recorded)
+                    await tmp.close()
+                    raise
                 except BaseException:
                     await tmp.close()
                     raise
@@ -591,7 +677,11 @@ class CurlAsyncClient:
                     if (overrides or effective_proxy != self._proxy)
                     else session
                 )
-                raw = await active.request(cur_method, cur_url, **req_kwargs)
+                try:
+                    raw = await active.request(cur_method, cur_url, **req_kwargs)
+                except CurlError as err:
+                    _attach_request_meta(err, cur_url, recorded)
+                    raise
                 if not (
                     manual_redirects
                     and raw.status_code in REDIRECT_STATUSES
@@ -604,8 +694,14 @@ class CurlAsyncClient:
 
             hops += 1
             if hops > MAX_REDIRECTS:
-                raise CurlHTTPError(f"Exceeded {MAX_REDIRECTS} redirects")
-            cur_url = _validate_redirect_url(cur_url, location)
+                err = CurlHTTPError(f"Exceeded {MAX_REDIRECTS} redirects")
+                _attach_request_meta(err, cur_url, recorded)
+                raise err
+            try:
+                cur_url = _validate_redirect_url(cur_url, location)
+            except CurlError as err:
+                _attach_request_meta(err, cur_url, recorded)
+                raise
             cur_params = None
             if status_code == 303 or (
                 status_code in (301, 302) and cur_method == "POST"
@@ -636,27 +732,50 @@ class CurlSyncClient:
         self._proxy = proxy
         self._verify = _verify_arg(ssl_verify_off)
         self._read_timeout = read_timeout
-        self._session: Session | None = None
+        self._session: Any = None
+        self._proxy_sessions: dict[str | None, Any] = {}
 
-    def _ensure(self) -> Session:
+    def _ensure(self) -> Any:
         if self._session is None:
-            self._session = Session(
+            session_cls: Any = Session
+            self._session = session_cls(
                 default_headers=False,
                 verify=self._verify,
                 proxy=self._proxy,
+                trust_env=False,
                 discard_cookies=True,
                 curl_options=_base_curl_opts(self._proxy, self._read_timeout),
             )
         return self._session
+
+    def _get_proxy_session(self, effective_proxy: str | None) -> Any:
+        cached = self._proxy_sessions.get(effective_proxy)
+        if cached is None:
+            session_cls: Any = Session
+            cached = session_cls(
+                default_headers=False,
+                verify=self._verify,
+                proxy=effective_proxy,
+                trust_env=False,
+                discard_cookies=True,
+                curl_options=_base_curl_opts(effective_proxy, self._read_timeout),
+            )
+            self._proxy_sessions[effective_proxy] = cached
+        return cached
 
     def __enter__(self):
         self._ensure()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        sessions = []
         if self._session is not None:
-            session = self._session
+            sessions.append(self._session)
             self._session = None
+        if self._proxy_sessions:
+            sessions.extend(self._proxy_sessions.values())
+            self._proxy_sessions.clear()
+        for session in sessions:
             session.close()
 
     def request(
@@ -681,9 +800,10 @@ class CurlSyncClient:
         ua = (headers or {}).get("user-agent") or (headers or {}).get("User-Agent")
         target = impersonate_target(ua)
         timeout = _build_timeout(connect_timeout, read_timeout, total_timeout)
-        manual_redirects = bool(allow_redirects and guard_redirects and login_headers)
+        drop_list = _redirect_drop_list(login_headers, headers, cookies)
+        manual_redirects = bool(allow_redirects and guard_redirects and drop_list)
         to_drop = (
-            host_allowlist._login_to_drop(url, login_headers)
+            host_allowlist._login_to_drop(url, drop_list)
             if manual_redirects
             else None
         )
@@ -699,23 +819,32 @@ class CurlSyncClient:
 
         while True:
             effective_proxy = proxy if proxy is not None else self._proxy
-            raw = session.request(
-                cur_method,
-                cur_url,
-                headers=cur_headers,
-                cookies=cur_cookies,
-                params=cur_params,
-                json=cur_json,
-                data=cur_data,
-                timeout=timeout,
-                allow_redirects=False if manual_redirects else allow_redirects,
-                proxy=effective_proxy,
-                impersonate=target,
-                default_headers=False,
-                verify=self._verify,
-                discard_cookies=True,
+            active = (
+                self._get_proxy_session(effective_proxy)
+                if effective_proxy != self._proxy
+                else session
             )
             recorded = _recorded_headers(cur_headers, cur_cookies)
+            try:
+                raw = active.request(
+                    cur_method,
+                    cur_url,
+                    headers=cur_headers,
+                    cookies=cur_cookies,
+                    params=cur_params,
+                    json=cur_json,
+                    data=cur_data,
+                    timeout=timeout,
+                    allow_redirects=False if manual_redirects else allow_redirects,
+                    proxy=effective_proxy,
+                    impersonate=target,
+                    default_headers=False,
+                    verify=self._verify,
+                    discard_cookies=True,
+                )
+            except CurlError as err:
+                _attach_request_meta(err, cur_url, recorded)
+                raise
             if not (
                 manual_redirects
                 and raw.status_code in REDIRECT_STATUSES
@@ -727,8 +856,14 @@ class CurlSyncClient:
             raw.close()
             hops += 1
             if hops > MAX_REDIRECTS:
-                raise CurlHTTPError(f"Exceeded {MAX_REDIRECTS} redirects")
-            cur_url = _validate_redirect_url(cur_url, location)
+                err = CurlHTTPError(f"Exceeded {MAX_REDIRECTS} redirects")
+                _attach_request_meta(err, cur_url, recorded)
+                raise err
+            try:
+                cur_url = _validate_redirect_url(cur_url, location)
+            except CurlError as err:
+                _attach_request_meta(err, cur_url, recorded)
+                raise
             cur_params = None
             if status_code == 303 or (
                 status_code in (301, 302) and cur_method == "POST"

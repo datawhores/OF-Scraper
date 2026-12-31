@@ -790,6 +790,15 @@ class sessionManager:
             self._system_proxies[origin] = await asyncio.to_thread(_system_proxy, url)
         return self._system_proxies[origin]
 
+    def _proxy_for_sync(self, url):
+        """Sync counterpart of _proxy_for: OFSC_PROXY, else the system's proxy."""
+        if self._proxy:
+            return self._proxy
+        origin = _origin(url)
+        if origin not in self._system_proxies:
+            self._system_proxies[origin] = _system_proxy(url)
+        return self._system_proxies[origin]
+
     def _offer_to_leave_address(self, E, r):
         """Give the error for a refused signed link on OnlyFans' file host
         the way to stop using the address that refused it:
@@ -987,6 +996,10 @@ class sessionManager:
                             }
 
                         if self._is_curl:
+                            has_cookie = bool(cookies) or any(
+                                k.lower() == "cookie" for k in (headers or {})
+                            )
+                            proxy = self._proxy_for_sync(url)
                             r = self._session.request(
                                 method,
                                 url=url,
@@ -996,8 +1009,13 @@ class sessionManager:
                                 headers=headers,
                                 json=json,
                                 data=data,
+                                proxy=proxy,
                                 login_headers=login,
-                                guard_redirects=bool(redirects and login and not sites.is_fansly()),
+                                guard_redirects=bool(
+                                    redirects
+                                    and (login or has_cookie)
+                                    and not sites.is_fansly()
+                                ),
                                 connect_timeout=connect_timeout or self._connect_timeout,
                                 read_timeout=read_timeout or self._read_timeout,
                                 total_timeout=total_timeout or self._total_timeout,
@@ -1039,6 +1057,7 @@ class sessionManager:
                                     "🚨 OnlyFans is currently undergoing maintenance! Aborting to prevent IP ban."
                                 )
                                 print("OnlyFans Maintenance detected.", file=sys.stderr)
+                                r.close()
                                 raise SystemExit(exit_status.UNAVAILABLE)
 
                             r.raise_for_status()
@@ -1137,7 +1156,10 @@ class sessionManager:
 
                     proxy = await self._proxy_for(url)
                     if self._is_curl:
-                        r = await self._session.request(
+                        has_cookie = bool(cookies) or any(
+                            k.lower() == "cookie" for k in (headers or {})
+                        )
+                        r = await self._curl_funct(
                             method,
                             url,
                             headers=headers,
@@ -1148,7 +1170,11 @@ class sessionManager:
                             json=json,
                             data=data,
                             login_headers=login,
-                            guard_redirects=bool(redirects and login and not sites.is_fansly()),
+                            guard_redirects=bool(
+                                redirects
+                                and (login or has_cookie)
+                                and not sites.is_fansly()
+                            ),
                             connect_timeout=connect_timeout or self._connect_timeout,
                             read_timeout=read_timeout or self._read_timeout,
                             total_timeout=total_timeout or self._total_timeout,
@@ -1193,6 +1219,8 @@ class sessionManager:
                                 "🚨 OnlyFans is currently undergoing maintenance! Aborting to prevent IP ban."
                             )
                             print("OnlyFans Maintenance detected.", file=sys.stderr)
+                            await curl_transport.close_response(r)
+                            r = None
                             raise SystemExit(exit_status.UNAVAILABLE)
                         r.raise_for_status()
                 except Exception as E:
@@ -1274,3 +1302,7 @@ class sessionManager:
         r.read_ = r.content.read
         r.eof = r.content.at_eof
         return r
+
+    async def _curl_funct(self, method, *args, **kwargs) -> Any:
+        session: Any = self._session
+        return await session.request(method, *args, **kwargs)

@@ -1,19 +1,31 @@
 """curl_cffi browser TLS + HTTP/2 transport tests (#945)."""
 
 import asyncio
+import http.server
 import json
 import logging
 import socket
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
 from aiohttp import web
 
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
+import ofscraper.data.api.init as init
+import ofscraper.main.close.exit_status as exit_status
 import ofscraper.managers.sessionmanager.curl_transport as curl_transport
 import ofscraper.managers.sessionmanager.refusing as refusing
 import ofscraper.managers.sessionmanager.sessionmanager as sm
+import ofscraper.utils.auth.request as auth_requests
+import ofscraper.utils.host_allowlist as host_allowlist
 import ofscraper.utils.of_env.of_env as of_env
+from ofscraper.managers.sessionmanager.ofsession import (
+    OFSessionManager,
+    download_session,
+    metadata_session,
+)
 
 
 @pytest.mark.parametrize(
@@ -270,3 +282,599 @@ def test_override_sessions_are_pooled_and_retired_on_fresh_connect(monkeypatch):
     asyncio.run(exercise())
     assert len(created) == 3  # base + initial override + post-refresh override
     assert all(s.closed for s in created)
+
+
+def test_curl_error_classification_real_local_server(curl_env, monkeypatch):
+    """Real local HTTP server errors under curl_transport classify cleanly via
+    unavailable_message, failure_reason, and init.auth_status."""
+    monkeypatch.setattr(sm, "_sleep", lambda s: None)
+    monkeypatch.setattr(init.log, "traceback_", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(init.auth_requests, "get_request_auth", lambda: None)
+
+    hold = threading.Event()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/429":
+                self.send_response(429)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif self.path == "/503":
+                self.send_response(503)
+                self.send_header("Content-Length", "15")
+                self.end_headers()
+                self.wfile.write(b"gateway trouble")
+            elif self.path == "/401":
+                self.send_response(401)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+            elif self.path == "/hang":
+                hold.wait(timeout=5)
+            elif self.path == "/cut":
+                self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npartial")
+                self.wfile.flush()
+                self.close_connection = True
+            else:
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = server.server_port
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    # Reserve and immediately close a local port to provoke a real connection-refused error
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed_port = probe.getsockname()[1]
+
+    def fetch_sync(url, total_timeout=None, connect_timeout=None):
+        with sm.sessionManager(retries=1, wait_min=0, wait_max=0) as c:
+            assert c._is_curl is True
+            with c.requests(
+                url=url,
+                total_timeout=total_timeout,
+                connect_timeout=connect_timeout,
+            ) as r:
+                return r.json_()
+
+    try:
+        # 429 -> UNAVAILABLE (rate limiting), naming host
+        with pytest.raises(curl_transport.CurlHTTPError) as exc_429:
+            fetch_sync(f"http://127.0.0.1:{port}/429")
+        msg_429 = init.unavailable_message(exc_429.value)
+        assert msg_429 == "127.0.0.1 is rate limiting requests. Try again later."
+        assert auth_requests.failure_reason(exc_429.value) == "127.0.0.1 returned 429"
+
+        # 503 (non-maintenance) -> UNAVAILABLE (server error), naming host
+        with pytest.raises(curl_transport.CurlHTTPError) as exc_503:
+            fetch_sync(f"http://127.0.0.1:{port}/503")
+        msg_503 = init.unavailable_message(exc_503.value)
+        assert msg_503 == "127.0.0.1 returned 503: the server had an error. Try again later."
+        assert auth_requests.failure_reason(exc_503.value) == "127.0.0.1 returned 503"
+
+        # 401 -> None from unavailable_message, so auth_status reports DOWN (rejected login)
+        with pytest.raises(curl_transport.CurlHTTPError) as exc_401:
+            fetch_sync(f"http://127.0.0.1:{port}/401")
+        assert init.unavailable_message(exc_401.value) is None
+        assert auth_requests.failure_reason(exc_401.value) == "127.0.0.1 returned 401"
+
+        # Connection refused -> UNAVAILABLE (connection failed), naming host
+        with pytest.raises(curl_transport.CurlError) as exc_conn:
+            fetch_sync(f"http://127.0.0.1:{closed_port}/me", total_timeout=2)
+        msg_conn = init.unavailable_message(exc_conn.value)
+        assert msg_conn is not None
+        assert msg_conn.startswith(
+            "Couldn't reach 127.0.0.1 (connection failed). Check your connection or VPN."
+        )
+        assert auth_requests.failure_reason(exc_conn.value) == (
+            "couldn't reach 127.0.0.1 (connection failed)"
+        )
+
+        # Timeout -> UNAVAILABLE (timed out), naming host
+        with pytest.raises(curl_transport.CurlError) as exc_to:
+            fetch_sync(
+                f"http://127.0.0.1:{port}/hang",
+                connect_timeout=0.2,
+                total_timeout=0.2,
+            )
+        msg_to = init.unavailable_message(exc_to.value)
+        assert msg_to == "Couldn't reach 127.0.0.1 (timed out). Check your connection or VPN."
+        assert auth_requests.failure_reason(exc_to.value) == (
+            "couldn't reach 127.0.0.1 (timed out)"
+        )
+
+        # Cut-off 200 body (IncompleteRead, subclass of CurlHTTPError with code=18)
+        # -> UNAVAILABLE (connection failed), NOT None
+        with pytest.raises(curl_transport.CurlError) as exc_cut:
+            fetch_sync(f"http://127.0.0.1:{port}/cut")
+        msg_cut = init.unavailable_message(exc_cut.value)
+        assert msg_cut is not None
+        assert msg_cut.startswith(
+            "Couldn't reach 127.0.0.1 (connection failed). Check your connection or VPN."
+        )
+        assert auth_requests.failure_reason(exc_cut.value) == (
+            "couldn't reach 127.0.0.1 (connection failed)"
+        )
+
+        # End-to-end auth_status: 503 / 429 / connection refused -> UNAVAILABLE; 401 -> DOWN
+        for path, expected_status in (("/503", "UNAVAILABLE"), ("/429", "UNAVAILABLE"), ("/401", "DOWN")):
+            monkeypatch.setattr(
+                init.me,
+                "scrape_user",
+                lambda p=path: fetch_sync(f"http://127.0.0.1:{port}{p}"),
+            )
+            status, msg = init.auth_status()
+            assert status == expected_status
+            assert (msg is not None) == (expected_status == "UNAVAILABLE")
+
+        monkeypatch.setattr(
+            init.me,
+            "scrape_user",
+            lambda: fetch_sync(f"http://127.0.0.1:{closed_port}/me", total_timeout=2),
+        )
+        status, msg = init.auth_status()
+        assert status == "UNAVAILABLE"
+        assert "127.0.0.1" in msg
+    finally:
+        hold.set()
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def test_download_limit_applies_under_curl_transport(curl_env, patch_settings):
+    """download_session and metadata_session must throttle iter_chunked with
+    LeakyBucket when OFSC_BROWSER_TRANSPORT=true."""
+    limit = 64 * 1024  # 64 KiB/s
+    body = b"x" * (2 * limit)  # 128 KiB -> ~1 s wait for second half
+
+    async def run_for(session_cls, download_limit):
+        patch_settings(
+            download_limit=download_limit,
+            ssl_verify="false",
+            cached_disabled=True,
+            anon=False,
+            site="onlyfans",
+        )
+        async def handle_file(request):
+            return web.Response(body=body)
+
+        app = web.Application()
+        app.router.add_get("/file", handle_file)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        acquired = []
+        try:
+            async with session_cls(retries=1, wait_min=0, wait_max=0) as c:
+                assert c._is_curl is True
+                real_acquire = c.leaky_bucket.acquire
+
+                async def tracked_acquire(amount=1):
+                    acquired.append(amount)
+                    return await real_acquire(amount)
+
+                c.leaky_bucket.acquire = tracked_acquire
+                start = time.monotonic()
+                received = 0
+                async with c.requests_async(url=f"http://127.0.0.1:{port}/file") as r:
+                    async for chunk in r.iter_chunked(16 * 1024):
+                        received += len(chunk)
+                elapsed = time.monotonic() - start
+        finally:
+            await runner.cleanup()
+        return received, sum(acquired), elapsed
+
+    # Throttled download_session
+    received, total_acquired, elapsed = asyncio.run(run_for(download_session, limit))
+    assert received == len(body)
+    assert total_acquired == len(body)
+    assert 0.7 < elapsed < 4.0, elapsed
+
+    # metadata_session inherits download_session's throttle once (not twice)
+    received, total_acquired, elapsed = asyncio.run(run_for(metadata_session, limit))
+    assert received == len(body)
+    assert total_acquired == len(body)
+    assert 0.7 < elapsed < 4.0, elapsed
+
+    # No limit is not slowed
+    received, _, elapsed = asyncio.run(run_for(download_session, 0))
+    assert received == len(body)
+    assert elapsed < 0.7, elapsed
+
+
+@pytest.mark.parametrize("cookie_header_name", ["Cookie", "cookie"])
+def test_cross_host_redirect_strips_caller_cookie_async_and_sync(
+    curl_env, monkeypatch, cookie_header_name
+):
+    """Caller-supplied Cookie headers (case-insensitive) must be stripped on
+    cross-host redirects to unlisted hosts in both async and sync curl_transport,
+    while preserving non-cookie caller headers (Range) and keeping Cookie on
+    same-host redirects."""
+    monkeypatch.setattr(sm, "_sleep", lambda s: None)
+    real_getattr = of_env.getattr
+    monkeypatch.setattr(
+        of_env,
+        "getattr",
+        lambda key, default=None: (
+            ["127.0.0.1"]
+            if key == "MEDIA_HOST_SUFFIXES"
+            else True
+            if key == "BROWSER_TRANSPORT"
+            else real_getattr(key, default)
+        ),
+    )
+    host_allowlist._warned.clear()
+
+    seen = []
+    lock = threading.Lock()
+    bases = {}
+
+    def make_handler(name):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                with lock:
+                    seen.append((name, self.path, {k.lower(): v for k, v in self.headers.items()}))
+                if self.path == "/to-unlisted":
+                    self.send_response(302)
+                    self.send_header("Location", f"{bases['unlisted']}/landed")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if self.path == "/to-same":
+                    self.send_response(302)
+                    self.send_header("Location", f"{bases['allowed']}/same-landed")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, *args):
+                pass
+
+        return Handler
+
+    servers = []
+    threads = []
+    try:
+        for name in ("allowed", "unlisted"):
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), make_handler(name))
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            servers.append(srv)
+            threads.append(t)
+            host = "127.0.0.1" if name == "allowed" else "localhost"
+            bases[name] = f"http://{host}:{srv.server_port}"
+
+        class _Server6(http.server.ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+
+        try:
+            srv6 = _Server6(("::1", servers[1].server_port), make_handler("unlisted"))
+            t6 = threading.Thread(target=srv6.serve_forever, daemon=True)
+            t6.start()
+            servers.append(srv6)
+            threads.append(t6)
+        except OSError:
+            pass
+
+        caller_headers = {
+            "Range": "bytes=10-",
+            cookie_header_name: "auth_id=1; sess=secret-cookie-val",
+        }
+
+        # 1. Async with OFSessionManager (login actions + caller Cookie)
+        async def run_async():
+            async with OFSessionManager(retries=1, wait_min=0, wait_max=0) as c:
+                assert c._is_curl is True
+                async with c.requests_async(
+                    url=f"{bases['allowed']}/to-unlisted",
+                    headers=dict(caller_headers),
+                ) as r:
+                    assert await r.text_() == "ok"
+                async with c.requests_async(
+                    url=f"{bases['allowed']}/to-same",
+                    headers=dict(caller_headers),
+                ) as r:
+                    assert await r.text_() == "ok"
+            # Also bare sessionManager with ONLY caller Cookie (no login actions)
+            async with sm.sessionManager(retries=1, wait_min=0, wait_max=0) as c:
+                async with c.requests_async(
+                    url=f"{bases['allowed']}/to-unlisted",
+                    headers=dict(caller_headers),
+                ) as r:
+                    assert await r.text_() == "ok"
+
+        asyncio.run(run_async())
+
+        # 2. Sync with OFSessionManager (login actions + caller Cookie) & bare sessionManager
+        with OFSessionManager(retries=1, wait_min=0, wait_max=0) as c:
+            assert c._is_curl is True
+            with c.requests(
+                url=f"{bases['allowed']}/to-unlisted",
+                headers=dict(caller_headers),
+            ) as r:
+                assert r.text_() == "ok"
+            with c.requests(
+                url=f"{bases['allowed']}/to-same",
+                headers=dict(caller_headers),
+            ) as r:
+                assert r.text_() == "ok"
+        with sm.sessionManager(retries=1, wait_min=0, wait_max=0) as c:
+            with c.requests(
+                url=f"{bases['allowed']}/to-unlisted",
+                headers=dict(caller_headers),
+            ) as r:
+                assert r.text_() == "ok"
+
+        unlisted_hops = [hdrs for name, path, hdrs in seen if name == "unlisted" and path == "/landed"]
+        assert len(unlisted_hops) == 4
+        for hop in unlisted_hops:
+            assert hop.get("range") == "bytes=10-"
+            assert "cookie" not in hop
+            assert "sign" not in hop
+            assert "x-bc" not in hop
+
+        same_hops = [hdrs for name, path, hdrs in seen if name == "allowed" and path == "/same-landed"]
+        assert len(same_hops) == 2
+        for hop in same_hops:
+            assert "secret-cookie-val" in hop.get("cookie", "")
+    finally:
+        for srv in servers:
+            srv.shutdown()
+        for t in threads:
+            t.join()
+        for srv in servers:
+            srv.server_close()
+
+
+def test_sync_and_async_curl_proxy_forwarding_and_no_proxy(curl_env, monkeypatch):
+    """Sync CurlSyncClient (and async CurlAsyncClient) forward system/env proxies
+    via _system_proxy while respecting NO_PROXY and explicit OFSC_PROXY."""
+    monkeypatch.setattr(sm, "_sleep", lambda s: None)
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+
+    proxy_seen = []
+    direct_seen = []
+
+    class ProxyHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            proxy_seen.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Length", "5")
+            self.end_headers()
+            self.wfile.write(b"proxy")
+
+        def log_message(self, *args):
+            pass
+
+    class DirectHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            direct_seen.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Length", "6")
+            self.end_headers()
+            self.wfile.write(b"direct")
+
+        def log_message(self, *args):
+            pass
+
+    proxy_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ProxyHandler)
+    direct_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DirectHandler)
+    proxy_thread = threading.Thread(target=proxy_srv.serve_forever, daemon=True)
+    direct_thread = threading.Thread(target=direct_srv.serve_forever, daemon=True)
+    proxy_thread.start()
+    direct_thread.start()
+    proxy_addr = f"http://127.0.0.1:{proxy_srv.server_port}"
+    direct_url = f"http://127.0.0.1:{direct_srv.server_port}/hello"
+    remote_url = "http://proxy-check.invalid/list"
+
+    try:
+        # 1. Env HTTP_PROXY used by sync CurlSyncClient
+        monkeypatch.setenv("http_proxy", proxy_addr)
+        with sm.sessionManager(retries=1, wait_min=0, wait_max=0) as c:
+            assert c._is_curl is True
+            with c.requests(url=remote_url) as r:
+                assert r.status == 200
+                assert r.text_() == "proxy"
+        assert proxy_seen == [remote_url]
+
+        # 2. NO_PROXY bypasses HTTP_PROXY for matching host on sync CurlSyncClient
+        proxy_seen.clear()
+        monkeypatch.setenv("no_proxy", "127.0.0.1")
+        with sm.sessionManager(retries=1, wait_min=0, wait_max=0) as c:
+            with c.requests(url=direct_url) as r:
+                assert r.status == 200
+                assert r.text_() == "direct"
+        assert proxy_seen == []
+        assert direct_seen == ["/hello"]
+
+        # 3. Explicit proxy= wins over env HTTP_PROXY
+        proxy_seen.clear()
+        monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+        monkeypatch.delenv("no_proxy", raising=False)
+        with sm.sessionManager(retries=1, wait_min=0, wait_max=0, proxy=proxy_addr) as c:
+            with c.requests(url=remote_url) as r:
+                assert r.status == 200
+                assert r.text_() == "proxy"
+        assert proxy_seen == [remote_url]
+
+        # 4. Async parity: HTTP_PROXY + NO_PROXY on CurlAsyncClient
+        proxy_seen.clear()
+        direct_seen.clear()
+        monkeypatch.setenv("http_proxy", proxy_addr)
+        monkeypatch.setenv("no_proxy", "127.0.0.1")
+
+        async def run_async_proxy():
+            async with sm.sessionManager(retries=1, wait_min=0, wait_max=0) as c:
+                assert c._is_curl is True
+                async with c.requests_async(url=remote_url) as r:
+                    assert await r.text_() == "proxy"
+                async with c.requests_async(url=direct_url) as r:
+                    assert await r.text_() == "direct"
+
+        asyncio.run(run_async_proxy())
+        assert proxy_seen == [remote_url]
+        assert direct_seen == ["/hello"]
+    finally:
+        proxy_srv.shutdown()
+        direct_srv.shutdown()
+        proxy_thread.join()
+        direct_thread.join()
+        proxy_srv.server_close()
+        direct_srv.server_close()
+
+
+def test_503_maintenance_aborts_with_unavailable_under_curl_transport(curl_env, monkeypatch):
+    """503 with 'maintenance' body must abort immediately with SystemExit(UNAVAILABLE)
+    without retrying in both async and sync curl_transport."""
+    monkeypatch.setattr(sm, "_sleep", lambda s: None)
+    hits = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            body = b"OnlyFans is under maintenance"
+            self.send_response(503)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/api"
+
+    try:
+        # Async path
+        async def run_async():
+            async with sm.sessionManager(retries=3, wait_min=0, wait_max=0) as c:
+                assert c._is_curl is True
+                async with c.requests_async(url=url):
+                    pass
+
+        with pytest.raises(SystemExit) as async_exit:
+            asyncio.run(run_async())
+        assert async_exit.value.code == exit_status.UNAVAILABLE
+        assert len(hits) == 1
+
+        # Sync path
+        with pytest.raises(SystemExit) as sync_exit:
+            with sm.sessionManager(retries=3, wait_min=0, wait_max=0) as c:
+                assert c._is_curl is True
+                with c.requests(url=url):
+                    pass
+        assert sync_exit.value.code == exit_status.UNAVAILABLE
+        assert len(hits) == 2
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+@pytest.mark.parametrize(
+    "status, expected_method, expect_body",
+    [
+        (302, "GET", False),
+        (303, "GET", False),
+        (307, "POST", True),
+        (308, "POST", True),
+    ],
+)
+def test_redirect_post_method_and_body_semantics_under_curl_transport(
+    curl_env, monkeypatch, status, expected_method, expect_body
+):
+    """Under curl_transport (manual redirect loop), 302/303 convert POST->GET and
+    drop body/Content-Type, while 307/308 preserve POST and body in both async and sync."""
+    monkeypatch.setattr(sm, "_sleep", lambda s: None)
+    real_getattr = of_env.getattr
+    monkeypatch.setattr(
+        of_env,
+        "getattr",
+        lambda key, default=None: (
+            ["127.0.0.1"]
+            if key == "MEDIA_HOST_SUFFIXES"
+            else True
+            if key == "BROWSER_TRANSPORT"
+            else real_getattr(key, default)
+        ),
+    )
+
+    landed = []
+    lock = threading.Lock()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _handle(self, method):
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            body = self.rfile.read(length) if length else b""
+            if self.path == "/redir":
+                self.send_response(status)
+                self.send_header("Location", "/target")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            with lock:
+                landed.append((method, body, {k.lower(): v for k, v in self.headers.items()}))
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def do_POST(self):
+            self._handle("POST")
+
+        def do_GET(self):
+            self._handle("GET")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/redir"
+    payload = {"hello": "world"}
+
+    try:
+        async def run_async():
+            async with OFSessionManager(retries=1, wait_min=0, wait_max=0) as c:
+                assert c._is_curl is True
+                async with c.requests_async(url=url, method="post", json=payload) as r:
+                    assert await r.text_() == "ok"
+
+        asyncio.run(run_async())
+
+        with OFSessionManager(retries=1, wait_min=0, wait_max=0) as c:
+            assert c._is_curl is True
+            with c.requests(url=url, method="post", json=payload) as r:
+                assert r.text_() == "ok"
+
+        assert len(landed) == 2
+        for method, body, hdrs in landed:
+            assert method == expected_method
+            if expect_body:
+                assert json.loads(body.decode("utf-8")) == payload
+            else:
+                assert body == b""
+                assert "content-type" not in hdrs
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
