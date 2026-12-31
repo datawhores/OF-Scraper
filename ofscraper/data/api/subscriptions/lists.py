@@ -173,7 +173,19 @@ async def scrape_for_list(c, offset=0, *, strict=False):
                 if strict and not 200 <= r.status < 300:
                     raise RuntimeError(f"user lists: HTTP {r.status}")
                 data = await r.json_()
-                out_list = data["list"] or []
+                if not isinstance(data, dict):
+                    log.debug(f"User list API returned non-object response for {url}")
+                    if strict:
+                        raise RuntimeError("user lists: unexpected response format")
+                    break
+                out_list = data.get("list")
+                if out_list is None:
+                    out_list = []
+                elif not isinstance(out_list, list):
+                    log.debug(f"User list API returned unexpected list format for {url}")
+                    if strict:
+                        raise RuntimeError("user lists: unexpected response format")
+                    break
                 log.debug(
                     f"offset:{current_offset} -> lists names found {list(map(lambda x:x['name'],out_list))}"
                 )
@@ -253,7 +265,19 @@ async def scrape_list_members(c, item, offset=0, *, strict=False):
                     raise RuntimeError(f"user list members: HTTP {r.status}")
                 log_id = f"offset:{current_offset} list:{item.get('name')} =>"
                 data = await r.json_()
-                users = data.get("list") or []
+                if not isinstance(data, dict):
+                    log.debug(f"{log_id} returned non-object response for {url}")
+                    if strict:
+                        raise RuntimeError("user list members: unexpected response format")
+                    break
+                users = data.get("list")
+                if users is None:
+                    users = []
+                elif not isinstance(users, list):
+                    log.debug(f"{log_id} returned unexpected list format for {url}")
+                    if strict:
+                        raise RuntimeError("user list members: unexpected response format")
+                    break
 
                 log.debug(f"{log_id} -> names found {len(users)}")
                 log.debug(

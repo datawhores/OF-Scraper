@@ -692,3 +692,43 @@ def test_malformed_list_in_subscription_response():
             server, "subscriptionsActiveEP", "active", 0, strict=False
         )
     ) == ([], False, 0)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{"list": "bad", "hasMore": True}, {"list": 123, "hasMore": False}, ["not-a-dict"]],
+    ids=["string-list", "int-list", "non-dict"],
+)
+def test_malformed_list_in_scrape_list_members(payload):
+    import ofscraper.data.api.subscriptions.lists as lists
+
+    server = OverlappingOffsetServer({0: payload})
+
+    async def _collect(strict):
+        out = []
+        async for batch in lists.scrape_list_members(
+            server, {"id": 1, "name": "vip"}, strict=strict
+        ):
+            out.extend(batch)
+        return out
+
+    with pytest.raises(RuntimeError, match="unexpected response format"):
+        asyncio.run(_collect(strict=True))
+
+    assert asyncio.run(_collect(strict=False)) == []
+
+
+def test_null_list_in_scrape_list_members_is_empty():
+    import ofscraper.data.api.subscriptions.lists as lists
+
+    server = OverlappingOffsetServer({0: {"list": None, "hasMore": False}})
+
+    async def _collect():
+        out = []
+        async for batch in lists.scrape_list_members(
+            server, {"id": 1, "name": "vip"}, strict=True
+        ):
+            out.extend(batch)
+        return out
+
+    assert asyncio.run(_collect()) == []
