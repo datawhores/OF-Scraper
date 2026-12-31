@@ -72,7 +72,7 @@ class WatchConfig:
         return self.watch_posts or self.watch_messages
 
 
-def validate_watch_config(config: WatchConfig) -> list[str]:
+def validate_watch_config(config: WatchConfig, *, is_fansly: bool = False) -> list[str]:
     """Return human-readable validation errors for ``config`` (empty when valid)."""
     errors: list[str] = []
     if not config.selected_areas:
@@ -81,7 +81,7 @@ def validate_watch_config(config: WatchConfig) -> list[str]:
         errors.append("Select at least one creator, or switch to All active creators.")
     if config.watches_content and not config.mediatypes:
         errors.append("Select at least one media type (Images, Videos, or Audios).")
-    if config.fansly_interval_minutes < 1:
+    if is_fansly and config.watches_content and config.fansly_interval_minutes < 1:
         errors.append("Check interval must be at least 1 minute.")
     return errors
 

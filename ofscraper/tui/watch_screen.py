@@ -418,11 +418,14 @@ class WatchScreen(Screen[WatchConfig | None]):
             if not self._is_fansly
             else False
         )
-        raw_interval = self.query_one("#watch_fansly_interval", Input).value.strip()
-        try:
-            interval = int(raw_interval) if raw_interval else 30
-        except ValueError:
-            interval = 0
+        if self._is_fansly and (watch_posts or watch_messages):
+            raw_interval = self.query_one("#watch_fansly_interval", Input).value.strip()
+            try:
+                interval = int(raw_interval) if raw_interval else 30
+            except ValueError:
+                interval = 0
+        else:
+            interval = 30
         in_table = [r.username for r in self._creators if r.username in self._selected]
         table_names = {r.username for r in self._creators}
         extra = sorted(u for u in self._selected if u not in table_names)
@@ -459,7 +462,7 @@ class WatchScreen(Screen[WatchConfig | None]):
             build_watch_cli_command(cfg, is_fansly=self._is_fansly)
         )
 
-        errors = validate_watch_config(cfg)
+        errors = validate_watch_config(cfg, is_fansly=self._is_fansly)
         err_box = self.query_one("#watch_error_box", Static)
         if errors:
             err_box.update("\n".join(errors))
@@ -606,7 +609,7 @@ class WatchScreen(Screen[WatchConfig | None]):
 
     def action_start_watch(self) -> None:
         cfg = self._current_config()
-        errors = validate_watch_config(cfg)
+        errors = validate_watch_config(cfg, is_fansly=self._is_fansly)
         if errors:
             self._sync_ui()
             return
