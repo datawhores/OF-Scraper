@@ -32,10 +32,6 @@ jobs:
     # pip-audit skips pins whose environment markers don't match the Python
     # it runs on, so audit on every OS and on both sides of the lock's
     # python_full_version splits to cover each platform- or version-only pin.
-    # Skip macos-latest on PRs (GitHub's macOS runner pool frequently queues
-    # past timeout); macOS still runs on pushes to main, weekly schedules, and
-    # manual dispatches.
-    if: matrix.os != 'macos-latest' || github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     # the audit takes under a minute; a job that hangs once it has a runner
     # fails after this instead of GitHub's 6 hours (time spent waiting for a
@@ -44,7 +40,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Skip macos-latest on PRs (GitHub's macOS runner pool frequently queues
+        # past timeout); macOS still runs on pushes to main, weekly schedules,
+        # and manual dispatches. A job's own `if:` can't read the matrix: GitHub
+        # rejects the whole file.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
         # 3.11.4: oldest supported, covering <3.12 marker splits (such as av);
         # 3.15.2: the version the test workflow uses
         python-version: ["3.11.4", "3.15.2"]
