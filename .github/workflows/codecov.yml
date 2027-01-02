@@ -85,6 +85,11 @@ jobs:
       # can't change what CI tests
       - name: Install dependencies
         run: uv sync --frozen --extra test
+      # the runner has no ffmpeg, and the video tests skip themselves without it
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - name: create required folder
         run: mkdir -p /home/runner/.config/ofscraper/main_profile
       - name: Run tests and collect coverage
