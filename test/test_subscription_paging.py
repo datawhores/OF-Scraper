@@ -15,6 +15,18 @@ WORKERS = [
 ]
 
 
+# what OnlyFans sends with every creator; without them each page is warned about
+CREATOR = {
+    "username": "a_creator",
+    "avatar": None,
+    "header": None,
+    "currentSubscribePrice": 0,
+    "subscribePrice": 0,
+    "subscribedByExpireDate": None,
+    "isRestricted": False,
+}
+
+
 class SubscriptionServer:
     def __init__(self, raw_total, page_size, hidden=()):
         self.raw_total = raw_total
@@ -32,7 +44,7 @@ class SubscriptionServer:
         async def json_():
             return {
                 "list": [
-                    {"id": item}
+                    {"id": item, **CREATOR}
                     for item in range(offset, min(offset + limit, self.raw_total))
                     if item not in self.hidden
                 ],
