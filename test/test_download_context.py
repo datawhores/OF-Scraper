@@ -4,12 +4,14 @@ tests that use common_globals.<name> see what a manager made without a
 context of its own uses."""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from types import SimpleNamespace
 
 import pytest
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
+import ofscraper.classes.of.fields as fields
 import ofscraper.commands.scraper.actions.utils.globals as common_globals
 from ofscraper.commands.scraper.actions.utils.globals import DownloadContext
 import ofscraper.utils.settings as settings
@@ -69,6 +71,20 @@ def test_main_globals_resets_the_current_context_in_place(monkeypatch):
             assert (ctx.log, ctx.console) == (log, console)
     finally:
         vars(ctx).update(saved)
+
+
+@pytest.mark.parametrize("turn", ["first", "second"])
+def test_what_a_test_leaves_behind_doesnt_reach_the_next(turn):
+    """A finished download run leaves its closed pool on the shared context,
+    and a field warning is given once a run. conftest clears both, so the
+    second turn starts like the first."""
+    ctx = common_globals.current()
+    assert ctx.thread is None and ctx.photo_count == 0
+    assert not fields._warned
+    ctx.thread = ThreadPoolExecutor(1)
+    ctx.thread.shutdown()
+    ctx.photo_count = 3
+    fields._warned.add((fields.MODEL, "username"))
 
 
 def test_a_new_context_starts_as_the_module_did():

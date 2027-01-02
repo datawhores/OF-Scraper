@@ -31,6 +31,8 @@ import ofscraper.main.open.load  # noqa: E402,F401
 import cloup  # noqa: E402
 import pytest  # noqa: E402
 
+import ofscraper.classes.of.fields as api_fields  # noqa: E402
+import ofscraper.commands.scraper.actions.utils.globals as download_globals  # noqa: E402
 import ofscraper.main.close.exit_status as exit_status  # noqa: E402
 import ofscraper.utils.live.live as live_display  # noqa: E402
 import ofscraper.utils.logs.utils.level as log_level  # noqa: E402
@@ -208,6 +210,20 @@ def _restore_config_cache():
     saved = of_env_settings.get_all_configs()
     yield
     of_env_settings._cached_settings = saved
+
+
+@pytest.fixture(autouse=True)
+def _fresh_run_state(monkeypatch):
+    # The downloads of a run share one process-wide context, and a run closes
+    # its thread pool when it ends. A test that ran one left the closed pool
+    # there, and a later test in the worker failed with "cannot schedule new
+    # futures after shutdown". A missing API field is also warned about once a
+    # run, so which test got the warning depended on the order. monkeypatch
+    # puts back the first value it saw, whatever the test replaced since.
+    context = download_globals.current()
+    for name, value in vars(context).copy().items():
+        monkeypatch.setattr(context, name, value)
+    monkeypatch.setattr(api_fields, "_warned", set())
 
 
 @pytest.fixture(autouse=True)
