@@ -347,7 +347,8 @@ def _ocr_crop_with_tesseract(
             res = subprocess.run(
                 [tesseract, str(tmp_path), "stdout", "--psm", "7"],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",  # what tesseract writes, whatever the system uses
+                errors="replace",
                 timeout=5,
                 check=False,
             )
@@ -416,7 +417,8 @@ def _ocr_image_with_tesseract(raw: bytes, w: int, h: int) -> str | None:
                 # 11: text in any place, as it is over a photo
                 [tesseract, str(tmp_path), "stdout", "--psm", "11"],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",  # what tesseract writes, whatever the system uses
+                errors="replace",
                 timeout=8,
                 check=False,
             )

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 import ofscraper.__main__  # noqa: F401
@@ -172,6 +176,31 @@ def test_is_sticker_ad_reads_the_text_of_every_picture(monkeypatch, tmp_path, te
     monkeypatch.setattr(sticker_ads, "find_tesseract", lambda: "tesseract")
     monkeypatch.setattr(sticker_ads, "_ocr_image_with_tesseract", lambda *_a: text)
     assert sticker_ads.is_sticker_ad(tmp_path / "photo.jpg", creator_username="my_creator") is ad
+
+
+@pytest.mark.parametrize("read", [
+    lambda raw, w, h: sticker_ads._ocr_image_with_tesseract(raw, w, h),
+    lambda raw, w, h: sticker_ads._ocr_crop_with_tesseract(raw, w, (0, 0, w - 1, h - 1)),
+], ids=["whole picture", "sticker"])
+def test_ocr_text_is_read_as_utf8_whatever_the_system_uses(monkeypatch, read):
+    # tesseract writes UTF-8. Windows' own encoding has no character for the
+    # last byte of a closing curly quote, and the whole text was lost; \xff is
+    # wrong in UTF-8 too, and only that character may be.
+    printed = "“TIP MENU”\n".encode() + b"\xff"
+    real = subprocess.run
+
+    def tesseract(cmd, **kwargs):
+        script = f"import sys; sys.stdout.buffer.write({printed!r})"
+        return real([sys.executable, "-c", script], **{**kwargs, "timeout": 60})
+
+    monkeypatch.setattr(sticker_ads, "find_tesseract", lambda: "tesseract")
+    monkeypatch.setattr(
+        sticker_ads, "subprocess",
+        SimpleNamespace(run=tesseract, SubprocessError=subprocess.SubprocessError),
+    )
+    text = read(bytes(_make_rgb(20, 20)), 20, 20)
+    assert text == "“TIP MENU”\n�"
+    assert sticker_ads.is_ocr_ad_text(text)
 
 
 def test_is_sticker_ad_keeps_an_ordinary_photo_without_tesseract(monkeypatch, tmp_path):
