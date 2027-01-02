@@ -4,14 +4,20 @@ mode records a
 filename (not a path), and metadata_paid_all puts the arguments back."""
 
 import asyncio
-from contextlib import asynccontextmanager
+import logging
+from contextlib import asynccontextmanager, nullcontext
 from types import SimpleNamespace
+from unittest.mock import create_autospec
 
 import pytest
 
+import ofscraper.commands.metadata.consumer as metadata_consumer
 import ofscraper.commands.metadata.manager as metadata_manager
 import ofscraper.commands.metadata.metadata as metadata_command
+import ofscraper.commands.scraper.actions.utils.globals as common_globals
+import ofscraper.utils.live.updater as progress_updater
 import ofscraper.utils.settings as settings
+from ofscraper.classes.of.media import Media
 from ofscraper.commands.scraper.actions.download.managers.main_download import (
     MainDownloadManager,
 )
@@ -179,3 +185,82 @@ def test_metadata_process_dicts_cancels_siblings_before_closing_session(monkeypa
         asyncio.run(invoke())
 
     assert events == ["sibling_cancelled", "session_closed"]
+
+
+@pytest.fixture
+def metadata_run(monkeypatch, patch_settings):
+    """Run process_dicts, where ``results`` maps a media id to what its update
+    returns or raises. Returns (media by id, progress descriptions, ids updated)."""
+    patch_settings(download_sems=2)
+
+    @asynccontextmanager
+    async def session():
+        yield "session"
+
+    async def no_wait(_seconds):
+        pass
+
+    monkeypatch.setattr(
+        metadata_command,
+        "manager",
+        SimpleNamespace(
+            Manager=SimpleNamespace(session=SimpleNamespace(get_metadata_session=session))
+        ),
+    )
+    # counters, pool and log of this run only
+    context = common_globals.DownloadContext()
+    monkeypatch.setattr(common_globals, "_current", context)
+    monkeypatch.setattr(
+        common_globals.logger, "get_shared_logger", lambda name=None: logging.getLogger("test_metadata")
+    )
+    monkeypatch.setattr(metadata_command.progress_utils, "setup_live", lambda *a, **k: nullcontext())
+    monkeypatch.setattr(metadata_command, "setDirectoriesDate", lambda: None)
+    # the second each worker waits after a file
+    monkeypatch.setattr(metadata_consumer, "asyncio", SimpleNamespace(sleep=no_wait))
+    progress = create_autospec(progress_updater.ProgressManager, instance=True, spec_set=True)
+    monkeypatch.setattr(progress_updater, "metadata", progress)
+
+    def run(results):
+        updated = []
+
+        async def update(self, c, ele, model_id, username):
+            assert (c, model_id, username) == ("session", 5, "a_creator")
+            updated.append(ele.id)
+            if isinstance(results[ele.id], Exception):
+                raise results[ele.id]
+            return results[ele.id]
+
+        monkeypatch.setattr(metadata_consumer.MetaDataManager, "metadata", update)
+        media = {
+            media_id: Media({"id": media_id, "type": "photo"}, 0, SimpleNamespace(id=100 + media_id))
+            for media_id in results
+        }
+        metadata_command.process_dicts("a_creator", 5, list(media.values()))
+        shown = [call.kwargs["description"] for call in progress.update_overall_task.call_args_list]
+        return media, shown, updated
+
+    return run
+
+
+def test_every_media_is_updated_once_and_counted_by_its_result(metadata_run):
+    media, shown, updated = metadata_run(
+        {1: "Images", 2: "Images", 3: "Videos", 4: "Audios", 5: "Forced_skipped", 6: "skipped"}
+    )
+
+    assert sorted(updated) == [1, 2, 3, 4, 5, 6]
+    assert {i: m.media["metadata_status"] for i, m in media.items()} == {
+        1: "changed", 2: "changed", 3: "changed", 4: "changed", 5: "unchanged", 6: "failed",
+    }
+    assert len(shown) == 6
+    assert shown[-1] == (
+        "Metadata Progress: (2 photos, 1 videos, 1 audios, 1 not changed, 1 failed || 6/6)"
+    )
+
+
+def test_one_failed_update_does_not_stop_the_others(metadata_run, caplog):
+    with caplog.at_level("WARNING"):
+        media, shown, updated = metadata_run({1: "Images", 2: RuntimeError("disk full"), 3: "Videos"})
+
+    assert sorted(updated) == [1, 2, 3]
+    assert [m.media["metadata_status"] for m in media.values()] == ["changed", "failed", "changed"]
+    assert shown[-1].endswith("0 not changed, 1 failed || 3/3)")

@@ -937,3 +937,231 @@ def test_curl_async_client_aexit_closes_all_sessions_even_if_one_raises():
     assert client._session is None
     assert client._override_sessions == {}
     assert client._retired_sessions == []
+
+
+def test_resolve_overrides_ipv6_failed_lookup_and_plain_http_port(monkeypatch):
+    def lookup(host, port, type=0):
+        return [
+            (socket.AF_INET, type, 6, "", ("198.51.100.1", port)),
+            (socket.AF_INET6, type, 6, "", ("2001:db8::1", port, 0, 0)),
+        ]
+
+    def no_lookup(host, port, type=0):
+        raise OSError("no such host")
+
+    refusing.reset()
+    try:
+        refusing._refusing["cdn2.onlyfans.com"] = {"198.51.100.1"}
+        monkeypatch.setattr(curl_transport, "_getaddrinfo", lookup)
+        assert curl_transport.resolve_overrides("http://cdn2.onlyfans.com/a.jpg") == [
+            "cdn2.onlyfans.com:80:[2001:db8::1]"
+        ]
+        monkeypatch.setattr(curl_transport, "_getaddrinfo", no_lookup)
+        assert curl_transport.resolve_overrides("https://cdn2.onlyfans.com/a.jpg") == []
+    finally:
+        refusing.reset()
+
+
+@pytest.fixture
+def curl_server():
+    """A local server; returns (its address, the paths it was asked for)."""
+    asked = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            if self.path == "/cut":
+                self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npartial")
+                self.close_connection = True
+                return
+            location = {"/loop": "/loop", "/file": "file:///etc/hosts", "/hop": "/body"}.get(self.path)
+            body = b"" if location else b"0123456789"
+            self.send_response(302 if location else 200)
+            if location:
+                self.send_header("Location", location)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}", asked
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+@pytest.fixture
+def curl_sessions(monkeypatch):
+    """Every async curl session made, each with whether it was closed."""
+    made = []
+    real = curl_transport._make_async_session
+
+    def make(**kwargs):
+        session = real(**kwargs)
+        entry = SimpleNamespace(closed=False)
+        close = session.close
+
+        async def closing():
+            entry.closed = True
+            await close()
+
+        session.close = closing
+        made.append(entry)
+        return session
+
+    monkeypatch.setattr(curl_transport, "_make_async_session", make)
+    return made
+
+
+def _async_client():
+    return curl_transport.CurlAsyncClient(max_clients=2, proxy=None, ssl_verify_off=True, read_timeout=10)
+
+
+# a login header with guard_redirects makes the client follow redirects itself
+GUARDED = {"headers": {"sign": "made-up"}, "login_headers": ("sign",), "guard_redirects": True}
+
+
+def test_response_bodies_can_be_read_in_pieces(curl_server):
+    base, _ = curl_server
+
+    async def read_async():
+        async with _async_client() as client:
+            r = await client.request("get", f"{base}/body")
+            assert r.eof() is False
+            pieces = [piece async for piece in r.iter_chunks()]
+            assert b"".join(data for data, _ in pieces) == b"0123456789"
+            assert all(end is True for _, end in pieces)
+            assert r.eof() is True
+            await r.aclose()
+
+            # a body already read is given again, in the size asked for
+            r = await client.request("get", f"{base}/body")
+            assert await r.read_() == b"0123456789"
+            assert [piece async for piece in r.iter_chunked(4)] == [b"0123", b"4567", b"89"]
+            await r.aclose()
+
+    asyncio.run(read_async())
+
+    with curl_transport.CurlSyncClient(proxy=None, ssl_verify_off=True) as client:
+        r = client.request("get", f"{base}/body")
+        assert list(r.iter_chunked(4)) == [b"0123", b"4567", b"89"]
+        r.close()
+
+
+@pytest.mark.parametrize("how", ["read", "pieces"])
+def test_a_body_cut_off_midway_raises_with_the_request_attached(curl_server, how):
+    base, _ = curl_server
+
+    async def run():
+        async with _async_client() as client:
+            r = await client.request("get", f"{base}/cut", headers={"Range": "bytes=0-"})
+            with pytest.raises(curl_transport.CurlError) as caught:
+                if how == "read":
+                    await r.read_()
+                else:
+                    async for _ in r.iter_chunked():
+                        pass
+            assert r.eof() is False
+            await r.aclose()
+        return caught.value
+
+    err = asyncio.run(run())
+    assert err.request.url == f"{base}/cut"
+    assert err.request.headers == {"Range": "bytes=0-"}
+    # a cut-off 200 is a failed transfer, not an HTTP error
+    assert curl_transport.http_status(err) is None
+
+
+def test_a_fresh_connection_is_used_once_and_closed_with_its_response(curl_server, curl_sessions):
+    base, _ = curl_server
+
+    async def run():
+        async with _async_client() as client:
+            client.mark_fresh_connect()
+            r = await client.request("get", f"{base}/body")
+            assert [s.closed for s in curl_sessions] == [False, False]
+            assert await r.read_() == b"0123456789"
+            await r.aclose()
+            assert [s.closed for s in curl_sessions] == [False, True]
+
+            r = await client.request("get", f"{base}/body")
+            await r.aclose()
+            assert len(curl_sessions) == 2
+
+    asyncio.run(run())
+    assert all(s.closed for s in curl_sessions)
+
+
+def test_a_fresh_connection_follows_a_guarded_redirect(curl_server, curl_sessions):
+    base, asked = curl_server
+
+    async def run():
+        async with _async_client() as client:
+            client.mark_fresh_connect()
+            r = await client.request("get", f"{base}/hop", **GUARDED)
+            assert await r.read_() == b"0123456789"
+            # the redirect's own connection is done with already
+            assert [s.closed for s in curl_sessions] == [False, True]
+            await r.aclose()
+
+    asyncio.run(run())
+    assert asked == ["/hop", "/body"]
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+def test_a_refused_connection_is_closed_and_names_the_request(curl_sessions, fresh):
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{free.getsockname()[1]}/gone"
+
+        async def run():
+            async with _async_client() as client:
+                if fresh:
+                    client.mark_fresh_connect()
+                with pytest.raises(curl_transport.CurlError) as caught:
+                    await client.request("get", url, headers={"Range": "bytes=0-"}, connect_timeout=5)
+                # only the base session is left open
+                assert [s.closed for s in curl_sessions] == ([False, True] if fresh else [False])
+            return caught.value
+
+        err = asyncio.run(run())
+    assert err.request.url == url
+    assert err.request.headers == {"Range": "bytes=0-"}
+
+
+@pytest.mark.parametrize("client", ["async", "async fresh", "sync"])
+@pytest.mark.parametrize(
+    "path, message, requests",
+    [
+        ("/loop", "Exceeded 10 redirects", curl_transport.MAX_REDIRECTS + 1),
+        ("/file", "Unsupported redirect scheme: file", 1),
+    ],
+)
+def test_guarded_redirects_stop_at_a_loop_or_a_local_file(
+    curl_server, curl_sessions, client, path, message, requests
+):
+    base, asked = curl_server
+
+    async def run_async():
+        async with _async_client() as c:
+            if client == "async fresh":
+                c.mark_fresh_connect()
+            await c.request("get", f"{base}{path}", **GUARDED)
+
+    with pytest.raises(curl_transport.CurlHTTPError, match=message) as caught:
+        if client == "sync":
+            with curl_transport.CurlSyncClient(proxy=None, ssl_verify_off=True) as c:
+                c.request("get", f"{base}{path}", **GUARDED)
+        else:
+            asyncio.run(run_async())
+
+    assert asked == [path] * requests
+    assert caught.value.request.url == f"{base}{path}"
+    assert all(s.closed for s in curl_sessions)
