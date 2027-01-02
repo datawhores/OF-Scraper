@@ -319,6 +319,7 @@ def command(monkeypatch):
     monkeypatch.setattr(manual.settings, "get_settings", lambda *a, **k: merged)
     record = SimpleNamespace(
         auth=[], downloads=[], tables=[], media_rows=[], final=0, updates=[],
+        outcomes=[], scripts=[], processed=[],
         args=Args(site=None, url=[], file=[]), profile_site=manual.sites.ONLYFANS,
     )
     session = FakeSession(fixture_route)
@@ -337,7 +338,7 @@ def command(monkeypatch):
     def write_profile_site(*a, **k):
         raise AssertionError("the profile's site.json must not be written")
 
-    models = SimpleNamespace(add_models=lambda *a, **k: None, mark_as_processed=lambda *a, **k: None)
+    models = SimpleNamespace(add_models=lambda *a, **k: None, mark_as_processed=lambda name, **k: record.processed.append(name))
     monkeypatch.setattr(
         manual.manager,
         "Manager",
@@ -382,10 +383,15 @@ def command(monkeypatch):
             (username, model_id, media, posts)
         ),
     )
-    monkeypatch.setattr(manual, "after_download_action_script", lambda *a, **k: None)
     monkeypatch.setattr(
-        manual, "final_action", lambda: setattr(record, "final", record.final + 1)
+        manual, "after_download_action_script", lambda name, *a, **k: record.scripts.append(name)
     )
+
+    def final_action(outcome="ok"):
+        record.final += 1
+        record.outcomes.append(outcome)
+
+    monkeypatch.setattr(manual, "final_action", final_action)
     record.session = session
     return record
 
@@ -835,3 +841,168 @@ def test_messages_and_onlyfans_links_stop_before_the_auth_check(command, caplog)
     assert command.auth == []
     assert command.session.calls == []
     assert "for both OnlyFans and Fansly" in caplog.text
+
+
+# ------------------------------------------------------ from the Tools screen
+
+
+def _screen_args(monkeypatch, command):
+    monkeypatch.setattr(
+        manual.settings, "get_args",
+        lambda copy=False: Args(**vars(command.args)) if copy else command.args,
+    )
+    # the console reads these
+    command.args.output_level, command.args.no_rich = "NORMAL", False
+
+
+def _download_from_tools_screen(monkeypatch, command, url):
+    """Press Download URLs in the running Tools screen; its status line."""
+    from textual.widgets import Static, TextArea
+
+    from ofscraper.tui.state import AUTH_OK, StatusSnapshot
+    from ofscraper.tui.tools_screen import ToolsDiagnosticsApp
+
+    _screen_args(monkeypatch, command)
+    snapshot = StatusSnapshot(
+        site="OnlyFans", profile="main_profile", db_backend="SQLite", version="3.20.0",
+        dist_name="ofscraper-community", auth_status="Configured", auth_level=AUTH_OK,
+    )
+
+    async def press():
+        app = ToolsDiagnosticsApp(initial_tab="tab_manual", snapshot=snapshot, auto_run_doctor=False)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            app.screen.query_one("#td_manual_urls", TextArea).load_text(url)
+            await pilot.click("#td_btn_manual_download")
+            await pilot.pause()
+            assert app.is_running
+            return str(app.screen.query_one("#td_manual_status", Static).render())
+
+    return asyncio.run(press())
+
+
+def test_the_tools_screen_downloads_a_link(monkeypatch, command):
+    """The download runs its own event loop, which can't be Textual's running one."""
+    status = _download_from_tools_screen(monkeypatch, command, FANSLY_LINK)
+    assert status == "Completed manual download for 1 URL."
+    assert [d[:2] for d in command.downloads] == [(CREATOR, CREATOR_ID)]
+    assert command.processed == command.scripts == [CREATOR]
+    assert command.outcomes == ["ok"]
+
+
+def test_ctrl_c_stops_a_tools_screen_download_and_keeps_the_screen(monkeypatch, command):
+    import signal
+
+    from ofscraper.commands.scraper.actions.download import stop
+    from ofscraper.utils.context.run_async import run
+
+    stopped = []
+
+    @run
+    async def download_process(username, model_id, media, posts):
+        try:
+            with stop.transfer(media[0]):
+                stop.started(media[0])
+                signal.raise_signal(signal.SIGINT)
+                await asyncio.wait_for(asyncio.Event().wait(), timeout=10)
+        except asyncio.CancelledError:
+            stopped.append(username)
+
+    monkeypatch.setattr(manual.download, "download_process", download_process)
+    before = signal.getsignal(signal.SIGINT)
+    status = _download_from_tools_screen(monkeypatch, command, FANSLY_LINK)
+    assert stopped == [CREATOR]
+    assert status == "Manual download stopped."
+    assert not stop.requested.is_set()
+    assert signal.getsignal(signal.SIGINT) is before
+    assert command.outcomes == ["stopped"]
+    assert command.processed == command.scripts == []
+
+
+def test_ctrl_c_while_a_link_is_fetched_keeps_the_screen(monkeypatch, command, onlyfans_api):
+    import signal
+
+    async def highlights(c, highlight_id):
+        signal.raise_signal(signal.SIGINT)
+        await asyncio.wait_for(asyncio.Event().wait(), timeout=10)
+        yield []
+
+    monkeypatch.setattr(manual.highlights_, "scrape_highlights_from_list", highlights)
+    status = _download_from_tools_screen(
+        monkeypatch, command, "https://onlyfans.com/my/stories/highlights/555"
+    )
+    assert status == "Manual download stopped."
+    assert command.outcomes == ["stopped"]
+    assert command.downloads == []
+
+
+def test_a_stop_leaves_out_the_creators_after_it(monkeypatch, command):
+    from ofscraper.commands.scraper.actions.download import stop
+
+    def collection(model_id, username):
+        return {"collection": SimpleNamespace(
+            model_id=model_id, username=username, posts=[], all_unique_media=["media"]
+        )}
+
+    found = {1: collection(1, "first"), 2: collection(2, "second")}
+    monkeypatch.setattr(manual, "process_urls", lambda urls: found)
+    monkeypatch.setattr(manual, "named_filters", lambda media: media)
+    started = []
+
+    def download_process(username, *_args):
+        started.append(username)
+        stop.request()
+
+    monkeypatch.setattr(manual.download, "download_process", download_process)
+    stop.clear()
+    try:
+        manual.manual_download([ONLYFANS_LINK])
+    finally:
+        stop.clear()
+    assert started == ["first"]
+    assert {row["username"] for row in command.tables} == {"first"}
+    assert command.processed == command.scripts == []
+    assert command.outcomes == ["stopped"]
+
+
+def test_a_second_ctrl_c_leaves_the_download_stopping(monkeypatch, command):
+    """It quits without waiting: the download still running mustn't think it may go on."""
+    import signal
+    import threading
+
+    from ofscraper.commands.scraper.actions.download import stop
+    from ofscraper.tui.tools_screen import _default_manual_download
+    from ofscraper.utils.context.run_async import run
+
+    quit_raised = threading.Event()
+    seen = []
+    threads = []
+
+    @run
+    async def download_process(username, model_id, media, posts):
+        threads.append(threading.current_thread())
+        try:
+            with stop.transfer(media[0]):
+                stop.started(media[0])
+                signal.raise_signal(signal.SIGINT)
+                await asyncio.wait_for(asyncio.Event().wait(), timeout=10)
+        except asyncio.CancelledError:
+            signal.raise_signal(signal.SIGINT)
+            assert quit_raised.wait(10)
+            seen.append((stop.requested.is_set(), len(command.updates)))
+
+    monkeypatch.setattr(manual.download, "download_process", download_process)
+    _screen_args(monkeypatch, command)
+    command.args.site = "fansly"
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            _default_manual_download([FANSLY_LINK], ["Images"])
+        quit_raised.set()
+        threads[0].join(10)
+        assert not threads[0].is_alive()
+    finally:
+        quit_raised.set()
+        stop.clear()
+    # still stopping, and its options (the first update) not put back
+    assert seen == [(True, 1)]
+    assert command.outcomes == ["stopped"]
