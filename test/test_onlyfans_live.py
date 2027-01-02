@@ -1929,7 +1929,7 @@ def test_onlyfans_watch_passes_clock_skew_margin_to_download_new(monkeypatch, on
     )
     install_session(monkeypatch, Client(Response(200, {})))
     fixed_now = arrow.get("2026-05-01T12:00:00+00:00")
-    monkeypatch.setattr(live.download_new.arrow, "utcnow", lambda: fixed_now)
+    monkeypatch.setattr(live.download_new, "_now", lambda: fixed_now)
     captured = {}
 
     async def fake_download_new(c, wanted, handlers, *, areas=None, mediatypes=(), since=None):

@@ -184,6 +184,7 @@ WATCH_SCREEN_CSS = (
 #watch_fansly_interval_row.-hidden,
 #watch_live_options_box.-hidden,
 #watch_mediatypes_box.-hidden,
+#watch_live_view.-hidden,
 #watch_mark_read_box.-hidden {
     display: none;
 }
@@ -288,20 +289,19 @@ class WatchScreen(Screen[WatchConfig | None]):
                             value=self._config.live_chat,
                             id="watch_live_chat",
                         )
-                        if not self._is_fansly:
-                            yield Checkbox(
-                                "Watch in VLC while recording",
-                                value=self._config.live_view,
-                                id="watch_live_view",
-                            )
+                        # OnlyFans only: _sync_ui hides it, and the one below, on Fansly
+                        yield Checkbox(
+                            "Watch in VLC while recording",
+                            value=self._config.live_view,
+                            id="watch_live_view",
+                        )
 
                     with Vertical(id="watch_mark_read_box"):
-                        if not self._is_fansly:
-                            yield Checkbox(
-                                "Mark watched chats as read",
-                                value=self._config.mark_read,
-                                id="watch_mark_read",
-                            )
+                        yield Checkbox(
+                            "Mark watched chats as read",
+                            value=self._config.mark_read,
+                            id="watch_mark_read",
+                        )
 
                     with Horizontal(id="watch_fansly_interval_row", classes="watch_row"):
                         yield Static("Check every (min): ")
@@ -452,6 +452,7 @@ class WatchScreen(Screen[WatchConfig | None]):
 
         self.query_one("#watch_mediatypes_box").set_class(not cfg.watches_content, "-hidden")
         self.query_one("#watch_live_options_box").set_class(not cfg.watch_live, "-hidden")
+        self.query_one("#watch_live_view").set_class(self._is_fansly, "-hidden")
         self.query_one("#watch_mark_read_box").set_class(self._is_fansly, "-hidden")
         self.query_one("#watch_fansly_interval_row").set_class(
             not (self._is_fansly and cfg.watches_content), "-hidden"

@@ -196,7 +196,7 @@ def _watch(options_argv):
             dl_targets = ["--download-new", ",".join(explicit_users)]
     user_flags = []
     if want_all:
-        if not given.get("usernames"):
+        if not any(u.lower() in {"all", "*"} for u in given_users):
             user_flags = ["-u", "ALL"]
     elif creators:
         user_flags = _users(creators)

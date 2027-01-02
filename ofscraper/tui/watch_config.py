@@ -148,5 +148,7 @@ def apply_watch_config_to_args(base_args: Any, config: WatchConfig) -> Any:
     args.live_chat = bool(config.watch_live and config.live_chat)
     args.live_view = bool(config.watch_live and config.live_view)
     args.mark_read = dl_targets if config.mark_read else []
+    # the box on the screen decides, not the list in config.json
+    args.watch_ignore_saved_mark_read = True
     args.watch_interval = max(1, int(config.fansly_interval_minutes))
     return args

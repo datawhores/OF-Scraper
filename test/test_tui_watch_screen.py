@@ -263,12 +263,43 @@ def test_watch_regressions_saved_filter_text_markup_lists_after_and_once():
 
 
 
+@pytest.mark.parametrize("starts_on_fansly", [True, False])
+def test_switching_site_shows_that_sites_options(starts_on_fansly):
+    async def _exercise():
+        app = WatchApp(_sample_creators(), is_fansly=starts_on_fansly)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            for is_fansly in (starts_on_fansly, not starts_on_fansly, starts_on_fansly):
+                screen.update_context(screen._snapshot, is_fansly=is_fansly)
+                await pilot.pause()
+                for onlyfans_only in ("#watch_live_view", "#watch_mark_read"):
+                    box = screen.query_one(onlyfans_only)
+                    assert all(w.display for w in box.ancestors_with_self) is not is_fansly
+                assert screen.query_one("#watch_fansly_interval_row").display is is_fansly
+
+    asyncio.run(_exercise())
+
+
+@pytest.mark.parametrize("scope", ["all", "selected"])
+def test_the_mark_read_box_decides_not_the_saved_list(scope):
+    from ofscraper.utils.live import runtime
+
+    parsed, command = program.main([], standalone_mode=False, prog_name="OF-Scraper")
+    base = AutoDotDict(parsed, command=command)
+    assert runtime.options(base)["mark_read_only_named"] is False
+    applied = apply_watch_config_to_args(base, WatchConfig(creator_scope=scope, usernames=("a_creator",)))
+    opts = runtime.options(applied)
+    assert opts["mark_read"] == []
+    assert opts["mark_read_only_named"] is True
+
+
 @pytest.mark.parametrize("size", [(120, 30), (150, 45), (80, 24)])
 def test_the_arrow_keys_work_as_soon_as_the_watch_screen_opens(size):
     async def _exercise():
         app = WatchApp(_sample_creators())
         async with app.run_test(size=size) as pilot:
-            await pilot.pause(0.2)
+            await pilot.pause()
             assert app.focused.id == "watch_area_posts"
             await pilot.press("down")
             assert app.focused.id == "watch_area_messages"
@@ -294,20 +325,6 @@ def test_hidden_fansly_interval_does_not_block_onlyfans_or_live_only():
     )
 
     async def _exercise():
-        # OnlyFans: hidden interval never blocks Start even if initialized to 0
-        of_app = WatchApp(
-            _sample_creators(),
-            initial_config=WatchConfig(fansly_interval_minutes=0),
-            is_fansly=False,
-        )
-        async with of_app.run_test(size=(120, 36)) as pilot:
-            await pilot.pause()
-            of_screen = of_app.screen
-            assert of_screen.query_one("#watch_btn_start").disabled is False
-            assert of_screen._current_config().fansly_interval_minutes == 30
-
-        # Fansly: invalid interval disables Start when watching content,
-        # and re-enables Start when switched to livestream-only
         app = WatchApp(_sample_creators(), is_fansly=True)
         async with app.run_test(size=(120, 36)) as pilot:
             await pilot.pause()
@@ -316,6 +333,17 @@ def test_hidden_fansly_interval_does_not_block_onlyfans_or_live_only():
             interval.value = "0"
             await pilot.pause()
             start_btn = screen.query_one("#watch_btn_start")
+            assert start_btn.disabled is True
+
+            # Switching to OnlyFans hides the interval input and re-enables Start
+            screen.update_context(screen._snapshot, is_fansly=False)
+            await pilot.pause()
+            assert start_btn.disabled is False
+            assert screen._current_config().fansly_interval_minutes == 30
+
+            # Switching back to Fansly flags it again
+            screen.update_context(screen._snapshot, is_fansly=True)
+            await pilot.pause()
             assert start_btn.disabled is True
 
             # Switching to livestream-only hides the interval input and re-enables Start
