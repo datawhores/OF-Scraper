@@ -7,11 +7,9 @@ during cold CLI imports.
 from __future__ import annotations
 
 import contextlib
-import contextvars
 import copy
 import logging
 from collections.abc import Callable, Mapping
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any, ClassVar
 
 from rich.text import Text
@@ -34,6 +32,7 @@ from textual.widgets import (
 from ofscraper.tui.arrow_keys import ArrowKeysApp
 from ofscraper.tui.errors import LogCrashesMixin, log_unexpected
 from ofscraper.tui.guard import require_tui
+from ofscraper.tui.outside_loop import run_outside_event_loop
 from ofscraper.tui.settings_model import (
     HASH_MODE_LABELS,
     SETTING_SPECS,
@@ -416,18 +415,6 @@ def _default_manual_auth() -> None:
     import ofscraper.utils.auth.file as auth_file
 
     auth_file.edit_auth()
-
-
-def _run_outside_event_loop(runner: Callable[[], None]) -> None:
-    """Run ``runner`` on its own thread and wait for it.
-
-    The login flows ask with InquirerPy, which starts its own asyncio loop;
-    that can't happen on the TUI's thread while Textual's loop is running.
-    Anything the runner raises is raised again here.
-    """
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ofscraper-auth") as pool:
-        # with the context, so that Esc leaves the prompts (see cancel_scope)
-        pool.submit(contextvars.copy_context().run, runner).result()
 
 
 def _check_names(results: list[dict[str, str]]) -> str:
@@ -1142,7 +1129,7 @@ class SettingsEditorScreen(Screen[bool]):
         with suspend_ctx:
             try:
                 with cancel_scope():
-                    _run_outside_event_loop(runner)
+                    run_outside_event_loop(runner)
             except (OSError, ValueError, RuntimeError) as exc:
                 error_message = f"Auth update failed: {exc}"
             except Exception as exc:  # noqa: BLE001 - logged with its traceback by log_unexpected

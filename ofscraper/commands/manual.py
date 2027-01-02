@@ -20,6 +20,7 @@ import ofscraper.utils.live.updater as progress_updater
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
 import ofscraper.utils.system.network as network
+from ofscraper.commands.scraper.actions.download import stop
 from ofscraper.commands.utils.strings import download_manual_str, post_str_manual
 from ofscraper.data.api.common.timeline import get_individual_timeline_post
 from ofscraper.db.operations import make_changes_to_content_tables
@@ -65,6 +66,7 @@ def _manual_download(urls=None):
         check_auth()
 
         url_dicts = process_urls(urls)
+        _check_stop()
         if not url_dicts:
             log.info("No valid data found from the provided URLs.")
             return
@@ -117,18 +119,28 @@ def _manual_download(urls=None):
                 media,
                 posts,
             )
-            manager.Manager.current_model_manager.mark_as_processed(
-                username, activity="download"
-            )
             manager.Manager.stats_manager.update_and_print_stats(
                 username, "download", media, ignore_missing=True
+            )
+            _check_stop()
+            manager.Manager.current_model_manager.mark_as_processed(
+                username, activity="download"
             )
             after_download_action_script(username, media, posts)
         final_action()
 
+    except stop.DownloadsStopped:
+        # as a stopped scrape ends; stop.requested tells the caller
+        final_action("stopped")
     except Exception as e:
         log.traceback_(traceback.format_exc())
         raise e
+
+
+def _check_stop():
+    """After a stop, leave out the creators and scripts still to come."""
+    if stop.requested.is_set():
+        raise stop.DownloadsStopped
 
 
 @run
