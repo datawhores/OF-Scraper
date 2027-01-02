@@ -297,6 +297,16 @@ def _recorded_headers(headers: dict | None, cookies: dict | None) -> dict:
     return recorded
 
 
+def _raise_close_error(error: Exception | None, exc_type) -> None:
+    """Raise what closing a session raised; only log it when the block already
+    ended with an error, which it would hide."""
+    if error is None:
+        return
+    if exc_type is None:
+        raise error
+    log.warning(f"Closing a browser transport session failed: {type(error).__name__}: {error}")
+
+
 def http_status(err: BaseException) -> int | None:
     """Return the HTTP error status (>= 400) for a curl_cffi HTTP status error,
     else None. Libcurl transport errors (code != 0, e.g. IncompleteRead on a
@@ -580,8 +590,7 @@ class CurlAsyncClient:
             except Exception as exc:  # noqa: BLE001
                 if first_error is None:
                     first_error = exc
-        if first_error is not None:
-            raise first_error
+        _raise_close_error(first_error, exc_type)
 
     async def request(
         self,
@@ -789,8 +798,7 @@ class CurlSyncClient:
             except Exception as exc:  # noqa: BLE001
                 if first_error is None:
                     first_error = exc
-        if first_error is not None:
-            raise first_error
+        _raise_close_error(first_error, exc_type)
 
     def request(
         self,

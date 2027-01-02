@@ -214,3 +214,20 @@ def test_a_blacklist_that_cannot_be_read_in_full_is_an_error(serve, patch_settin
     serve(pages)
     with pytest.raises(RuntimeError, match=message):
         lists.get_blacklist()
+
+
+@pytest.mark.parametrize("key, reader", READERS)
+def test_a_row_that_isnt_an_object_is_left_out_or_raised_when_strict(key, reader):
+    # the next page still starts after every row the site sent
+    pages = {(key, 0): page(row(1), None, "odd", hasMore=True), (key, 3): page(row(2))}
+    assert read(reader, Server(pages), False) == ([1, 2], None)
+
+    got, err = read(reader, Server(pages), True)
+    assert got == []
+    assert "unexpected response format" in str(err)
+
+
+def test_a_list_without_a_name_doesnt_hide_the_others(serve, patch_settings):
+    patch_settings(userlist=["vip"])
+    serve({(LISTS, 0): page({"id": 30}, {"id": 40, "name": None}, VIP), (10, 0): page(user(1))})
+    assert [u["id"] for u in lists.get_otherlist()] == [1]

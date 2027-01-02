@@ -1058,22 +1058,45 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                 return
             started_at = since = dl_new.start_time(dl_new.START_CLOCK_SKEW)
             scanned = None
-            log.info(
-                f"Watching Fansly for new {' and '.join(dl_areas)} posted after {started_at} UTC "
-                f"(checking every {int(interval_secs // 60)}m)..."
-            )
+            saved_dl = []
+
+            def wanted():
+                """Who to scan, or None for nobody yet: a creator can be added to config.json later."""
+                nonlocal saved_dl
+                if not ignore_saved:
+                    try:
+                        saved_dl = config_data.get_live_download_new(config=config_file.read_file())
+                    except (OSError, ValueError) as e:
+                        # as halfway through an edit: its last list stays
+                        log.debug(
+                            f"config.json couldn't be read, so the creators stay as they are: {type(e).__name__}"
+                        )
+                combined_dl = list(dict.fromkeys([*dl_targets, *saved_dl]))
+                if combined_dl:
+                    return combined_dl
+                return list(init_names) if opts.get("watch_areas") else None
+
+            said = False
+
+            def say():
+                nonlocal said
+                if not said:
+                    said = True
+                    log.info(
+                        f"Watching Fansly for new {' and '.join(dl_areas)} posted after {started_at} UTC "
+                        f"(checking every {int(interval_secs // 60)}m)..."
+                    )
+
+            if wanted() is not None:
+                say()
             while True:
                 await _sleep(interval_secs)
                 while not config_file.keep_file():
                     await asyncio.sleep(dl_new.CONFIG_WAIT)
-                saved_dl = [] if ignore_saved else config_data.get_live_download_new()
-                combined_dl = list(dict.fromkeys([*dl_targets, *saved_dl]))
-                if combined_dl:
-                    source_targets = combined_dl
-                elif opts.get("watch_areas"):
-                    source_targets = list(init_names)
-                else:
+                source_targets = wanted()
+                if source_targets is None:
                     continue
+                say()
                 want_all = (
                     not source_targets
                     or any(str(n).strip().lower() in {"all", "*"} for n in source_targets)
@@ -1113,9 +1136,11 @@ async def run(watch: bool = False, stop: asyncio.Event = None):
                 auth.get("authorization_token"),
                 watcher.request_poll,
             ))
-        has_saved_dl = (not ignore_saved) and bool(config_data.get_live_download_new())
-        if watch and dl_areas and (opts.get("watch_areas") or dl_targets or has_saved_dl):
+            events_task.add_done_callback(runtime.log_task_crash("Fansly", "live event"))
+        # also without any creators yet: the list in config.json can get some later
+        if watch and dl_areas and (opts.get("watch_areas") or dl_targets or not ignore_saved):
             poll_new_task = asyncio.create_task(_fansly_poll_new())
+            poll_new_task.add_done_callback(runtime.log_task_crash("Fansly", "download-new"))
         try:
             if watch_live:
                 await watcher.run(stop)

@@ -66,3 +66,25 @@ def test_main_dispatches_bundle_smoke_env(monkeypatch):
     monkeypatch.setattr(bundle_smoke, "run", lambda: called.append(True) or 0)
     assert entry.main([]) == 0
     assert called == [True]
+
+
+def test_bundle_smoke_doesnt_start_the_doctor(monkeypatch):
+    """Its thread would still run while the screen is taken down."""
+    import ofscraper.tui.tools_screen as tools_screen
+
+    checks = []
+    monkeypatch.setattr(events_mod, "_subscribers", {})
+    monkeypatch.setattr(
+        tools_screen, "run_doctor_checks", lambda online: checks.append(online) or ([], "")
+    )
+    real_mount = bundle_smoke._mount_app_headless
+
+    async def mount(app):
+        if isinstance(app, tools_screen.ToolsDiagnosticsApp):
+            await real_mount(app)
+
+    monkeypatch.setattr(bundle_smoke, "_mount_app_headless", mount)
+    failures = []
+    bundle_smoke._check_tui_screens(failures)
+    assert failures == []
+    assert checks == []

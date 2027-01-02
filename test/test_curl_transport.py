@@ -215,6 +215,43 @@ def test_signed_cdn_403_not_retried_under_curl_transport():
     assert sm.is_signed_cdn_forbidden(err) is True
 
 
+def test_a_cut_off_error_reply_isnt_taken_for_its_status():
+    """A libcurl error carries the reply it broke, whose status isn't why it failed."""
+    err = curl_transport.CurlHTTPError("cut off")
+    err.response = SimpleNamespace(status_code=403)
+    err.code = 18
+    assert sm.is_provided_exception_number(err, 403) is False
+    err.code = 0
+    assert sm.is_provided_exception_number(err, 403) is True
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_a_session_that_wont_close_doesnt_hide_the_error_in_the_block(kind, caplog):
+    def broken():
+        raise RuntimeError("close broke")
+
+    async def broken_async():
+        broken()
+
+    async def use_async():
+        client = curl_transport.CurlAsyncClient.__new__(curl_transport.CurlAsyncClient)
+        client._session = SimpleNamespace(close=broken_async)
+        client._override_sessions, client._retired_sessions = {}, []
+        async with client:
+            raise ValueError("the real error")
+
+    def use_sync():
+        client = curl_transport.CurlSyncClient.__new__(curl_transport.CurlSyncClient)
+        client._session = SimpleNamespace(close=broken)
+        client._proxy_sessions = {}
+        with client:
+            raise ValueError("the real error")
+
+    with caplog.at_level("WARNING", logger="shared"), pytest.raises(ValueError, match="the real error"):
+        asyncio.run(use_async()) if kind == "async" else use_sync()
+    assert "close broke" in caplog.text
+
+
 def test_build_timeout_does_not_cap_total_time_from_read_timeout():
     assert curl_transport._build_timeout(15, 300, None) == (15.0, 0)
     assert curl_transport._build_timeout(15, 300, 0) == (15.0, 0)
@@ -1165,3 +1202,20 @@ def test_guarded_redirects_stop_at_a_loop_or_a_local_file(
     assert asked == [path] * requests
     assert caught.value.request.url == f"{base}{path}"
     assert all(s.closed for s in curl_sessions)
+
+
+def test_profile_lookups_survive_a_curl_error(monkeypatch):
+    """The ad check and the unchanged-creator check go on without the profile."""
+    import ofscraper.data.api.common.unchanged as unchanged
+    import ofscraper.data.api.profile as profile
+
+    def dropped(*_a, **_k):
+        raise curl_transport.CurlError("dropped")
+
+    monkeypatch.setattr(profile, "scrape_profile", dropped)
+    profile._todays_profile.cache_clear()
+    try:
+        assert profile._todays_profile("a_creator", 1) == {}
+    finally:
+        profile._todays_profile.cache_clear()
+    assert asyncio.run(unchanged._profile(SimpleNamespace(requests_async=dropped), 1)) is None

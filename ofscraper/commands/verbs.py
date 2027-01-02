@@ -130,12 +130,18 @@ def _download(options_argv):
     return [*action, *_users(creators), *options]
 
 
+# live_tui has no --live-watch: it watches unless it's told to check once
+_NOT_LIVE_TUI = {"--tui", "--live-watch"}
+
+
 def _live(options_argv):
     flags = {"--once", "--tui"}
     if "--tui" in split(_program(), options_argv, flags)[1]:
         # live_tui's own --once (also --live) checks once
         creators, options, _given = split(_live_tui(), options_argv, {"--tui"})
-        return ["live_tui", *_users(creators), *(o for o in options if o != "--tui")]
+        if "--live-watch" in options and ("--once" in options or "--live" in options):
+            raise VerbError("--once / --live doesn't go with --live-watch")
+        return ["live_tui", *_users(creators), *(o for o in options if o not in _NOT_LIVE_TUI)]
     creators, options, _given = split(_program(), options_argv, flags)
     once = "--once" in options
     options = [o for o in options if o not in flags]
@@ -152,8 +158,12 @@ def _watch(options_argv):
     extra_flags = {"--tui", "--once"}
     # Accept --areas as a short alias for --watch-areas
     normalized = []
-    for word in options_argv:
-        if word == "--areas":
+    words = iter(options_argv)
+    for word in words:
+        if word == "--":
+            # creators only from here
+            normalized.extend([word, *words])
+        elif word == "--areas":
             normalized.append("--watch-areas")
         elif word.startswith("--areas="):
             normalized.append("--watch-areas=" + word.split("=", 1)[1])
@@ -165,7 +175,7 @@ def _watch(options_argv):
     use_tui = "--tui" in pre_options
     cmd = _live_tui() if use_tui else _program()
     creators, options, given = split(cmd, normalized, extra_flags)
-    options = [o for o in options if o not in extra_flags]
+    options = [o for o in options if o not in extra_flags | (_NOT_LIVE_TUI if use_tui else set())]
     actions = {a.lower() for v in given.get("actions", []) for a in re.split(r"[,\s]+", v) if a}
     other_actions = sorted(actions - {"download"})
     if other_actions:

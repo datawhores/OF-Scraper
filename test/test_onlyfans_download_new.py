@@ -506,9 +506,11 @@ def test_watch_verb_command_line():
             verbs.command_line("watch", bad)
 
 
-def test_watch_list_survives_http_client_errors(tmp_path, monkeypatch, caplog):
+@pytest.mark.parametrize("transport", ["aiohttp", "curl"])
+def test_watch_list_survives_http_client_errors(tmp_path, monkeypatch, caplog, transport):
     import aiohttp
 
+    import ofscraper.managers.sessionmanager.curl_transport as curl_transport
     from ofscraper.sites.onlyfans.watch_list import WatchList
 
     cfg = tmp_path / "config.json"
@@ -521,6 +523,8 @@ def test_watch_list_survives_http_client_errors(tmp_path, monkeypatch, caplog):
         nonlocal calls
         calls += 1
         if calls == 1:
+            if transport == "curl":
+                raise curl_transport.CurlError("dropped")
             raise aiohttp.ClientConnectionError("dropped")
         return {"10": "a_creator"}
 
@@ -538,3 +542,29 @@ def test_watch_list_survives_http_client_errors(tmp_path, monkeypatch, caplog):
         asyncio.run(run())
     assert "Couldn't refresh active creators for watch list" in caplog.text
 
+
+@pytest.mark.parametrize("verb", ["watch", "live"])
+def test_live_watch_with_tui_is_left_out_as_live_tui_always_watches(verb):
+    from ofscraper.commands import verbs
+
+    argv = verbs.command_line(verb, ["a_creator", "--tui", "--live-watch"])
+    assert argv[0] == "live_tui"
+    assert "--live-watch" not in argv
+    # live_tui itself accepts what's left
+    verbs._live_tui().make_context("live_tui", argv[1:])
+
+
+@pytest.mark.parametrize("once", ["--once", "--live"])
+def test_live_tui_cant_check_once_and_watch(once):
+    from ofscraper.commands import verbs
+
+    with pytest.raises(verbs.VerbError, match="doesn't go with --live-watch"):
+        verbs.command_line("live", ["--tui", once, "--live-watch"])
+
+
+def test_watch_leaves_the_words_after_two_dashes_as_they_are():
+    from ofscraper.commands import verbs
+
+    argv = verbs.command_line("watch", ["--areas", "posts", "--", "--areas"])
+    assert argv[argv.index("-u") + 1] == "--areas"
+    assert argv[argv.index("--watch-areas") + 1] == "posts"

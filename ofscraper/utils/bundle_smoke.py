@@ -136,7 +136,8 @@ def _check_tui_screens(failures: list[str]) -> None:
 
     def _build_tools():
         mod = importlib.import_module("ofscraper.tui.tools_screen")
-        return mod.ToolsDiagnosticsApp(snapshot=snapshot)
+        # the doctor's thread would still run while the screen is taken down
+        return mod.ToolsDiagnosticsApp(snapshot=snapshot, auto_run_doctor=False)
 
     def _build_live():
         mod = importlib.import_module("ofscraper.classes.live_tui.app")

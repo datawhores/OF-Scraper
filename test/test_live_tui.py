@@ -41,6 +41,9 @@ from ofscraper.sites.onlyfans import live as onlyfans_live
 from ofscraper.tui.run_config import CreatorRow
 
 
+_worked_recently = recent.worked_recently  # tui_env replaces it
+
+
 async def _idle_runner(watch, stop):
     await stop.wait()
 
@@ -49,7 +52,7 @@ async def _idle_runner(watch, stop):
 def tui_env(monkeypatch):
     """Isolate global events, console, logger widgets, and options for TUI tests."""
     monkeypatch.setattr(events, "_subscribers", {})
-    monkeypatch.setattr(recent, "worked_recently", lambda: False)
+    monkeypatch.setattr(recent, "worked_recently", lambda *_: False)
     monkeypatch.setattr(logger_mod, "add_widget", lambda *a, **k: None)
     monkeypatch.setattr(logger_mod, "remove_widget", lambda *a, **k: None)
     shared_console = console_mod.get_shared_console()
@@ -232,7 +235,7 @@ def refusing_site(monkeypatch):
 
 
 def test_a_login_that_just_worked_isnt_checked_again(tui_env, monkeypatch):
-    monkeypatch.setattr(recent, "worked_recently", lambda: True)
+    monkeypatch.setattr(recent, "worked_recently", lambda *_: True)
     checks = []
 
     async def run():
@@ -249,7 +252,7 @@ def test_a_refused_request_checks_a_login_that_wasnt(headless, refusing_site, mo
     from ofscraper.classes.live_tui import run_live_tui
 
     monkeypatch.setattr(sites, "is_fansly", lambda: False)
-    monkeypatch.setattr(recent, "worked_recently", lambda: True)
+    monkeypatch.setattr(recent, "worked_recently", lambda *_: True)
     monkeypatch.setattr(checkers, "_need_login", lambda: None)
     monkeypatch.setattr(init, "auth_status", lambda: ("DOWN", None))
     monkeypatch.setattr(checkers.auth_file, "read_auth", lambda: {})
@@ -269,7 +272,7 @@ def test_a_refused_request_checks_a_login_that_wasnt(headless, refusing_site, mo
 
 def test_watching_goes_on_when_the_login_still_works_or_cant_be_checked(tui_env, monkeypatch):
     worked = [True]
-    monkeypatch.setattr(recent, "worked_recently", lambda: worked[0])
+    monkeypatch.setattr(recent, "worked_recently", lambda *_: worked[0])
     asked = threading.Semaphore(0)
     answers = queue.Queue()
 
@@ -324,7 +327,7 @@ def test_watching_goes_on_when_the_login_still_works_or_cant_be_checked(tui_env,
 
 
 def test_a_login_checked_at_the_start_is_checked_again_when_refused_later(tui_env, monkeypatch):
-    monkeypatch.setattr(recent, "worked_recently", lambda: False)
+    monkeypatch.setattr(recent, "worked_recently", lambda *_: False)
     asked = threading.Semaphore(0)
 
     async def run():
@@ -335,6 +338,47 @@ def test_a_login_checked_at_the_start_is_checked_again_when_refused_later(tui_en
             assert asked.acquire(timeout=5)
             await asyncio.to_thread(events.emit_sync, "login_refused")
             assert await asyncio.to_thread(asked.acquire, timeout=5)
+            app._live_thread.stop(timeout=5)
+
+    asyncio.run(asyncio.wait_for(run(), 20))
+
+
+def test_a_login_revoked_after_a_passed_check_is_noticed_within_minutes(tui_env, monkeypatch):
+    """Requests refused right after a check don't ask again each time, but ones a little later do."""
+    now = [1000.0]
+    monkeypatch.setattr(recent, "worked_recently", _worked_recently)
+    monkeypatch.setattr(recent, "_now", lambda: now[0])
+    monkeypatch.setattr(recent, "_current", lambda: "a login")
+    monkeypatch.setattr(recent, "_worked", None)
+    checks = []
+
+    def login_check():
+        checks.append(now[0])
+        if len(checks) == 3:
+            recent.rejected()
+            raise SystemExit(4)
+        recent.worked()
+
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner, login_check=login_check)
+        async with app.run_test() as pilot:
+            while app._live_thread is None:
+                await pilot.pause()
+
+            async def refused_at(when):
+                now[0] = when
+                await asyncio.to_thread(events.emit_sync, "login_refused")
+                while app._checking_login:
+                    await pilot.pause()
+
+            await refused_at(1119.0)
+            assert checks == [1000.0]
+            await refused_at(1120.0)  # still works, so the two minutes start again
+            await refused_at(1239.0)
+            assert checks == [1000.0, 1120.0]
+            await refused_at(1240.0)
+            assert checks == [1000.0, 1120.0, 1240.0]
+            assert isinstance(app.login_error, SystemExit)
             app._live_thread.stop(timeout=5)
 
     asyncio.run(asyncio.wait_for(run(), 20))

@@ -48,6 +48,7 @@ from ofscraper.data.api.common.offset_pages import PageEnd, offset_paginate
 from ofscraper.data.api.common.pending import get_posts_missing_media
 from ofscraper.db.operations_.media import get_model_media_status
 from ofscraper.db.operations_.posts import get_youngest_streams_date
+from ofscraper.managers.sessionmanager.curl_transport import CurlError
 
 log = logging.getLogger("shared")
 
@@ -191,7 +192,7 @@ async def _profile(c, model_id):
     try:
         async with c.requests_async(of_env.getattr("profileEP").format(model_id)) as r:
             data = await r.json_() if 200 <= r.status < 300 else None
-    except (aiohttp.ClientError, httpx.HTTPError, OSError, ValueError) as E:
+    except (aiohttp.ClientError, httpx.HTTPError, CurlError, OSError, ValueError) as E:
         log.debug(f"couldn't read the profile: {type(E).__name__}")
         return None
     return data if isinstance(data, dict) and str(data.get("id")) == str(model_id) else None

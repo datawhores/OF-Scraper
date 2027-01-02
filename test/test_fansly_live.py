@@ -2708,3 +2708,83 @@ def test_livestreams_still_need_a_proxy_ffmpeg_can_use(monkeypatch, fansly_setti
     with caplog.at_level("ERROR", logger="shared"):
         asyncio.run(asyncio.wait_for(live.run(watch=True, stop=asyncio.Event()), timeout=5))
     assert "Not recording Fansly livestreams" in caplog.text
+
+
+def _watch_posts(monkeypatch, fansly_settings, tmp_path, on_sleep, scan=None, **extra):
+    """Run Watch for posts only; on_sleep(n, config, stop) is called instead of each wait. The names scanned."""
+    import ofscraper.main.close.exit_status as exit_status
+    import ofscraper.utils.paths.common as common_paths
+    from ofscraper.sites.onlyfans import download_new
+
+    config = tmp_path / "config.json"
+    config.write_text("{}", encoding="utf-8")
+    fansly_settings(live_watch=True, usernames=("creator_a",), **extra)
+    monkeypatch.setattr(common_paths, "get_config_path", lambda: config)
+    fansly_opts = live.options
+    monkeypatch.setattr(live, "options", lambda *a, **k: {**fansly_opts(*a, **k), "watch_only_named": False})
+    monkeypatch.setattr(live.runtime, "resolve_watch_areas", lambda opts: frozenset({"posts"}))
+    install_session(monkeypatch, FakeClient({}))
+    scans = []
+
+    async def done(cmd):
+        return exit_status.OK
+
+    def scan_command(target, areas, **_):
+        scans.append(tuple(target))
+        return []
+
+    monkeypatch.setattr(download_new, "scan_command", scan_command)
+    monkeypatch.setattr(download_new, "_run", scan or done)
+
+    async def watch():
+        stop = asyncio.Event()
+        waits = 0
+
+        async def sleep(seconds):
+            nonlocal waits
+            waits += 1
+            on_sleep(waits, config, stop)
+            if stop.is_set():
+                await asyncio.Event().wait()
+
+        monkeypatch.setattr(live, "_sleep", sleep)
+        await asyncio.wait_for(live.run(watch=True, stop=stop), timeout=5)
+
+    asyncio.run(watch())
+    return scans
+
+
+def test_a_creator_added_to_the_config_while_watching_is_scanned(monkeypatch, fansly_settings, tmp_path, caplog):
+    """Also when there was none to download from at the start, and through a half-saved file."""
+    saved = json.dumps({"live_options": {"download_new": ["creator_b"]}})
+
+    def on_sleep(n, config, stop):
+        if n == 1:
+            # nothing is watched for yet, so nothing says so
+            assert "Watching Fansly for new posts posted after" not in caplog.text
+        elif n == 2:
+            config.write_text(saved, encoding="utf-8")
+        elif n == 3:
+            config.write_text(saved[:20], encoding="utf-8")
+        else:
+            stop.set()
+
+    with caplog.at_level("INFO", logger="shared"):
+        scans = _watch_posts(monkeypatch, fansly_settings, tmp_path, on_sleep)
+    assert scans == [("creator_b",), ("creator_b",)]
+    assert caplog.text.count("Watching Fansly for new posts posted after") == 1
+
+
+def test_a_fansly_watcher_that_crashes_is_logged(monkeypatch, fansly_settings, tmp_path, caplog):
+    stops = []
+
+    async def broken(cmd):
+        asyncio.get_running_loop().call_soon(lambda: asyncio.get_running_loop().call_soon(stops[0].set))
+        raise LookupError("odd reply")
+
+    def on_sleep(n, config, stop):
+        stops.append(stop)
+
+    with caplog.at_level("WARNING", logger="shared"):
+        _watch_posts(monkeypatch, fansly_settings, tmp_path, on_sleep, broken, download_new=["creator_a"])
+    assert "Fansly download-new watcher stopped unexpectedly: LookupError: odd reply" in caplog.text

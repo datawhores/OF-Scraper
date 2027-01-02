@@ -9,6 +9,9 @@ import json
 import time
 
 RECENT = 30 * 60
+# once the site refuses requests: a login can end soon after it was checked, but
+# one that still works isn't checked again for each refused request
+REFUSED = 2 * 60
 
 _now = time.time
 
@@ -24,6 +27,7 @@ def _current():
 
     try:
         auth = fansly_auth.read_auth() if sites.is_fansly() else auth_dict.get_auth_dict()
+        text = json.dumps(auth, sort_keys=True)
     except (OSError, ValueError, TypeError):
         return None
     # Fansly's reads as blank values when there's no file; OnlyFans' get_empty()
@@ -36,7 +40,7 @@ def _current():
             return None
     elif not any(v.strip() if isinstance(v, str) else v for v in auth.values()):
         return None
-    digest = hashlib.sha256(json.dumps(auth, sort_keys=True).encode()).hexdigest()
+    digest = hashlib.sha256(text.encode()).hexdigest()
     return sites.current_site(), profile_data.get_active_profile(), digest
 
 
@@ -52,9 +56,9 @@ def rejected():
     _worked = None
 
 
-def worked_recently() -> bool:
+def worked_recently(within=RECENT) -> bool:
     if _worked is None:
         return False
     whose, when = _worked
     # below 0: the clock was set back
-    return 0 <= _now() - when < RECENT and whose == _current()
+    return 0 <= _now() - when < within and whose == _current()
