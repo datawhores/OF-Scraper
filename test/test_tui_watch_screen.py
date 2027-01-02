@@ -381,3 +381,166 @@ def test_hidden_fansly_interval_does_not_block_onlyfans_or_live_only():
             assert screen._current_config().fansly_interval_minutes == 30
 
     asyncio.run(_exercise())
+
+
+def _on_screen(exercise, **kwargs):
+    """Run ``exercise(app, screen, pilot)`` on an open Watch screen; returns what the app returns."""
+    async def _run():
+        app = WatchApp(_sample_creators(), **kwargs)
+        # tall enough to show every option at once
+        async with app.run_test(size=(150, 45)) as pilot:
+            await pilot.pause()
+            await exercise(app, app.screen, pilot)
+            await pilot.pause()
+        return app.return_value
+
+    return asyncio.run(_run())
+
+
+def _marked(screen):
+    table = screen.query_one("#watch_creator_table")
+    return {
+        row.username: table.get_cell(row.username, "sel").plain == "[x]"
+        for row in screen._visible_rows
+    }
+
+
+def _summary(screen):
+    return str(screen.query_one("#watch_summary_label").render())
+
+
+def test_select_visible_picks_only_the_creators_shown_and_clear_unpicks_them():
+    async def exercise(app, screen, pilot):
+        assert _summary(screen) == "All active creators (2 active)"
+        screen.query_one("#watch_status_filter").value = "active"
+        await pilot.pause()
+        assert _marked(screen) == {"a_creator": False, "b_creator": False}
+
+        await pilot.click("#watch_select_all")
+        await pilot.pause()
+        assert screen.query_one("#watch_scope_select").value == "selected"
+        assert _summary(screen) == "2 creators selected"
+
+        # a creator hidden by the filter wasn't picked
+        screen.query_one("#watch_status_filter").value = "all"
+        await pilot.pause()
+        assert _marked(screen) == {"a_creator": True, "b_creator": True, "c_creator": False}
+
+        await pilot.click("#watch_clear_all")
+        await pilot.pause()
+        assert not any(_marked(screen).values())
+        # Selected creators with none picked can't start
+        assert screen.query_one("#watch_btn_start").disabled is True
+
+    _on_screen(exercise)
+
+
+def test_search_and_the_expired_filter_narrow_the_table():
+    async def exercise(app, screen, pilot):
+        await pilot.press("slash")
+        assert app.focused.id == "watch_search"
+        await pilot.press("b", "_")
+        await pilot.pause()
+        assert list(_marked(screen)) == ["b_creator"]
+
+        screen.query_one("#watch_search").value = ""
+        screen.query_one("#watch_status_filter").value = "expired"
+        await pilot.pause()
+        assert list(_marked(screen)) == ["c_creator"]
+
+    _on_screen(exercise)
+
+
+@pytest.mark.parametrize("key", ["space", "enter"])
+def test_a_key_on_the_table_picks_and_unpicks_the_creator_under_the_cursor(key):
+    async def exercise(app, screen, pilot):
+        table = screen.query_one("#watch_creator_table")
+        table.focus()
+        table.move_cursor(row=1)
+        await pilot.pause()
+        name = screen._visible_rows[1].username
+
+        await pilot.press(key)
+        await pilot.pause()
+        assert screen._current_config().usernames == (name,)
+        assert screen._current_config().creator_scope == "selected"
+        assert table.cursor_row == 1
+
+        await pilot.press(key)
+        await pilot.pause()
+        assert screen._current_config().usernames == ()
+
+    _on_screen(exercise)
+
+
+def test_all_media_and_clear_set_every_media_type():
+    async def exercise(app, screen, pilot):
+        await pilot.click("#watch_mt_none")
+        await pilot.pause()
+        assert screen._current_config().mediatypes == ()
+        assert screen.query_one("#watch_btn_start").disabled is True
+        # Ctrl+R isn't stopped by the disabled button, so it checks for itself
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        assert app.screen is screen
+
+        await pilot.click("#watch_mt_all")
+        await pilot.pause()
+        assert screen._current_config().mediatypes == ("Images", "Videos", "Audios")
+        assert screen.query_one("#watch_btn_start").disabled is False
+
+    _on_screen(exercise)
+
+
+@pytest.mark.parametrize("leave", ["button", "escape"])
+def test_back_starts_nothing(leave):
+    async def exercise(app, screen, pilot):
+        if leave == "button":
+            await pilot.click("#watch_btn_back")
+        else:
+            await pilot.press("escape")
+
+    assert _on_screen(exercise) is None
+
+
+def test_ctrl_r_starts_with_the_choices_shown():
+    async def exercise(app, screen, pilot):
+        await pilot.press("ctrl+r")
+
+    result = _on_screen(exercise)
+    assert result is not None
+    assert result.creator_scope == "all"
+
+
+def test_a_fansly_interval_that_is_not_a_number_cannot_start():
+    async def exercise(app, screen, pilot):
+        interval = screen.query_one("#watch_fansly_interval")
+        interval.value = "soon"
+        await pilot.pause()
+        assert screen.query_one("#watch_btn_start").disabled is True
+        # empty means the default
+        interval.value = ""
+        await pilot.pause()
+        assert screen.query_one("#watch_btn_start").disabled is False
+        assert screen._current_config().fansly_interval_minutes == 30
+
+    _on_screen(exercise, is_fansly=True)
+
+
+def test_loading_creators_shows_progress_until_it_ends():
+    async def exercise(app, screen, pilot):
+        screen.set_loading(True)
+        assert _summary(screen) == "Loading creators..."
+        screen.set_load_progress(5, 0)
+        assert _summary(screen) == "Loading creators... 5"
+        screen.set_load_progress(20, 80)
+        assert _summary(screen) == "Loading creators... 20/80"
+        # another change redraws the line; the progress stays
+        await pilot.click("#watch_area_live")
+        await pilot.pause()
+        assert _summary(screen) == "Loading creators... 20/80"
+        # a failed load
+        screen.set_loading(False)
+        assert _summary(screen) == "All active creators (2 active)"
+
+    _on_screen(exercise)
