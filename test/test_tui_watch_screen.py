@@ -312,6 +312,33 @@ def test_the_arrow_keys_work_as_soon_as_the_watch_screen_opens(size):
     asyncio.run(_exercise())
 
 
+@pytest.mark.parametrize("is_fansly", [False, True])
+@pytest.mark.parametrize("size", [(150, 45), (120, 36), (120, 30), (80, 24)])
+def test_every_option_can_be_reached_and_none_covers_another(size, is_fansly):
+    async def _exercise():
+        app = WatchApp(_sample_creators(), is_fansly=is_fansly)
+        async with app.run_test(size=size) as pilot:
+            # a scroll to the focused option would come after the first layout
+            for _ in range(3):
+                await pilot.pause()
+            screen = app.screen
+            pane = screen.query_one("#watch_left_pane")
+            assert pane.scroll_target_y == 0
+            options = [
+                w for w in pane.query("Select, Checkbox, Button, Input")
+                if all(parent.display for parent in w.ancestors_with_self)
+            ]
+            assert "watch_mt_none" in [w.id for w in options]
+            for option in options:
+                pane.scroll_to_widget(option, animate=False, force=True, immediate=True)
+                await pilot.pause()
+                x, y = option.region.offset + (option.region.width // 2, option.region.height // 2)
+                there, _ = screen.get_widget_at(x, y)
+                assert option in there.ancestors_with_self, f"{there} is where {option} should be"
+
+    asyncio.run(_exercise())
+
+
 def test_hidden_fansly_interval_does_not_block_onlyfans_or_live_only():
     # Pure validation only enforces fansly_interval_minutes when is_fansly and watches_content
     assert validate_watch_config(WatchConfig(fansly_interval_minutes=0), is_fansly=False) == []

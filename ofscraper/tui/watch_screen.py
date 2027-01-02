@@ -103,6 +103,13 @@ WATCH_SCREEN_CSS = (
     margin-right: 1;
 }
 
+/* their own height, not a share of the space left: the pane scrolls instead */
+#watch_mediatypes_box,
+#watch_live_options_box,
+#watch_mark_read_box {
+    height: auto;
+}
+
 #watch_mediatypes_box Checkbox {
     border: none;
     padding: 0;
@@ -199,8 +206,8 @@ WATCH_SCREEN_CSS = (
 class WatchScreen(Screen[WatchConfig | None]):
     """Interactive screen to configure and start a Watch session."""
 
-    # not the dropdown above it, which opens on Down
-    AUTO_FOCUS = "#watch_area_posts"
+    # on_mount picks the first focus
+    AUTO_FOCUS = ""
 
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("ctrl+r", "start_watch", "Start Watching"),
@@ -349,6 +356,9 @@ class WatchScreen(Screen[WatchConfig | None]):
         table.add_column("Lists", key="lists")
         width = self.size.width or (self.app.size.width if self.app else COMPACT_WIDTH)
         self._sync_compact(width)
+        # not the dropdown above it, which opens on Down. AUTO_FOCUS would scroll
+        # the pane to it before there is a layout, and hide that dropdown
+        self.set_focus(self.query_one("#watch_area_posts"), scroll_visible=False)
         self._mounted = True
         self._refresh_table()
         self._sync_ui()
