@@ -69,9 +69,13 @@ def get_uid(auth):
             else None
         )
         if found is None:
+            # with one for this account, though blank, the others are another account's
+            own = bool(auth_id) and any(
+                part.partition("=")[0].strip() == f"auth_uid_{auth_id}" for part in cookie.split(";")
+            )
             found = _find_legacy_cookie(
                 cookie,
-                lambda name: name == "auth_uid" or name.startswith("auth_uid_"),
+                lambda name: name == "auth_uid" or (not own and name.startswith("auth_uid_")),
             )
         if found is not None:
             val = found

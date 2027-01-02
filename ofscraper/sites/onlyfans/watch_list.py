@@ -72,6 +72,10 @@ class WatchList:
                     import aiohttp
                     import httpx
 
+                    from ofscraper.managers.sessionmanager.curl_transport import (
+                        CurlError,
+                    )
+
                     try:
                         fetched = await self._all_creators(c)
                         if isinstance(fetched, dict):
@@ -83,6 +87,7 @@ class WatchList:
                     except (
                         aiohttp.ClientError,
                         httpx.HTTPError,
+                        CurlError,
                         TimeoutError,
                         OSError,
                         RuntimeError,

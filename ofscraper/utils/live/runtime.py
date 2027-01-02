@@ -937,6 +937,18 @@ def options(s=None) -> dict:
     }
 
 
+def log_task_crash(site: str, label: str):
+    """A done callback that logs the error a background task ended with; nothing else waits for one."""
+    def done(task: asyncio.Task) -> None:
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            log.warning(f"{site} {label} watcher stopped unexpectedly: {type(exc).__name__}: {exc}")
+            log.debug(f"The {site} {label} watcher's error:", exc_info=exc)
+    return done
+
+
 def resolve_watch_areas(opts: dict) -> frozenset[str]:
     """Return the active watch areas (subset of ``{'live', 'posts', 'messages'}``).
 

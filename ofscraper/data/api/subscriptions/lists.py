@@ -46,13 +46,12 @@ async def get_otherlist():
         out.extend(await get_lists())
         out = list(
             filter(
-                lambda x: x.get("name").lower() in settings.get_settings().userlist
-                or [],
+                lambda x: _list_name(x) in (settings.get_settings().userlist or []),
                 out,
             )
         )
         log.debug(
-            f"User lists found on profile {list(map(lambda x:x.get('name').lower(),out))}"
+            f"User lists found on profile {[_list_name(x) for x in out]}"
         )
     return await get_list_users(out)
 
@@ -134,6 +133,16 @@ async def get_lists(*, strict=False):
     return output
 
 
+def _objects(rows, what, url, *, strict):
+    """The rows that are objects. Another kind is left out, or raised when strict."""
+    kept = [row for row in rows if isinstance(row, dict)]
+    if len(kept) < len(rows):
+        log.debug(f"{what}: {len(rows) - len(kept)} rows aren't objects in {url}")
+        if strict:
+            raise RuntimeError(f"{what}: unexpected response format")
+    return kept
+
+
 def _next_offset(page, current, count, *, strict):
     """Only a final page or a larger offset can finish a request normally."""
     if not page.get("hasMore"):
@@ -186,11 +195,12 @@ async def scrape_for_list(c, offset=0, *, strict=False):
                     if strict:
                         raise RuntimeError("user lists: unexpected response format")
                     break
+                rows = _objects(out_list, "user lists", url, strict=strict)
                 log.debug(
-                    f"offset:{current_offset} -> lists names found {list(map(lambda x:x['name'],out_list))}"
+                    f"offset:{current_offset} -> lists names found {[x.get('name') for x in rows]}"
                 )
                 log.debug(
-                    f"offset:{current_offset} -> number of lists found {len(out_list)}"
+                    f"offset:{current_offset} -> number of lists found {len(rows)}"
                 )
                 log.debug(
                     f"offset:{current_offset} -> hasMore value in json {data.get('hasMore','undefined') }"
@@ -199,8 +209,9 @@ async def scrape_for_list(c, offset=0, *, strict=False):
                 trace_log_raw("list names raw", data)
 
                 # YIELD BATCH
-                yield out_list
+                yield rows
 
+                # the offset counts every row the site sent
                 current_offset = _next_offset(data, current_offset, len(out_list), strict=strict)
                 if current_offset is None:
                     break
@@ -279,7 +290,8 @@ async def scrape_list_members(c, item, offset=0, *, strict=False):
                         raise RuntimeError("user list members: unexpected response format")
                     break
 
-                log.debug(f"{log_id} -> names found {len(users)}")
+                rows = _objects(users, "user list members", url, strict=strict)
+                log.debug(f"{log_id} -> names found {len(rows)}")
                 log.debug(
                     f"{log_id} -> hasMore value in json {data.get('hasMore','undefined') }"
                 )
@@ -291,8 +303,8 @@ async def scrape_list_members(c, item, offset=0, *, strict=False):
                 trace_progress_log(name, data, offset=current_offset)
 
                 # YIELD BATCH
-                if users:
-                    yield users
+                if rows:
+                    yield rows
 
                 current_offset = _next_offset(data, current_offset, len(users), strict=strict)
                 if current_offset is None:

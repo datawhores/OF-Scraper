@@ -107,3 +107,11 @@ def test_a_creator_a_run_finished_counts(login):
     recent.rejected()
     events.emit_sync("creator_finished", username="a_creator", status="done")
     assert not recent.worked_recently()
+
+
+def test_a_login_that_cant_be_written_as_json_is_checked(login, monkeypatch):
+    import ofscraper.utils.auth.utils.dict as auth_dict
+
+    monkeypatch.setattr(auth_dict, "get_auth_dict", lambda: {"sess": b"one"})
+    recent.worked()
+    assert not recent.worked_recently()

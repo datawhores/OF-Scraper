@@ -449,6 +449,10 @@ def test_get_id_parsing(auth, expected):
             {"cookie": "auth_id=42; auth_uid_99=other_uid; auth_uid_42=mine_1=2"},
             "mine_1=2",
         ),
+        # Blank for this account: another account's isn't used
+        ({"cookie": "auth_id=42; auth_uid_42=; auth_uid_99=other_uid"}, ""),
+        ({"auth_id": "42", "auth_uid": "top_uid=1", "cookie": "auth_uid_42=; auth_uid_99=other_uid"}, "top_uid=1"),
+        ({"cookie": "auth_id=42; auth_uid_42=; auth_uid=mine_1=2; auth_uid_99=other_uid"}, "mine_1=2"),
     ],
 )
 def test_get_uid_parsing(auth, expected):

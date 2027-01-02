@@ -28,6 +28,7 @@ import ofscraper.utils.ads as ads
 import ofscraper.utils.cache.cache as cache
 import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.settings as settings
+from ofscraper.managers.sessionmanager.curl_transport import CurlError
 
 from ...utils import encoding
 
@@ -75,7 +76,7 @@ def _todays_profile(name, day) -> dict:
     empty, so a run doesn't retry it for every post."""
     try:
         return scrape_profile(name)
-    except (aiohttp.ClientError, httpx.HTTPError, OSError, ValueError) as E:
+    except (aiohttp.ClientError, httpx.HTTPError, CurlError, OSError, ValueError) as E:
         log.debug(f"Couldn't read the profile of {name} for block_ads: {type(E).__name__}")
         return {}
 

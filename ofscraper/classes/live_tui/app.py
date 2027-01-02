@@ -316,8 +316,8 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
 
         if self._stopping or self._checking_login:
             return
-        if self._login_check_passed and recent.worked_recently():
-            return  # checked since, so the login wasn't why
+        if self._login_check_passed and recent.worked_recently(recent.REFUSED):
+            return  # checked just now, so the login wasn't why
         log.info("The site refused a request, so the login is being checked...")
         self._start_login_check()
 

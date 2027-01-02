@@ -125,9 +125,12 @@ def is_provided_exception_number(exception: Exception, *numbers: int) -> bool:
         status_code = getattr(exception, "status_code", None) or getattr(
             exception, "status", None
         )
-    elif isinstance(exception, (httpx.HTTPStatusError, curl_transport.CurlHTTPError)):
+    elif isinstance(exception, httpx.HTTPStatusError):
         resp = getattr(exception, "response", None)
         status_code = getattr(resp, "status_code", None) if resp is not None else None
+    else:
+        # None for a curl error that isn't about the status, as a reply cut off
+        status_code = curl_transport.http_status(exception)
     return status_code in numbers
 
 

@@ -939,15 +939,6 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                     if t.get("accountId") is not None and t.get("username")
                 }
 
-            def _log_task_crash(label: str):
-                def _done(task: asyncio.Task) -> None:
-                    if task.cancelled():
-                        return
-                    exc = task.exception()
-                    if exc is not None:
-                        log.warning(f"OnlyFans {label} watcher stopped unexpectedly: {type(exc).__name__}: {exc}")
-                return _done
-
             if watch:
                 import ofscraper.utils.auth.file as auth_file
 
@@ -968,7 +959,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                 marking = asyncio.create_task(mark_read.run(c, chats, messages))
                 # should it end early, nothing takes its messages
                 marking.add_done_callback(lambda _: takers.remove(messages.put_nowait))
-                marking.add_done_callback(_log_task_crash("mark-read"))
+                marking.add_done_callback(shared.log_task_crash("OnlyFans", "mark-read"))
                 tasks.append(marking)
                 if dl_areas:
                     dl_named = list(opts["download_new"])
@@ -997,22 +988,25 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
                             ),
                         )
                     )
-                    dl_task.add_done_callback(_log_task_crash("download-new"))
+                    dl_task.add_done_callback(shared.log_task_crash("OnlyFans", "download-new"))
                     tasks.append(dl_task)
                 sock_task = asyncio.create_task(
                     site_socket.listen(c, handlers, auth_file.read_auth().get("user_agent"), _session_proxy(c))
                 )
-                sock_task.add_done_callback(_log_task_crash("socket"))
+                sock_task.add_done_callback(shared.log_task_crash("OnlyFans", "socket"))
                 tasks.append(sock_task)
                 if watch_live:
                     events.subscribe("live_poll", starts.on_poll)
                     events.subscribe("live_poll", noted)
-                    tasks.append(asyncio.create_task(
+                    push_task = asyncio.create_task(
                         live_push.listen(c, common_paths.get_profile_path() / PUSH_FILE, pushed(watcher))
-                    ))
-                    tasks.append(asyncio.create_task(
+                    )
+                    push_task.add_done_callback(shared.log_task_crash("OnlyFans", "push notification"))
+                    muted_task = asyncio.create_task(
                         live_push.watch_muted(c, lambda: dict(watched), lambda: bool(watcher.include_following))
-                    ))
+                    )
+                    muted_task.add_done_callback(shared.log_task_crash("OnlyFans", "muted notification"))
+                    tasks.extend([push_task, muted_task])
             try:
                 if watch_live:
                     await watcher.run(stop)
