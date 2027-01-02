@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 import click
 import pytest
 from textual.dom import NoActiveAppError
-from textual.widgets import Input, RichLog, SelectionList, Static
+from textual.widgets import Button, Input, RichLog, SelectionList, Static
 
 import ofscraper.__main__  # noqa: F401  (import order: avoids a circular import)
 import ofscraper.classes.placeholder as placeholder
@@ -374,6 +374,31 @@ def test_tick_updates_live_app_and_ignores_shutdown(tui_env):
         app._on_tick()
         # and the app stopped its own interval when it unmounted
         stop.assert_called()
+
+    asyncio.run(run())
+
+
+def test_watching_only_posts_turns_off_the_livestream_controls(tui_env, monkeypatch):
+    from ofscraper.sites.fansly import live as shared_live
+
+    opts = {**shared_live.options(), "watch_areas": ("posts", "messages")}
+    monkeypatch.setattr(shared_live, "options", lambda: opts)
+
+    async def run():
+        app = LiveStreamApp(watch=True, runner=_idle_runner)
+        async with app.run_test(size=(160, 40)) as pilot:
+            await pilot.pause()
+            events.emit_sync("live_poll", site="onlyfans", state="idle", count=0)
+            await pilot.pause()
+            telemetry = str(app.query_one("#telemetry_mid", Static).render())
+            assert "Watching for new posts and messages" in telemetry
+            for button in ("btn_poll", "btn_pause", "btn_show_add_user", "btn_toggle_following", "btn_toggle_chat"):
+                assert app.query_one(f"#{button}", Button).disabled
+            assert not app.query_one("#btn_quit", Button).disabled
+            offered = {binding.action for _, binding, _, _ in app.screen.active_bindings.values()}
+            assert "quit_tui" in offered
+            assert not offered & {"poll_now", "toggle_pause", "toggle_chat"}
+            app._live_thread.stop(timeout=5)
 
     asyncio.run(run())
 

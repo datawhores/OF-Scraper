@@ -136,6 +136,17 @@ def _open_in_vscode(folder: pathlib.Path) -> bool:
     return True
 
 
+# off when Watch only looks for new posts and messages
+LIVESTREAM_BUTTONS = (
+    "btn_poll", "btn_start_all", "btn_stop_all", "btn_pause", "btn_slots_down", "btn_slots_up",
+    "btn_toggle_following", "btn_show_add_user", "btn_toggle_chat",
+)
+LIVESTREAM_ACTIONS = frozenset({
+    "poll_now", "toggle_following", "show_add_user", "remove_creator", "start_all", "stop_all", "stop_creator",
+    "resume_creator", "watch_creator", "toggle_pause", "slots_down", "slots_up", "toggle_chat",
+})
+
+
 class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
     CSS = SHARED_TUI_CSS + LIVE_CSS
     BINDINGS: ClassVar[list] = [
@@ -189,6 +200,7 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
         self._jitter = 10
         self._paused = False
         self._poll_state = "starting"
+        self._content_only = ""  # what Watch looks for when livestreams are left out
         self._poll_count = 0
         self._next_poll_deadline: float | None = None
         self._last_error: str | None = None
@@ -238,6 +250,7 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
     def on_ready(self) -> None:
         import ofscraper.utils.auth.recent as recent
         import ofscraper.utils.console as console_
+        import ofscraper.utils.live.runtime as runtime
         import ofscraper.utils.logs.logger as logger
         from ofscraper.sites.fansly import live as shared_live
 
@@ -249,6 +262,15 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
         self._max_concurrent = int(opts.get("max_concurrent") or 2)
         self._interval = int(opts.get("interval") or 60)
         self._jitter = int(opts.get("jitter") or 0)
+
+        if self.watch:
+            areas = runtime.resolve_watch_areas(opts)
+            if "live" not in areas:
+                self._content_only = " and ".join(a for a in ("posts", "messages") if a in areas)
+        if self._content_only:
+            for button_id in LIVESTREAM_BUTTONS:
+                self.query_one(f"#{button_id}", Button).disabled = True
+            self.refresh_bindings()
 
         self._init_table()
         self._sync_following_button()
@@ -355,6 +377,11 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
         else:
             with contextlib.suppress(RuntimeError):
                 self.call_from_thread(fn, *args, **kwargs)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if self._content_only and action in LIVESTREAM_ACTIONS:
+            return False
+        return super().check_action(action, parameters)
 
     def _call_watcher(self, method: str, *args) -> bool:
         """Only commit UI changes after the watcher accepts the command."""
@@ -667,6 +694,7 @@ class LiveStreamApp(LogCrashesMixin, ArrowKeysApp, App):
             total_bytes=total_bytes,
             total_speed=total_speed,
             now_mono=time.monotonic(),
+            content_only=self._content_only,
         )
         self.query_one("#telemetry_left", Static).update(left)
         self.query_one("#telemetry_mid", Static).update(mid)

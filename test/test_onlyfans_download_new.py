@@ -494,6 +494,12 @@ def test_watch_verb_command_line():
     dl_idx5 = argv5.index("--download-new")
     assert argv5[dl_idx5 + 1] == "a_creator,b_creator"
 
+    # "all" with a name still watches everyone's livestreams
+    for argv6 in (verbs.command_line("watch", ["all", "-u", "a_creator"]), verbs.command_line("watch", ["-u", "all"])):
+        u_vals = [argv6[i + 1].lower() for i, tok in enumerate(argv6[:-1]) if tok == "-u"]
+        assert u_vals.count("all") == 1
+        assert argv6[argv6.index("--download-new") + 1] == "all"
+
     # Conflicting flags raise VerbError
     for bad in (["--once"], ["--live"], ["--action", "like"]):
         with pytest.raises(verbs.VerbError):

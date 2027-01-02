@@ -36,6 +36,9 @@ from ofscraper.sites.onlyfans import mark_read
 
 log = logging.getLogger("shared")
 
+# tests replace this, not arrow
+_now = arrow.utcnow
+
 POST_EVENT = "post_updated"
 MESSAGE_EVENT = mark_read.EVENT
 TIMELINE, MESSAGES = "timeline", "messages"
@@ -457,7 +460,7 @@ START_CLOCK_SKEW = 5
 
 def start_time(minutes_ago: int = 0) -> str:
     """Now, or a little earlier, as ``--after`` takes it (UTC)."""
-    return arrow.utcnow().shift(minutes=-minutes_ago).format("YYYY-MM-DD HH:mm:ss")
+    return _now().shift(minutes=-minutes_ago).format("YYYY-MM-DD HH:mm:ss")
 
 
 async def run(c, wanted, handlers: dict, *, areas=None, mediatypes=(), since=None):

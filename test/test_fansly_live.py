@@ -21,6 +21,8 @@ import pytest
 
 import ofscraper.commands.scraper.scraper as scraper
 import ofscraper.managers.manager as manager
+import ofscraper.utils.config.data as config_data
+import ofscraper.utils.of_env.of_env as of_env
 import ofscraper.utils.paths.common as common_paths
 import ofscraper.utils.settings as settings
 import ofscraper.utils.system.ffmpeg as ffmpeg_finder
@@ -2627,3 +2629,82 @@ def test_a_named_creator_is_recorded_whatever_the_user_list(monkeypatch, fansly_
     recorded = _record_names(monkeypatch)
     asyncio.run(asyncio.wait_for(live.run(watch=False, stop=asyncio.Event()), timeout=5))
     assert recorded == [CREATOR_A[1]]
+
+
+def test_watching_only_posts_scans_with_a_proxy_ffmpeg_cant_use(monkeypatch, fansly_settings):
+    """Each scan starts a little before the last finished one began, never
+    before Watch started, and a failed scan is covered by the next."""
+    import arrow
+
+    import ofscraper.main.close.exit_status as exit_status
+    import ofscraper.utils.config.file as config_file
+    from ofscraper.sites.onlyfans import download_new
+
+    fansly_settings(
+        live_watch=True, usernames=("creator_a",), watch_areas=("posts",),
+        download_new=["creator_a"], watch_interval=30,
+    )
+    install_session(monkeypatch, FakeClient({}))
+    monkeypatch.setattr(live, "ffmpeg_can_use", lambda proxy: False)
+    real_getattr = of_env.getattr
+    monkeypatch.setattr(
+        of_env, "getattr",
+        lambda name, *a, **k: "socks5://127.0.0.1:9" if name == "PROXY" else real_getattr(name, *a, **k),
+    )
+    monkeypatch.setattr(config_file, "keep_file", lambda: True)
+    clock = [arrow.get(2026, 1, 1, 12)]
+    monkeypatch.setattr(download_new, "_now", lambda: clock[0])
+    codes = iter([exit_status.OK, exit_status.AUTH, exit_status.OK, exit_status.OK])
+    saved_list = []
+    monkeypatch.setattr(config_data, "get_live_download_new", lambda *a, **k: list(saved_list))
+    fansly_opts = live.options
+    monkeypatch.setattr(live, "options", lambda *a, **k: {**fansly_opts(*a, **k), "watch_only_named": False})
+    scans = []
+
+    def scan_command(target, areas, *, after, **_):
+        scans.append((tuple(target), after[11:16]))
+        return []
+
+    async def scan(cmd):
+        clock[0] = clock[0].shift(minutes=1)
+        return next(codes)
+
+    monkeypatch.setattr(download_new, "scan_command", scan_command)
+    monkeypatch.setattr(download_new, "_run", scan)
+
+    async def watch():
+        stop = asyncio.Event()
+
+        async def sleep(seconds):
+            if len(scans) == 4:
+                stop.set()
+                await asyncio.Event().wait()
+            if len(scans) == 3:
+                saved_list.append("creator_b")
+            clock[0] = clock[0].shift(seconds=seconds)
+
+        monkeypatch.setattr(live, "_sleep", sleep)
+        await asyncio.wait_for(live.run(watch=True, stop=stop), timeout=5)
+
+    asyncio.run(watch())
+    # Watch starts with a 5-minute clock-skew margin (11:55); scans began at
+    # 12:30, 13:01 (failed), 13:32, and 14:03 with another creator
+    assert scans == [
+        (("creator_a",), "11:55"),
+        (("creator_a",), "12:20"),
+        (("creator_a",), "12:20"),
+        (("creator_a", "creator_b"), "11:55"),
+    ]
+
+
+def test_livestreams_still_need_a_proxy_ffmpeg_can_use(monkeypatch, fansly_settings, caplog):
+    fansly_settings(live_watch=True, usernames=("creator_a",), watch_areas=("live",))
+    monkeypatch.setattr(live, "ffmpeg_can_use", lambda proxy: False)
+    real_getattr = of_env.getattr
+    monkeypatch.setattr(
+        of_env, "getattr",
+        lambda name, *a, **k: "socks5://127.0.0.1:9" if name == "PROXY" else real_getattr(name, *a, **k),
+    )
+    with caplog.at_level("ERROR", logger="shared"):
+        asyncio.run(asyncio.wait_for(live.run(watch=True, stop=asyncio.Event()), timeout=5))
+    assert "Not recording Fansly livestreams" in caplog.text

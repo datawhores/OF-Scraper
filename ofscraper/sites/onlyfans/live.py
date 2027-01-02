@@ -953,8 +953,7 @@ async def run(watch: bool, stop: asyncio.Event | None = None):
 
                 if watch_live:
                     handlers[live_start.EVENT] = [starts.on_start]
-                ignore_saved = bool(opts.get("watch_ignore_saved_list"))
-                read_saved_mark = (lambda config=None: []) if ignore_saved else config_data.get_live_mark_read
+                read_saved_mark = (lambda config=None: []) if opts["mark_read_only_named"] else config_data.get_live_mark_read
                 read_saved_dl = (lambda config=None: []) if opts["watch_only_named"] else config_data.get_live_download_new
                 # also without any creators yet: the lists in config.json can get some later
                 messages = asyncio.Queue()
