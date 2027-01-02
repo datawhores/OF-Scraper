@@ -216,7 +216,7 @@ wheels = [
 
 [[package]]
 name = "aiortc"
-version = "1.18.0"
+version = "1.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aioice" },
@@ -229,9 +229,9 @@ dependencies = [
     { name = "pylibsrtp" },
     { name = "pyopenssl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b1/1a/c7c4d6b368715e6ca8c88133df9f9a9d4fa207c1611a6923136e7c769cb9/aiortc-1.18.0.tar.gz", hash = "sha256:7697707ec6acf266ac34c862d4bcb0e12868e5f115e836586ae85547ff77264b", size = 1258696, upload-time = "2026-12-21T11:17:04.074Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1e/10/37670f20d094457dd7a48de4fb816bb3ffad80189e42a320bfe3e55a7ea9/aiortc-1.18.1.tar.gz", hash = "sha256:29af8605bbf3f012ce3507efb1fbcf3c43094bd987942218a55283dc2d2bf3fb", size = 1263931, upload-time = "2026-12-30T18:03:39.582Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/7f/71abed35a0b0eeee361a2f6e38e53e44aacd65817744f0df4191b6f471c8/aiortc-1.18.0-py3-none-any.whl", hash = "sha256:eefb33d21e05fb6e15de2bee021c68a8be25a425773725af745d4bfd68e7faa3", size = 119154, upload-time = "2026-12-21T11:17:02.32Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/2f/e989dd9b10f277bdb53e87501d42a0f98667f2f583537cdcb8032382caf6/aiortc-1.18.1-py3-none-any.whl", hash = "sha256:ea9d00851dd8d032ec2f296a818cfead60d69c167b63470fd724b3cd4a5b36cc", size = 120774, upload-time = "2026-12-30T18:03:38.057Z" },
 ]
 
 [[package]]
@@ -1736,14 +1736,14 @@ dependencies = [
     { name = "pathvalidate" },
     { name = "prompt-toolkit" },
     { name = "psutil" },
-    { name = "psycopg", extra = ["binary", "pool"], marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'ppc64le' and sys_platform == 'linux') or (platform_machine == 'riscv64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
+    { name = "psycopg", extra = ["binary", "pool"], marker = "(platform_machine == 'aarch64' or platform_machine == 'ppc64le' or platform_machine == 'riscv64' or platform_machine == 'x86_64') and sys_platform == 'linux' or platform_machine == 'AMD64' and sys_platform == 'win32' or sys_platform == 'darwin'" },
     { name = "pycryptodomex" },
     { name = "pynumparser" },
     { name = "python-dateutil" },
     { name = "python-dotenv" },
     { name = "pywidevine" },
     { name = "pyyaml" },
-    { name = "quickjs-ng", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "quickjs-ng", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' or (platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' or platform_machine == 'AMD64' and sys_platform == 'win32'" },
     { name = "rich" },
     { name = "schedule" },
     { name = "setproctitle" },
@@ -1813,7 +1813,7 @@ requires-dist = [
     { name = "pathvalidate", specifier = "~=3.3.1" },
     { name = "prompt-toolkit", specifier = "~=3.0.53" },
     { name = "psutil", specifier = "~=7.2.2" },
-    { name = "psycopg", extras = ["binary", "pool"], marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'ppc64le' and sys_platform == 'linux') or (platform_machine == 'riscv64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'", specifier = ">=3.3.9" },
+    { name = "psycopg", extras = ["binary", "pool"], marker = "(platform_machine == 'aarch64' or platform_machine == 'ppc64le' or platform_machine == 'riscv64' or platform_machine == 'x86_64') and sys_platform == 'linux' or platform_machine == 'AMD64' and sys_platform == 'win32' or sys_platform == 'darwin'", specifier = ">=3.3.9" },
     { name = "psycopg", extras = ["binary", "pool"], marker = "extra == 'postgres'", specifier = ">=3.3.9" },
     { name = "pycryptodomex" },
     { name = "pyffmpeg", marker = "extra == 'ffmpeg'", specifier = ">=2.5.2.3.1" },
@@ -1828,7 +1828,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = "~=1.2.2" },
     { name = "pywidevine", specifier = "~=1.9.0" },
     { name = "pyyaml", specifier = ">=6.0.2" },
-    { name = "quickjs-ng", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')", specifier = ">=0.18,<1" },
+    { name = "quickjs-ng", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' or (platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' or platform_machine == 'AMD64' and sys_platform == 'win32'", specifier = ">=0.18,<1" },
     { name = "random-emoji", marker = "extra == 'test'", specifier = "~=1.0.15" },
     { name = "random-unicode-emoji", marker = "extra == 'test'", specifier = "~=3.0" },
     { name = "rich", specifier = "~=15.0.0" },
